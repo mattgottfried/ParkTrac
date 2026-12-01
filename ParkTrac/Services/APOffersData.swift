@@ -22,7 +22,9 @@ let allAPOffers: [APOffer] = [
     APOffer(id: "disney_early_entry", resort: "Walt Disney World",   tier: "Pirate Pass",     title: "Early Theme Park Entry",           detail: "Enter any park 30 min before official open.",                                        validMonths: []),
     APOffer(id: "disney_springs_10",  resort: "Walt Disney World",   tier: "Pirate Pass",     title: "10% Disney Springs dining",        detail: "At select Disney Springs restaurants.",                                              validMonths: []),
     // Universal
-    APOffer(id: "universal_parking",  resort: "Universal Orlando",   tier: "Premier Pass",    title: "Free self-parking",                detail: "Show your AP at parking garage.",                                                    validMonths: []),
+    // Tier strings are the persisted rawValues (Preferred = Gold, Premier = Platinum since Dec 2026).
+    APOffer(id: "universal_parking",  resort: "Universal Orlando",   tier: "Preferred Pass",  title: "Free self-parking",                detail: "Show your pass at the parking garage. Gold also gets 50% off Prime and valet.",     validMonths: []),
+    APOffer(id: "universal_prime",    resort: "Universal Orlando",   tier: "Premier Pass",    title: "Free Prime parking or valet",      detail: "Platinum Pass Members, subject to availability. Not valid at resort hotels.",       validMonths: []),
     APOffer(id: "universal_epa",      resort: "Universal Orlando",   tier: "Power Pass",      title: "Early Park Admission",             detail: "Enter select parks 1 hour before official open.",                                    validMonths: []),
     APOffer(id: "universal_dining_15",resort: "Universal Orlando",   tier: "Premier Pass",    title: "15% dining discount",              detail: "At select Universal restaurants. Show AP before ordering.",                          validMonths: []),
     APOffer(id: "universal_merch_10", resort: "Universal Orlando",   tier: "Power Pass",      title: "10% merchandise discount",         detail: "At Universal-owned retail locations.",                                               validMonths: []),
