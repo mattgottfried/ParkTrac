@@ -43,7 +43,7 @@ struct RenewPassSheet: View {
                     DatePicker("New Expiry", selection: $expiry, displayedComponents: .date)
                 } footer: {
                     if isUpgrade {
-                        Text("An upgrade extends your pass to 12 months from today. Your current \(resortLabel) pass year (\(oldCost, format: .currency(code: "USD"))) ends today and moves into Lifetime Savings history; a new pass year starts now at the upgrade price.")
+                        Text("Enter what you paid to upgrade — Universal credits your current pass's unused value. The new expiry defaults to 12 months from today; change it if yours differs. Your current \(resortLabel) pass year (\(oldCost, format: .currency(code: "USD"))) ends today and moves into Lifetime Savings history; a new pass year starts now at the upgrade price.")
                             .font(.caption)
                     } else {
                         Text("Your old \(resortLabel) pass (\(oldCost, format: .currency(code: "USD"))) moves into Lifetime Savings history — it keeps counting toward your all-time total, separate from this pass year.")

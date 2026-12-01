@@ -35,12 +35,12 @@ enum BlockOutService {
     }
 
     /// Whether Epic Universe is off-limits on this date for this pass. A pass without the Epic
-    /// add-on can't get in at all; with it, Epic follows the tier's normal blockouts plus the
-    /// December 2026 launch blockout. Separately, every Epic visit needs a reservation
+    /// add-on can't get in at all; with it, Epic follows the tier's normal blockouts, and no
+    /// pass visits happen before reservations start (Jan 4, 2027). Separately, every Epic visit needs a reservation
     /// (`EpicUniverseAccess`) — not modeled here, since it's per-visit, not per-date.
     static func isEpicBlockedOut(_ date: Date, universal tier: UniversalPassTier, hasEpic: Bool) -> Bool {
         guard tier != .none, hasEpic else { return true }
-        if EpicUniverseAccess.isLaunchBlockout(date) { return true }
+        if EpicUniverseAccess.isBeforePassVisits(date) { return true }
         return isBlockedOut(date, universal: tier)
     }
 
@@ -196,20 +196,20 @@ enum BlockOutService {
 
 // MARK: - Epic Universe pass access
 
-/// Universal's Dec 1, 2026 pass change: every tier can add Epic Universe, Epic visits are
-/// reservation-based (booking opens Jan 4, 2027, at most 2 held at once), and passes bought or
-/// upgraded in December 2026 are blocked out of Epic for all of December 2026. Current pass
-/// members upgrade first, in a window that opens by tier. Source: Universal's announcement and
-/// pass FAQ (Dec 1, 2026) — confirm on universalorlando.com, these rules are new.
+/// Universal's Dec 2026 pass change (press releases Nov 19 and Dec 1, 2026): every tier can add
+/// Epic Universe; Epic visits are reservation-based, for visit dates from Jan 4, 2027, at most 2
+/// held at once, limited and subject to blockouts. Current Pass Members upgrade first, in a
+/// window that opens by tier (Premier Dec 1, Preferred Dec 6, Power Dec 11, Seasonal Dec 13);
+/// out-of-renewal upgrades are priced by Pass type and the existing Pass's remaining unused
+/// value, and in-window renewals into an Epic pass cost a $125–$410 difference.
 enum EpicUniverseAccess {
     static let maxHeldReservations = 2
 
     static var reservationsOpen: Date { orlandoDate(2027, 1, 4) }
 
-    /// Passes with Epic bought/upgraded in Dec 2026 can't visit Epic until Jan 2027.
-    static func isLaunchBlockout(_ date: Date) -> Bool {
-        let cal = Calendar.current
-        return cal.component(.year, from: date) == 2026 && cal.component(.month, from: date) == 12
+    /// Pass reservations only cover visit dates from Jan 4, 2027 on.
+    static func isBeforePassVisits(_ date: Date) -> Bool {
+        date < reservationsOpen
     }
 
     /// When current members of this tier can start upgrading to add Epic (nil: no published date).
@@ -229,7 +229,7 @@ enum EpicUniverseAccess {
         let fmt = Date.FormatStyle(date: .abbreviated, time: .omitted)
         if hasEpic {
             if date < reservationsOpen {
-                return "Epic Universe visits need a reservation — booking opens \(reservationsOpen.formatted(fmt)), up to \(maxHeldReservations) held at a time. Epic is blocked out for passes bought or upgraded in December 2026."
+                return "Epic Universe visits need a reservation — for visits from \(reservationsOpen.formatted(fmt)) on, up to \(maxHeldReservations) held at a time."
             }
             return "Epic Universe visits need a reservation — up to \(maxHeldReservations) held at a time."
         }
@@ -248,8 +248,9 @@ enum EpicUniverseAccess {
 
 // MARK: - Mid-year pass upgrade
 
-/// Upgrading a pass outside the renewal window (e.g. adding Epic Universe): you pay an upgrade
-/// price and the pass's expiry moves to 12 months from the upgrade date. ThrillTrack treats it
+/// Upgrading a pass outside the renewal window (e.g. adding Epic Universe): Universal prices the
+/// upgrade by Pass type and the old Pass's remaining unused value, and the upgraded pass runs
+/// 12 months from the upgrade date (as reported; the sheet's expiry stays editable). ThrillTrack treats it
 /// like a renewal — the old pass year closes on the upgrade date (kept in Lifetime history at
 /// what it cost) and a new pass year starts at the upgrade price.
 enum PassUpgrade {

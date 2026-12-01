@@ -24,10 +24,11 @@ let allAPOffers: [APOffer] = [
     // Universal
     // Tier strings are the persisted rawValues (Preferred = Gold, Premier = Platinum since Dec 2026).
     APOffer(id: "universal_parking",  resort: "Universal Orlando",   tier: "Preferred Pass",  title: "Free self-parking",                detail: "Show your pass at the parking garage. Gold also gets 50% off Prime and valet.",     validMonths: []),
+    APOffer(id: "universal_express4", resort: "Universal Orlando",   tier: "Premier Pass",    title: "Universal Express after 4 p.m.",   detail: "Platinum: Express access after 4 p.m. at the parks on your pass, except Volcano Bay.", validMonths: []),
     APOffer(id: "universal_prime",    resort: "Universal Orlando",   tier: "Premier Pass",    title: "Free Prime parking or valet",      detail: "Platinum Pass Members, subject to availability. Not valid at resort hotels.",       validMonths: []),
-    APOffer(id: "universal_epa",      resort: "Universal Orlando",   tier: "Power Pass",      title: "Early Park Admission",             detail: "Enter select parks 1 hour before official open.",                                    validMonths: []),
+    APOffer(id: "universal_epa",      resort: "Universal Orlando",   tier: "Preferred Pass",  title: "Early Park Admission",             detail: "Enter select parks 1 hour before official open (Gold and Platinum).",                                    validMonths: []),
     APOffer(id: "universal_dining_15",resort: "Universal Orlando",   tier: "Premier Pass",    title: "15% dining discount",              detail: "At select Universal restaurants. Show AP before ordering.",                          validMonths: []),
-    APOffer(id: "universal_merch_10", resort: "Universal Orlando",   tier: "Power Pass",      title: "10% merchandise discount",         detail: "At Universal-owned retail locations.",                                               validMonths: []),
+    APOffer(id: "universal_merch_10", resort: "Universal Orlando",   tier: "Preferred Pass",  title: "10% merchandise discount",         detail: "At Universal-owned retail locations.",                                               validMonths: []),
     APOffer(id: "universal_ap_days",  resort: "Universal Orlando",   tier: "Power Pass",      title: "AP Appreciation Weekends",         detail: "Special discount weekends throughout the year.",                                     validMonths: [9, 10, 11]),
     APOffer(id: "universal_hhn",      resort: "Universal Orlando",   tier: "Premier Pass",    title: "Halloween Horror Nights discount", detail: "Discounted HHN event tickets.",                                                      validMonths: [9, 10]),
 ]

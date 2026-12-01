@@ -126,21 +126,24 @@ enum PassDiscountRates {
         case .none:      return nil
         }
     }
-    /// Universal's Florida-resident prices (plus tax) from the Dec 1, 2026 lineup: two parks,
-    /// + Epic Universe, + Epic & Volcano Bay. Volcano Bay without Epic isn't priced separately,
-    /// so it falls back to the two-park figure. Select is retired (last known price, no Epic).
+    /// Universal's Florida-resident retail prices (plus tax) from its Dec 1, 2026 press release:
+    /// USF/IOA, + Volcano Bay, + Epic Universe, + both. Select is retired (last known price).
     static func referencePrice(_ tier: UniversalPassTier, epic: Bool = false, volcanoBay: Bool = false) -> Double? {
-        let prices: (twoPark: Double, epic: Double, epicVolcanoBay: Double)
+        let p: (twoPark: Double, vb: Double, epic: Double, epicVB: Double)
         switch tier {
-        case .premier:   prices = (829.99, 1199.99, 1389.99)
-        case .preferred: prices = (549.99, 799.99, 909.99)
-        case .power:     prices = (389.99, 579.99, 689.99)
-        case .seasonal:  prices = (329.99, 449.99, 549.99)
+        case .premier:   p = (829.99, 1019.99, 1199.99, 1389.99)
+        case .preferred: p = (549.99, 659.99, 799.99, 909.99)
+        case .power:     p = (389.99, 499.99, 579.99, 689.99)
+        case .seasonal:  p = (329.99, 429.99, 449.99, 549.99)
         case .select:    return 229
         case .none:      return nil
         }
-        guard epic else { return prices.twoPark }
-        return volcanoBay ? prices.epicVolcanoBay : prices.epic
+        switch (epic, volcanoBay) {
+        case (false, false): return p.twoPark
+        case (false, true):  return p.vb
+        case (true, false):  return p.epic
+        case (true, true):   return p.epicVB
+        }
     }
 }
 

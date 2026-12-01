@@ -30,16 +30,16 @@ final class EpicPassTests: XCTestCase {
         XCTAssertEqual(PassDiscountRates.referencePrice(UniversalPassTier.seasonal), 329.99)
         XCTAssertEqual(PassDiscountRates.referencePrice(UniversalPassTier.seasonal, epic: true), 449.99)
         XCTAssertEqual(PassDiscountRates.referencePrice(UniversalPassTier.premier, epic: true, volcanoBay: true), 1389.99)
-        XCTAssertEqual(PassDiscountRates.referencePrice(UniversalPassTier.preferred, volcanoBay: true), 549.99,
-                       "Volcano Bay alone isn't priced separately")
+        XCTAssertEqual(PassDiscountRates.referencePrice(UniversalPassTier.preferred, volcanoBay: true), 659.99)
         XCTAssertNil(PassDiscountRates.referencePrice(UniversalPassTier.none, epic: true))
     }
 
     func testEpicBlockouts() {
         // No Epic add-on → never in.
         XCTAssertTrue(BlockOutService.isEpicBlockedOut(date(2027, 2, 2), universal: .premier, hasEpic: false))
-        // December 2026 launch blockout, even for Platinum.
+        // No pass visits before reservations start Jan 4, 2027, even for Platinum.
         XCTAssertTrue(BlockOutService.isEpicBlockedOut(date(2026, 12, 20), universal: .premier, hasEpic: true))
+        XCTAssertTrue(BlockOutService.isEpicBlockedOut(date(2027, 1, 2), universal: .premier, hasEpic: true))
         // Platinum has no blockouts after that.
         XCTAssertFalse(BlockOutService.isEpicBlockedOut(date(2027, 2, 2), universal: .premier, hasEpic: true))
     }
@@ -49,9 +49,9 @@ final class EpicPassTests: XCTestCase {
         let waiting = EpicUniverseAccess.status(on: date(2026, 12, 2), tier: .seasonal, hasEpic: false)!
         XCTAssertTrue(waiting.contains("Bronze Pass members can upgrade"), waiting)
         let booked = EpicUniverseAccess.status(on: date(2026, 12, 2), tier: .power, hasEpic: true)!
-        XCTAssertTrue(booked.contains("booking opens"), booked)
+        XCTAssertTrue(booked.contains("for visits from"), booked)
         let later = EpicUniverseAccess.status(on: date(2027, 3, 1), tier: .power, hasEpic: true)!
-        XCTAssertFalse(later.contains("booking opens"), later)
+        XCTAssertFalse(later.contains("for visits from"), later)
     }
 
     func testUpgradeExtendsTwelveMonthsFromUpgradeDate() {
