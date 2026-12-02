@@ -1,29 +1,9 @@
-New since the last build (short version: TestFlight allows 4,000 characters)
+New since the last build
 
-Universal passes (Dec 2026): tiers renamed Platinum/Gold/Silver/Bronze, "Includes Epic Universe" toggle with reservation/upgrade-date info (Settings → Annual Passes), new prices, and "I Upgraded" in Pass Savings — upgrade price starts a new pass year, expiry 12 months out.
+Illustrated park maps (Universal Orlando first): the Wait Times map now has a style menu (top-left button) with Illustrated, Standard and Satellite. Illustrated draws Universal Studios Florida, Islands of Adventure, Epic Universe and Volcano Bay in ThrillTrack's own style — tinted lands, gardens and trees, water, cream walkways, ride buildings with soft shadows, coaster track, and land names — built from OpenStreetMap, so ride pins, your location and walk times stay exactly where they are. Other resorts look the same as before until their maps are added.
 
-Fixed: Universal Orlando screens were saying "Lightning Lane" (Disney's branding) instead of "Express Pass" — the ride page chip, Add to My Day, My Day's section title, Tip Board, and the Spending category are now resort-correct. Return-time UI at Universal now only shows with Express Now on. Marking a DAS/AAP return "used" (My Day checkbox or the Live Activity "Used It" button) now also logs the ride as ridden.
-
-Challenges: 7 new badges — Rope Dropper, Deal Hunter, Marathoner, Coaster Collector, World Traveler, Park Completionist, Penny Pincher. Plus live callouts: "New personal best" ride day, "Already beat your last trip's total".
-
-Pass Savings: "I Renewed" starts a new pass year, keeping "This Pass Year" and "Lifetime" separate. With renewal history, also shows "Pass cost trend", "Best pass year", and "Cost per visit" year over year. "Should I Upgrade?" compares your spend to the next tier's discount rate.
-
-Ride milestones: a notification when a ride's count (or resort total) crosses 10/25/50/100/200/500/1000. Ride page shows "first ridden [Month Year]".
-
-Rope Drop Plan: suggests an arrival time before park open based on today's predicted crowd level. Tip Board: "Worth it today?" names the single best return-pass pick right now.
-
-My Day: the "take a break" nudge fires after 3 rides instead of 4 on a hot day. Live "walked ~X mi today" line. Visit History: "This Trip So Far" adds "Best day so far" and "Quietest trip yet".
-
-Morning briefing notification (weather + crowd + top Must-Do pick), once per trip day 6–10am, when a Trip Planner trip covers today and this resort.
-
-Must-Do alerts: "back up" notifications say how long it was down. Purple "One Last Ride?" capsule ~30 min before close.
-
-Wait Times: Down Right Now, Nearby & Short, Easy Wins strips; trend arrows; closing soon; quietest hour; rest stop; sensory chips.
-
-Smart Planner & My Day: flag free gaps ≥20 min with a nearby short-wait suggestion; "On this day" card; Best Park Today; plan a future day; Change the Plan shows standby time + walking; rain/heat routes indoor rides into bad weather.
-
-Trip Planner: "Vacation Calendar" with a "Blocked Out" flag; Trip Budget pacing. Spending: "This Year" total; "Quick Snack" chips. My Dining: Mobile Order countdown. Ride Counter: "Your #1 ride". Recaps: "Year in Review". Visit History: past weather per day. Day Recap: "X per ride today".
-
-Single Rider badge + filter. One-screen Add to My Day. Live Activity buttons and timeline. Crowd Calendar; shareable Day recap. Car locator GPS guess. Ride photos. Character tracker (Bucket List). Bucket List: a few Orlando restaurant closures handled. Data export CSV. Tip Calculator (Settings → Tools).
-
-Check overall: Settings → Annual Passes shows the new Universal names + Epic toggle; Pass Savings → I Upgraded sets expiry a year out and moves the old year to Lifetime; book a DAS/AAP return and mark it used — confirm it shows up in Ride Counter/Visit History; at Universal without Express Now, confirm no return-time UI on a ride (card capsule, ride page card, Tip Board value, "ll" in Add to My Day); with it on, confirm it shows and says Express Pass; the new badges (ride near open / after a deal, a 15-ride day, every coaster); Pass Savings' Should I Upgrade + cost-per-visit trend; a ride milestone notification; "first ridden"; Rope Drop's arrival suggestion; the heat-aware break nudge; the morning briefing; My Day's walked-distance + personal-best lines; Visit History's trip callouts; a Must-Do back-up notification; "One Last Ride?"; a plan gap suggestion; Vacation Calendar's blockout flag; mobile order countdown; Year in Review.
+What to check:
+- Universal Orlando, Illustrated style: zoom from the whole resort down to a single land. Land names should appear as you zoom in; coaster track appears closer in. Pins, the blue dot and the car pin should sit on top of the drawing.
+- Switch between Illustrated, Standard and Satellite — the choice should stick after relaunching.
+- Scrolling and zooming should stay smooth on the illustrated map.
+- Anything that looks wrong or missing in a land (a lake drawn as land, a walkway in the wrong place) — note where; it usually means the OpenStreetMap data needs a fix.
