@@ -126,14 +126,23 @@ enum PassDiscountRates {
         case .none:      return nil
         }
     }
-    static func referencePrice(_ tier: UniversalPassTier) -> Double? {
+    /// Universal's Florida-resident retail prices (plus tax) from its Dec 1, 2026 press release:
+    /// USF/IOA, + Volcano Bay, + Epic Universe, + both. Select is retired (last known price).
+    static func referencePrice(_ tier: UniversalPassTier, epic: Bool = false, volcanoBay: Bool = false) -> Double? {
+        let p: (twoPark: Double, vb: Double, epic: Double, epicVB: Double)
         switch tier {
-        case .premier:   return 769
-        case .preferred: return 499
-        case .power:     return 309
+        case .premier:   p = (829.99, 1019.99, 1199.99, 1389.99)
+        case .preferred: p = (549.99, 659.99, 799.99, 909.99)
+        case .power:     p = (389.99, 499.99, 579.99, 689.99)
+        case .seasonal:  p = (329.99, 429.99, 449.99, 549.99)
         case .select:    return 229
-        case .seasonal:  return 149
         case .none:      return nil
+        }
+        switch (epic, volcanoBay) {
+        case (false, false): return p.twoPark
+        case (false, true):  return p.vb
+        case (true, false):  return p.epic
+        case (true, true):   return p.epicVB
         }
     }
 }
@@ -168,7 +177,8 @@ enum PassUpgradeAdvisor {
         return tiers[idx + 1]
     }
     static func nextTier(_ tier: UniversalPassTier) -> UniversalPassTier? {
-        let tiers = UniversalPassTier.allCases.filter { $0 != .none }
+        if tier == .select { return .power }   // retired tier sat between Seasonal and Power
+        let tiers = UniversalPassTier.currentLineup
         guard let idx = tiers.firstIndex(of: tier), idx + 1 < tiers.count else { return nil }
         return tiers[idx + 1]
     }
@@ -198,6 +208,7 @@ struct PassSavingsView: View {
     @State private var editingUniversalCost = false
     @State private var showRenewDisney = false
     @State private var showRenewUniversal = false
+    @State private var showUpgradeUniversal = false
 
     // MARK: - Discount rates per pass tier
 
@@ -285,12 +296,13 @@ struct PassSavingsView: View {
             return (next.rawValue, comparison)
         case .universal:
             guard let next = PassUpgradeAdvisor.nextTier(appState.universalPassTier) else { return nil }
-            let upgradeCost = PassDiscountRates.referencePrice(next) ?? currentCost
+            let upgradeCost = PassDiscountRates.referencePrice(next, epic: appState.universalPassEpic,
+                                                               volcanoBay: appState.universalPassVolcanoBay) ?? currentCost
             let comparison = PassUpgradeAdvisor.compare(
                 currentCost: currentCost, upgradeCost: upgradeCost, merchSpend: thisYear.merchSpend, foodSpend: thisYear.foodSpend,
                 currentMerchRate: universalMerchRate, currentFoodRate: universalFoodRate,
                 upgradeMerchRate: PassDiscountRates.universalMerchRate(next), upgradeFoodRate: PassDiscountRates.universalFoodRate(next))
-            return (next.rawValue, comparison)
+            return (next.displayName, comparison)
         default:
             return nil
         }
@@ -349,12 +361,13 @@ struct PassSavingsView: View {
             if appState.universalPassTier != .none {
                 Section {
                     passCostRow(
-                        label: appState.universalPassTier.rawValue,
+                        label: appState.universalPassTier.displayName + (appState.universalPassEpic ? " + Epic" : ""),
                         cost: appState.universalPassCost,
                         placeholder: universalPassPricePlaceholder,
                         onChange: { appState.universalPassCost = $0 }
                     )
                     Button("I Renewed") { showRenewUniversal = true }
+                    Button("I Upgraded") { showUpgradeUniversal = true }
                 } header: {
                     Text("Universal Pass Cost")
                 } footer: {
@@ -504,15 +517,28 @@ struct PassSavingsView: View {
         .sheet(isPresented: $showRenewDisney) {
             RenewPassSheet(resortLabel: "Disney", tierOptions: DisneyPassTier.allCases.map(\.rawValue),
                           currentTierRaw: appState.disneyPassTier.rawValue, oldCost: appState.disneyPassCost,
-                          oldExpiry: appState.disneyPassExpiry) { newCost, newExpiry, newTierRaw in
+                          oldExpiry: appState.disneyPassExpiry) { newCost, newExpiry, newTierRaw, _ in
                 renew(.disney, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
             }
         }
         .sheet(isPresented: $showRenewUniversal) {
-            RenewPassSheet(resortLabel: "Universal", tierOptions: UniversalPassTier.allCases.map(\.rawValue),
+            RenewPassSheet(resortLabel: "Universal", tierOptions: universalTierOptions,
+                          tierLabel: UniversalPassTier.displayName(forRaw:),
                           currentTierRaw: appState.universalPassTier.rawValue, oldCost: appState.universalPassCost,
-                          oldExpiry: appState.universalPassExpiry) { newCost, newExpiry, newTierRaw in
+                          oldExpiry: appState.universalPassExpiry,
+                          epicChoice: appState.universalPassEpic) { newCost, newExpiry, newTierRaw, epic in
                 renew(.universal, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+                if let epic { appState.universalPassEpic = epic }
+            }
+        }
+        .sheet(isPresented: $showUpgradeUniversal) {
+            RenewPassSheet(resortLabel: "Universal", tierOptions: universalTierOptions,
+                          tierLabel: UniversalPassTier.displayName(forRaw:),
+                          currentTierRaw: appState.universalPassTier.rawValue, oldCost: appState.universalPassCost,
+                          oldExpiry: appState.universalPassExpiry,
+                          epicChoice: true, isUpgrade: true) { newCost, newExpiry, newTierRaw, epic in
+                renew(.universal, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+                if let epic { appState.universalPassEpic = epic }
             }
         }
     }
@@ -547,7 +573,8 @@ struct PassSavingsView: View {
             break
         }
         if let reminderDate = Calendar.current.date(byAdding: .day, value: -30, to: newExpiry) {
-            NotificationService.shared.schedulePassRenewalReminder(resort: resort.rawValue, passName: newTierRaw, date: reminderDate)
+            let passName = resort == .universal ? UniversalPassTier.displayName(forRaw: newTierRaw) : newTierRaw
+            NotificationService.shared.schedulePassRenewalReminder(resort: resort.rawValue, passName: passName, date: reminderDate)
         }
     }
 
@@ -762,7 +789,12 @@ struct PassSavingsView: View {
     }
 
     private var universalPassPricePlaceholder: String {
-        Self.pricePlaceholder(PassDiscountRates.referencePrice(appState.universalPassTier))
+        Self.pricePlaceholder(PassDiscountRates.referencePrice(appState.universalPassTier, epic: appState.universalPassEpic,
+                                                               volcanoBay: appState.universalPassVolcanoBay))
+    }
+
+    private var universalTierOptions: [String] {
+        UniversalPassTier.pickerOptions(current: appState.universalPassTier).map(\.rawValue)
     }
 }
 

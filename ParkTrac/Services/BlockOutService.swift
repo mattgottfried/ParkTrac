@@ -34,6 +34,16 @@ enum BlockOutService {
         }
     }
 
+    /// Whether Epic Universe is off-limits on this date for this pass. A pass without the Epic
+    /// add-on can't get in at all; with it, Epic follows the tier's normal blockouts, and no
+    /// pass visits happen before reservations start (Jan 4, 2027). Separately, every Epic visit needs a reservation
+    /// (`EpicUniverseAccess`) — not modeled here, since it's per-visit, not per-date.
+    static func isEpicBlockedOut(_ date: Date, universal tier: UniversalPassTier, hasEpic: Bool) -> Bool {
+        guard tier != .none, hasEpic else { return true }
+        if EpicUniverseAccess.isBeforePassVisits(date) { return true }
+        return isBlockedOut(date, universal: tier)
+    }
+
     // MARK: - Helpers
 
     private static func key(_ date: Date) -> String {
@@ -181,5 +191,70 @@ enum BlockOutService {
         for day in days {
             set.insert(String(format: "%04d-%02d-%02d", year, month, day))
         }
+    }
+}
+
+// MARK: - Epic Universe pass access
+
+/// Universal's Dec 2026 pass change (press releases Nov 19 and Dec 1, 2026): every tier can add
+/// Epic Universe; Epic visits are reservation-based, for visit dates from Jan 4, 2027, at most 2
+/// held at once, limited and subject to blockouts. Current Pass Members upgrade first, in a
+/// window that opens by tier (Premier Dec 1, Preferred Dec 6, Power Dec 11, Seasonal Dec 13);
+/// out-of-renewal upgrades are priced by Pass type and the existing Pass's remaining unused
+/// value, and in-window renewals into an Epic pass cost a $125–$410 difference.
+enum EpicUniverseAccess {
+    static let maxHeldReservations = 2
+
+    static var reservationsOpen: Date { orlandoDate(2027, 1, 4) }
+
+    /// Pass reservations only cover visit dates from Jan 4, 2027 on.
+    static func isBeforePassVisits(_ date: Date) -> Bool {
+        date < reservationsOpen
+    }
+
+    /// When current members of this tier can start upgrading to add Epic (nil: no published date).
+    static func upgradeOpens(for tier: UniversalPassTier) -> Date? {
+        switch tier {
+        case .premier:   return orlandoDate(2026, 12, 1)
+        case .preferred: return orlandoDate(2026, 12, 6)
+        case .power:     return orlandoDate(2026, 12, 11)
+        case .seasonal:  return orlandoDate(2026, 12, 13)
+        case .select, .none: return nil
+        }
+    }
+
+    /// One plain-language line for Settings → Annual Passes. nil without a Universal pass.
+    static func status(on date: Date, tier: UniversalPassTier, hasEpic: Bool) -> String? {
+        guard tier != .none else { return nil }
+        let fmt = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        if hasEpic {
+            if date < reservationsOpen {
+                return "Epic Universe visits need a reservation — for visits from \(reservationsOpen.formatted(fmt)) on, up to \(maxHeldReservations) held at a time."
+            }
+            return "Epic Universe visits need a reservation — up to \(maxHeldReservations) held at a time."
+        }
+        if let opens = upgradeOpens(for: tier), date < opens {
+            return "Your pass doesn't include Epic Universe. \(tier.displayName) members can upgrade to add it starting \(opens.formatted(fmt))."
+        }
+        return "Your pass doesn't include Epic Universe — you can upgrade to add it. Use \"I Upgraded\" in Pass Savings when you do."
+    }
+
+    private static func orlandoDate(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York") ?? .current
+        return cal.date(from: DateComponents(year: y, month: m, day: d)) ?? .distantPast
+    }
+}
+
+// MARK: - Mid-year pass upgrade
+
+/// Upgrading a pass outside the renewal window (e.g. adding Epic Universe): Universal prices the
+/// upgrade by Pass type and the old Pass's remaining unused value, and the upgraded pass runs
+/// 12 months from the upgrade date (as reported; the sheet's expiry stays editable). ThrillTrack treats it
+/// like a renewal — the old pass year closes on the upgrade date (kept in Lifetime history at
+/// what it cost) and a new pass year starts at the upgrade price.
+enum PassUpgrade {
+    static func newExpiry(upgradeDate: Date) -> Date {
+        Calendar.current.date(byAdding: .month, value: 12, to: upgradeDate) ?? upgradeDate
     }
 }

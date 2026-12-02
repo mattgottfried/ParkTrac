@@ -50,13 +50,15 @@ struct AnnualPassView: View {
                     .font(.caption)
             }
 
-            Section("Universal Annual Pass") {
+            Section {
                 Picker("Pass Tier", selection: Bindable(appState).universalPassTier) {
-                    ForEach(UniversalPassTier.allCases, id: \.self) { tier in
-                        Text(tier.rawValue).tag(tier)
+                    ForEach(UniversalPassTier.pickerOptions(current: appState.universalPassTier), id: \.self) { tier in
+                        Text(tier.displayName).tag(tier)
                     }
                 }
                 if appState.universalPassTier != .none {
+                    Toggle("Includes Epic Universe", isOn: Bindable(appState).universalPassEpic)
+                    Toggle("Includes Volcano Bay", isOn: Bindable(appState).universalPassVolcanoBay)
                     Toggle("Set Expiry Date", isOn: $showUniversalExpiry.animation())
                         .onAppear { showUniversalExpiry = appState.universalPassExpiry != nil }
                     if showUniversalExpiry {
@@ -72,13 +74,21 @@ struct AnnualPassView: View {
                         Button("Remind Me 30 Days Before Renewal") {
                             if let expiry = appState.universalPassExpiry {
                                 let reminderDate = Calendar.current.date(byAdding: .day, value: -30, to: expiry)!
-                                NotificationService.shared.schedulePassRenewalReminder(resort: "Universal", passName: appState.universalPassTier.rawValue, date: reminderDate)
+                                NotificationService.shared.schedulePassRenewalReminder(resort: "Universal", passName: appState.universalPassTier.displayName, date: reminderDate)
                                 notificationScheduled = true
                             }
                         }
                         .font(.caption)
                         .disabled(appState.universalPassExpiry == nil)
                     }
+                }
+            } header: {
+                Text("Universal Annual Pass")
+            } footer: {
+                if let status = EpicUniverseAccess.status(on: .now, tier: appState.universalPassTier,
+                                                          hasEpic: appState.universalPassEpic) {
+                    Text("Premier, Preferred, Power and Seasonal are now Platinum, Gold, Silver and Bronze. " + status)
+                        .font(.caption)
                 }
             }
 

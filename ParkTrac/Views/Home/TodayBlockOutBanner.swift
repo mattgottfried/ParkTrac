@@ -45,7 +45,7 @@ struct TodayBlockOutBanner: View {
                 Image(systemName: "nosign").foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 2) {
                     if disneyBlocked { Text("Disney \(appState.disneyPassTier.rawValue) — blocked today").font(.caption.weight(.semibold)).foregroundStyle(.red) }
-                    if universalBlocked { Text("Universal \(appState.universalPassTier.rawValue) — blocked today").font(.caption.weight(.semibold)).foregroundStyle(.red) }
+                    if universalBlocked { Text("Universal \(appState.universalPassTier.displayName) — blocked today").font(.caption.weight(.semibold)).foregroundStyle(.red) }
                     if !disneyBlocked && appState.disneyPassTier != .none { Text("Disney — open").font(.caption2).foregroundStyle(.green) }
                     if !universalBlocked && appState.universalPassTier != .none { Text("Universal — open").font(.caption2).foregroundStyle(.green) }
                 }

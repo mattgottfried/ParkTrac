@@ -11,6 +11,10 @@ enum DisneyPassTier: String, CaseIterable, Codable {
     case incredi    = "Incredi-Pass"
 }
 
+/// Universal renamed every tier on Dec 1, 2026 (Premier → Platinum, Preferred → Gold,
+/// Power → Silver, Seasonal → Bronze; benefits unchanged). The rawValues keep the OLD names
+/// because they're persisted (iCloud KVS `universalPassTier`, `PassPeriod.tier`) — show
+/// `displayName` in UI instead, never `rawValue`.
 enum UniversalPassTier: String, CaseIterable, Codable {
     case none       = "None"
     case seasonal   = "Seasonal Pass"
@@ -18,6 +22,30 @@ enum UniversalPassTier: String, CaseIterable, Codable {
     case power      = "Power Pass"
     case preferred  = "Preferred Pass"
     case premier    = "Premier Pass"
+
+    var displayName: String {
+        switch self {
+        case .none:      return "None"
+        case .seasonal:  return "Bronze Pass"
+        case .select:    return "Select Pass"
+        case .power:     return "Silver Pass"
+        case .preferred: return "Gold Pass"
+        case .premier:   return "Platinum Pass"
+        }
+    }
+
+    /// Display name for a stored tier string (e.g. a `PassPeriod.tier`); unknown strings pass through.
+    static func displayName(forRaw raw: String) -> String {
+        UniversalPassTier(rawValue: raw)?.displayName ?? raw
+    }
+
+    /// The tiers Universal sells today, lowest → highest. Select Pass is no longer sold.
+    static let currentLineup: [UniversalPassTier] = [.seasonal, .power, .preferred, .premier]
+
+    /// Picker choices: None + today's lineup, plus Select only for someone still holding one.
+    static func pickerOptions(current: UniversalPassTier) -> [UniversalPassTier] {
+        [.none] + currentLineup + (current == .select ? [.select] : [])
+    }
 }
 
 enum UniversalExpressType: String, CaseIterable {
@@ -101,6 +129,14 @@ final class AppState {
     }
     var universalPassTier: UniversalPassTier {
         didSet { icloud.set(universalPassTier.rawValue, forKey: "universalPassTier") }
+    }
+    /// Epic Universe add-on (new Dec 2026 passes / upgrades) — any tier can include it.
+    var universalPassEpic: Bool {
+        didSet { icloud.set(universalPassEpic, forKey: "universalPassEpic") }
+    }
+    /// Volcano Bay add-on — only affects the reference price shown for the pass.
+    var universalPassVolcanoBay: Bool {
+        didSet { icloud.set(universalPassVolcanoBay, forKey: "universalPassVolcanoBay") }
     }
     var universalPassExpiry: Date? {
         didSet {
@@ -240,6 +276,8 @@ final class AppState {
 
         let universalRaw = kv.string(forKey: "universalPassTier") ?? ud.string(forKey: "universalPassTier") ?? ""
         self.universalPassTier = UniversalPassTier(rawValue: universalRaw) ?? .none
+        self.universalPassEpic = kv.bool(forKey: "universalPassEpic")
+        self.universalPassVolcanoBay = kv.bool(forKey: "universalPassVolcanoBay")
 
         // Disney pass expiry
         if kv.object(forKey: "disneyPassExpiry") != nil {
@@ -319,6 +357,8 @@ final class AppState {
         if let arr = kv.array(forKey: "wishList") as? [String] { wishList = Set(arr) }
         if let raw = kv.string(forKey: "disneyPassTier"), let t = DisneyPassTier(rawValue: raw) { disneyPassTier = t }
         if let raw = kv.string(forKey: "universalPassTier"), let t = UniversalPassTier(rawValue: raw) { universalPassTier = t }
+        if kv.object(forKey: "universalPassEpic") != nil { universalPassEpic = kv.bool(forKey: "universalPassEpic") }
+        if kv.object(forKey: "universalPassVolcanoBay") != nil { universalPassVolcanoBay = kv.bool(forKey: "universalPassVolcanoBay") }
         let dts = kv.double(forKey: "disneyPassExpiry"); disneyPassExpiry = dts > 0 ? Date(timeIntervalSince1970: dts) : nil
         let uts = kv.double(forKey: "universalPassExpiry"); universalPassExpiry = uts > 0 ? Date(timeIntervalSince1970: uts) : nil
     }
