@@ -12,8 +12,16 @@ arrays, simplified to ~0.7 m. Map data © OpenStreetMap contributors, ODbL.
 import json, math, os, sys, urllib.parse, urllib.request
 
 RESORTS = {
-    # resort → (bbox south, west, north, east, ParkGroup rawValue)
-    'universal': ((28.455, -81.485, 28.485, -81.430), 'Universal Orlando'),
+    # resort → ([bbox (south, west, north, east), …], ParkGroup rawValue)
+    'universal': ([(28.455, -81.485, 28.485, -81.430),     # Studios, Islands, Volcano Bay
+                   (28.432, -81.455, 28.455, -81.435)],    # Epic Universe
+                  'Universal Orlando'),
+}
+
+# Parks to draw, by their OSM name (keeps out the resort-wide outline and neighbours like Fun Spot)
+PARKS = {
+    'Universal Orlando': {'Universal Studios Florida', 'Universal Islands of Adventure',
+                          'Universal Volcano Bay', 'Universal Epic Universe'},
 }
 
 QUERY = """[out:json][timeout:180];
@@ -42,21 +50,72 @@ out geom;
 """
 
 # Kinds, in draw order (the app draws them in this order too).
-KINDS = ['land', 'green', 'trees', 'water', 'plaza', 'path', 'building', 'attraction', 'track', 'rail']
-PATH_WIDTH = {  # metres
-    'pedestrian': 9, 'footway': 4, 'path': 3, 'steps': 3, 'service': 5, 'living_street': 6,
-    'cycleway': 3, 'track': 4, 'corridor': 3, 'unclassified': 6, 'residential': 6,
+KINDS = ['land', 'green', 'trees', 'water', 'plaza', 'service', 'path', 'building', 'attraction', 'track', 'rail']
+PATH_WIDTH = {  # metres — guest walkways
+    'pedestrian': 9, 'footway': 4, 'path': 3, 'steps': 3, 'living_street': 6, 'cycleway': 3, 'corridor': 3,
+}
+SERVICE_WIDTH = {  # metres — backstage roads, drawn muted
+    'service': 5, 'track': 4, 'unclassified': 6, 'residential': 6, 'tertiary': 8,
 }
 
 
 def fetch(resort):
-    (s, w, n, e), _ = RESORTS[resort]
+    boxes, _ = RESORTS[resort]
+    s = min(b[0] for b in boxes); w = min(b[1] for b in boxes)
+    n = max(b[2] for b in boxes); e = max(b[3] for b in boxes)
     q = QUERY.replace('{bb}', f'{s},{w},{n},{e}')
     req = urllib.request.Request('https://overpass-api.de/api/interpreter',
                                  data=urllib.parse.urlencode({'data': q}).encode(),
                                  headers={'User-Agent': 'park-map-generator'})
     with urllib.request.urlopen(req, timeout=240) as r:
         sys.stdout.write(r.read().decode())
+
+
+def fetch_api(resort, step=0.008, only_box=None):
+    """Fallback when Overpass refuses the network: the main OSM API's /map call, tile by
+    tile (it caps area and node count), merged into Overpass-style JSON with geometry."""
+    import time
+    import xml.etree.ElementTree as ET
+    boxes, _ = RESORTS[resort]
+    if only_box is not None:
+        boxes = [boxes[only_box]]
+    nodes, ways, rels = {}, {}, {}
+    tiles = []
+    for s, w, n, e in boxes:
+        lat = s
+        while lat < n:
+            lon = w
+            while lon < e:
+                tiles.append((lat, lon, min(lat + step, n), min(lon + step, e)))
+                lon += step
+            lat += step
+    for lat, lon, top, right in tiles:
+        url = (f'https://api.openstreetmap.org/api/0.6/map?bbox='
+               f'{lon:.5f},{lat:.5f},{right:.5f},{top:.5f}')
+        req = urllib.request.Request(url, headers={'User-Agent': 'park-map-generator'})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            root = ET.fromstring(r.read())
+        for el in root:
+            tags = {t.get('k'): t.get('v') for t in el.findall('tag')}
+            if el.tag == 'node':
+                nodes[el.get('id')] = (float(el.get('lat')), float(el.get('lon')))
+            elif el.tag == 'way':
+                ways[el.get('id')] = ([nd.get('ref') for nd in el.findall('nd')], tags)
+            elif el.tag == 'relation':
+                rels[el.get('id')] = ([(m.get('type'), m.get('ref'), m.get('role'))
+                                       for m in el.findall('member')], tags)
+        print(f'tile {lat:.3f},{lon:.3f}: {len(nodes)} nodes {len(ways)} ways', file=sys.stderr)
+        time.sleep(1)  # be gentle with the shared API
+
+    def geom(refs):
+        return [{'lat': nodes[r][0], 'lon': nodes[r][1]} for r in refs if r in nodes]
+
+    elements = [{'type': 'way', 'id': int(i), 'tags': t, 'geometry': geom(refs)} for i, (refs, t) in ways.items()]
+    for i, (members, t) in rels.items():
+        mem = [{'type': 'way', 'ref': int(ref), 'role': role, 'geometry': geom(ways[ref][0])}
+               for typ, ref, role in members if typ == 'way' and ref in ways]
+        elements.append({'type': 'relation', 'id': int(i), 'tags': t, 'members': mem})
+    json.dump({'elements': elements}, sys.stdout)
 
 
 # ---------- geometry ----------
@@ -165,9 +224,10 @@ def area_m2(ring):
 
 def classify(t):
     """OSM tags → (kind, extra) or None."""
-    if t.get('roller_coaster') == 'track' or t.get('railway') == 'roller_coaster':
+    if t.get('roller_coaster') == 'track' or t.get('railway') == 'roller_coaster' \
+            or t.get('attraction') == 'water_slide':
         return 'track', None
-    if t.get('railway') in ('narrow_gauge', 'rail', 'light_rail', 'monorail', 'miniature', 'funicular'):
+    if t.get('railway') in ('narrow_gauge', 'monorail', 'miniature', 'funicular'):  # park railways, not freight
         return 'rail', None
     if 'building' in t or t.get('man_made') == 'building':
         if t.get('attraction') or t.get('tourism') == 'attraction' or t.get('roller_coaster') == 'building':
@@ -184,11 +244,13 @@ def classify(t):
             or t.get('natural') in ('grassland', 'heath'):
         return 'green', None
     if t.get('area:highway') or (t.get('highway') in ('pedestrian', 'footway') and t.get('area') == 'yes') \
-            or t.get('place') == 'square':
+            or t.get('place') == 'square' or t.get('natural') in ('sand', 'beach'):
         return 'plaza', None
     hw = t.get('highway')
     if hw in PATH_WIDTH:
         return 'path', PATH_WIDTH[hw]
+    if hw in SERVICE_WIDTH:
+        return 'service', SERVICE_WIDTH[hw]
     if t.get('attraction') and not hw:
         return 'attraction', None
     return None
@@ -203,6 +265,18 @@ def is_land(t):
             or t.get('tourism') == 'theme_park' and t.get('theme_park:type') == 'land'
             or t.get('landuse') in ('recreation_ground', 'leisure') and t.get('name')
             or t.get('attraction') == 'area')
+
+
+LABEL_PREFIXES = ('The Wizarding World of Harry Potter: ', 'The Wizarding World of Harry Potter - ',
+                  'Wizarding World - ', 'How To Train Your Dragon: ', 'How to Train Your Dragon - ')
+
+
+def short_label(name):
+    """Map label text: drop franchise prefixes so the land's own name fits."""
+    for pre in LABEL_PREFIXES:
+        if name.startswith(pre):
+            return name[len(pre):]
+    return name
 
 
 # ---------- build ----------
@@ -220,10 +294,11 @@ def build(inputs, out_path, resort_raw):
     parks = []
     for e in uniq:
         t = e.get('tags', {})
-        if t.get('tourism') in ('theme_park', 'water_park') and t.get('name') and 'theme_park' not in t:
+        if t.get('tourism') in ('theme_park', 'water_park') and t.get('name') in PARKS.get(resort_raw, ()):
             rings = polygons_of(e)
-            if rings and area_m2(rings[0]) > 50000:
-                parks.append({'name': t['name'], 'rings': rings, 'features': [], 'labels': []})
+            if rings:
+                parks.append({'name': t['name'], 'rings': rings, 'features': [], 'labels': [],
+                              'area': area_m2(rings[0])})
     if not parks:
         sys.exit('no park boundaries found')
 
@@ -244,7 +319,7 @@ def build(inputs, out_path, resort_raw):
             continue
         kind, width = ('land', None) if land else c
         census[kind] = census.get(kind, 0) + 1
-        if kind in ('path', 'track', 'rail') or (kind == 'water' and t.get('waterway')):
+        if kind in ('path', 'service', 'track', 'rail') or (kind == 'water' and t.get('waterway')):
             line = ring_of(e) if e['type'] == 'way' else []
             if len(line) < 2:
                 continue
@@ -261,11 +336,13 @@ def build(inputs, out_path, resort_raw):
         p = owner(centroid(rings[0]))
         if not p:
             continue
+        if kind == 'land' and area_m2(rings[0]) > 0.6 * p['area']:
+            continue  # a district or census area that happens to centre on the park
         f = {'k': kind, 'g': [flat(simplify(r)) for r in rings]}
         if kind == 'land':
             f['n'] = t['name']
             c0 = centroid(rings[0])
-            p['labels'].append({'t': t['name'], 'lat': round(c0[0] * 1e6), 'lon': round(c0[1] * 1e6), 'kind': 'land'})
+            p['labels'].append({'t': short_label(t['name']), 'lat': round(c0[0] * 1e6), 'lon': round(c0[1] * 1e6), 'kind': 'land'})
         p['features'].append(f)
 
     order = {k: i for i, k in enumerate(KINDS + ['stream'])}
@@ -295,6 +372,8 @@ def build(inputs, out_path, resort_raw):
 if __name__ == '__main__':
     if len(sys.argv) >= 3 and sys.argv[1] == 'fetch':
         fetch(sys.argv[2])
+    elif len(sys.argv) >= 3 and sys.argv[1] == 'fetch-api':
+        fetch_api(sys.argv[2], only_box=int(sys.argv[3]) if len(sys.argv) > 3 else None)
     elif len(sys.argv) >= 4 and sys.argv[1] == 'build':
         resort = os.environ.get('RESORT', 'Universal Orlando')
         build(sys.argv[2:-1], sys.argv[-1], resort)

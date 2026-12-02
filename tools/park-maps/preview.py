@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 C = {  # mirrors IllustratedMapStyle (0–255)
     'ground': (242, 235, 214), 'groundEdge': (189, 168, 133), 'green': (179, 212, 143),
     'trees': (107, 163, 102), 'treesEdge': (84, 135, 82), 'water': (120, 189, 224), 'waterEdge': (189, 227, 245),
-    'plaza': (252, 245, 227), 'path': (255, 250, 235), 'pathCasing': (204, 184, 148),
+    'plaza': (252, 245, 227), 'path': (255, 250, 235), 'pathCasing': (204, 184, 148), 'service': (227, 217, 191),
     'building': (230, 219, 204), 'buildingEdge': (168, 153, 135), 'attraction': (237, 199, 168),
     'attractionEdge': (179, 128, 97), 'shadow': (0, 0, 0, 36), 'track': (158, 51, 46), 'rail': (115, 84, 61),
     'label': (71, 51, 36),
@@ -71,7 +71,7 @@ def main(src, park_name, out, width=1600):
         k = f['k']; rings = [P(g) for g in f['g'] if len(g) >= 4]
         if k == 'land':
             col = land_color(f.get('n', ''))
-            for r in rings: d.polygon(r, fill=col + (140,))
+            for r in rings: d.polygon(r, fill=col + (191,))
         elif k == 'green':
             for r in rings: d.polygon(r, fill=C['green'])
         elif k == 'trees':
@@ -84,6 +84,10 @@ def main(src, park_name, out, width=1600):
             for r in rings: d.line(r, fill=C['water'], width=max(px(1.5), int(4 / m_per_px)))
         elif k == 'plaza':
             for r in rings: d.polygon(r, fill=C['plaza'], outline=C['pathCasing'])
+    for f in feats:
+        if f['k'] == 'service':
+            for g in f['g']:
+                d.line(P(g), fill=C['service'], width=int(max(f.get('w', 5) / m_per_px, 1.2 * SS)), joint='curve')
     paths = [f for f in feats if f['k'] == 'path']
     for casing in (True, False):
         for f in paths:
@@ -106,6 +110,13 @@ def main(src, park_name, out, width=1600):
             for g in f['g']: d.line(P(g), fill=C['track'], width=px(1.6), joint='curve')
         elif f['k'] == 'rail':
             for g in f['g']: d.line(P(g), fill=C['rail'], width=px(1.4))
+    mask = Image.new('L', (W, H), 0)
+    md = ImageDraw.Draw(mask)
+    for ring in park['boundary']:
+        md.polygon(P(ring), fill=255)
+    bg = Image.new('RGB', (W, H), (236, 233, 226))
+    img = Image.composite(img, bg, mask)
+    d = ImageDraw.Draw(img, 'RGBA')
     for ring in park['boundary']:
         r = P(ring); d.line(r + r[:1], fill=C['groundEdge'], width=px(2))
 
