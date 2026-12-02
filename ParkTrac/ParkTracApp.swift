@@ -29,7 +29,7 @@ struct ParkTracApp: App {
         WindowGroup {
             ContentView()
                 .task {
-                    NSUbiquitousKeyValueStore.default.synchronize()
+                    SyncedDefaults.shared.synchronize()
                     await BucketListService.shared.seedIfNeeded(context: container.mainContext)
                     BackgroundRefreshService.schedule()
                 }

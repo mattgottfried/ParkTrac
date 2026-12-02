@@ -69,7 +69,7 @@ struct BackgroundRefreshService {
         let context = ModelContext(container)
         WaitTimeRecorder.shared.record(rides: allRides, context: context)
         // Must-Do "good time to ride" nudges in the background too (≈hourly)
-        let mustDo = Set((NSUbiquitousKeyValueStore.default.array(forKey: "wishList") as? [String])
+        let mustDo = Set((SyncedDefaults.shared.array(forKey: "wishList") as? [String])
                          ?? UserDefaults.standard.stringArray(forKey: "wishList") ?? [])
         GoodTimeService.shared.update(rides: allRides, mustDo: mustDo, context: context)
         // Lightning Lane watches get background coverage too (≈hourly, iOS decides)
