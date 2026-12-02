@@ -51,13 +51,13 @@ enum NextRideAdvisor {
 /// Resort + Must-Do list as the app last saved them (Siri can run without the UI).
 private enum SiriContext {
     static var resort: ParkGroup {
-        let raw = SyncedDefaults.shared.string(forKey: "selectedResortRaw")
+        let raw = NSUbiquitousKeyValueStore.default.string(forKey: "selectedResortRaw")
             ?? UserDefaults.standard.string(forKey: "selectedResortRaw") ?? ""
         return ParkGroup(rawValue: raw) ?? .disney
     }
 
     static var mustDo: Set<String> {
-        Set((SyncedDefaults.shared.array(forKey: "wishList") as? [String])
+        Set((NSUbiquitousKeyValueStore.default.array(forKey: "wishList") as? [String])
             ?? UserDefaults.standard.stringArray(forKey: "wishList") ?? [])
     }
 }

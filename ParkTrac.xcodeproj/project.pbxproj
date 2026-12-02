@@ -878,9 +878,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = X796Z5UW4P;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.thrilltrack.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -894,9 +895,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = X796Z5UW4P;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.thrilltrack.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -1037,6 +1039,7 @@
 				CODE_SIGN_ENTITLEMENTS = ParkTrac/ParkTrac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = X796Z5UW4P;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ParkTrac/Info.plist;
@@ -1044,7 +1047,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.thrilltrack;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -1065,6 +1068,7 @@
 				CODE_SIGN_ENTITLEMENTS = ParkTrac/ParkTrac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = X796Z5UW4P;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ParkTrac/Info.plist;
@@ -1072,7 +1076,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.thrilltrack;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -1087,6 +1091,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = X796Z5UW4P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TrillTrackWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TrillTrackWidget;
@@ -1098,7 +1103,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.thrilltrack.TrillTrackWidget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac.TrillTrackWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1117,6 +1122,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = X796Z5UW4P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = TrillTrackWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TrillTrackWidget;
@@ -1129,7 +1135,7 @@
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.thrilltrack.TrillTrackWidget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac.TrillTrackWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

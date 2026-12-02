@@ -62,53 +62,12 @@ enum ReturnTimeAvailability {
     }
 }
 
-// MARK: - Synced key-value store
-
-/// iCloud key-value store with a UserDefaults mirror. With a paid developer account the app is
-/// signed with the iCloud entitlement and both phones share these keys; a free Personal Team
-/// can't sign that entitlement, and then `NSUbiquitousKeyValueStore` can't be relied on to keep
-/// anything. Every write goes to both stores, reads prefer iCloud and fall back to the local
-/// mirror, and external iCloud changes are copied into the mirror — so it works either way.
-/// Observe `NSUbiquitousKeyValueStore.didChangeExternallyNotification` as before.
-final class SyncedDefaults {
-    static let shared = SyncedDefaults()
-    private let kv = NSUbiquitousKeyValueStore.default
-    private let ud = UserDefaults.standard
-
-    private init() {
-        NotificationCenter.default.addObserver(
-            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: kv, queue: nil
-        ) { [weak self] note in
-            guard let self,
-                  let keys = note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String] else { return }
-            for key in keys { self.ud.set(self.kv.object(forKey: key), forKey: key) }
-        }
-    }
-
-    func set(_ value: Any?, forKey key: String) {
-        kv.set(value, forKey: key)
-        ud.set(value, forKey: key)
-    }
-    func removeObject(forKey key: String) {
-        kv.removeObject(forKey: key)
-        ud.removeObject(forKey: key)
-    }
-    func object(forKey key: String) -> Any? { kv.object(forKey: key) ?? ud.object(forKey: key) }
-    func string(forKey key: String) -> String? { object(forKey: key) as? String }
-    func bool(forKey key: String) -> Bool { object(forKey: key) as? Bool ?? false }
-    func double(forKey key: String) -> Double { object(forKey: key) as? Double ?? 0 }
-    func array(forKey key: String) -> [Any]? { object(forKey: key) as? [Any] }
-    func dictionary(forKey key: String) -> [String: Any]? { object(forKey: key) as? [String: Any] }
-    func data(forKey key: String) -> Data? { object(forKey: key) as? Data }
-    @discardableResult func synchronize() -> Bool { kv.synchronize() }
-}
-
 // MARK: - AppState
 
 @Observable
 final class AppState {
     // iCloud Key-Value Store — syncs preferences across devices automatically via Apple ID
-    private let icloud = SyncedDefaults.shared
+    private let icloud = NSUbiquitousKeyValueStore.default
 
     var selectedResort: ParkGroup {
         didSet { icloud.set(selectedResort.rawValue, forKey: "selectedResortRaw") }
@@ -288,7 +247,7 @@ final class AppState {
     }
 
     init() {
-        let kv = SyncedDefaults.shared
+        let kv = NSUbiquitousKeyValueStore.default
         let ud = UserDefaults.standard
 
         // iCloud-synced prefs: read iCloud first, fall back to UserDefaults for one-time migration
@@ -361,7 +320,7 @@ final class AppState {
         // Listen for changes pushed from other devices
         NotificationCenter.default.addObserver(
             forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-            object: NSUbiquitousKeyValueStore.default,
+            object: kv,
             queue: .main
         ) { [weak self] _ in self?.reloadFromiCloud() }
 
@@ -388,7 +347,7 @@ final class AppState {
     // MARK: - Reload from iCloud (fires when another device writes new values)
 
     private func reloadFromiCloud() {
-        let kv = SyncedDefaults.shared
+        let kv = NSUbiquitousKeyValueStore.default
         if let raw = kv.string(forKey: "selectedResortRaw"), let r = ParkGroup(rawValue: raw) { selectedResort = r }
         if kv.object(forKey: "defaultMapIsSatellite") != nil { defaultMapIsSatellite = kv.bool(forKey: "defaultMapIsSatellite") }
         if kv.object(forKey: "sortRidesAlphabetically") != nil { sortRidesAlphabetically = kv.bool(forKey: "sortRidesAlphabetically") }
