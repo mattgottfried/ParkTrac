@@ -202,6 +202,8 @@ struct StyledMapUIView: UIViewRepresentable {
     var rides: [DisplayRide]
     var theme: ParkTheme
     var isSatellite: Bool
+    /// ThrillTrack's illustrated park layer (`ParkMaps.json`) over the standard map
+    var illustrated: Bool = false
     var onSelectRide: (DisplayRide) -> Void
     var makeMenu: (DisplayRide) -> UIMenu? = { _ in nil }
     /// Today's car spot at this resort, shown as a car pin
@@ -223,6 +225,8 @@ struct StyledMapUIView: UIViewRepresentable {
         map.preferredConfiguration = Self.configuration(satellite: isSatellite)
         context.coordinator.isSatellite = isSatellite
         context.coordinator.lastRecenterRequest = recenterRequest
+        Self.syncIllustrated(map, on: illustrated && !isSatellite)
+        context.coordinator.isIllustrated = illustrated && !isSatellite
         return map
     }
 
@@ -241,11 +245,28 @@ struct StyledMapUIView: UIViewRepresentable {
         return config
     }
 
+    /// Adds or removes the illustrated park overlays. Drawn above Apple's labels so the
+    /// park's ground covers the base map's own ride names inside the park.
+    static func syncIllustrated(_ map: MKMapView, on: Bool) {
+        let existing = map.overlays.filter { $0 is IllustratedParkOverlay }
+        if on {
+            guard existing.isEmpty else { return }
+            map.addOverlays(IllustratedMapStore.shared.overlays, level: .aboveLabels)
+        } else if !existing.isEmpty {
+            map.removeOverlays(existing)
+        }
+    }
+
     func updateUIView(_ map: MKMapView, context: Context) {
         // Satellite toggle
         if isSatellite != context.coordinator.isSatellite {
             context.coordinator.isSatellite = isSatellite
             map.preferredConfiguration = Self.configuration(satellite: isSatellite)
+        }
+        let wantsIllustrated = illustrated && !isSatellite
+        if wantsIllustrated != context.coordinator.isIllustrated {
+            context.coordinator.isIllustrated = wantsIllustrated
+            Self.syncIllustrated(map, on: wantsIllustrated)
         }
 
         // "My location" button: center on the blue dot at street level, then write the region
@@ -313,10 +334,16 @@ struct StyledMapUIView: UIViewRepresentable {
     class Coordinator: NSObject, MKMapViewDelegate {
         var parent: StyledMapUIView
         var isSatellite = false
+        var isIllustrated = false
         var isUserInteracting = false
         var lastRecenterRequest = 0
 
         init(_ parent: StyledMapUIView) { self.parent = parent }
+
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let park = overlay as? IllustratedParkOverlay { return IllustratedParkRenderer(overlay: park) }
+            return MKOverlayRenderer(overlay: overlay)
+        }
 
         func mapView(_ map: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             if annotation is ParkingPointAnnotation {
@@ -397,6 +424,18 @@ struct ParkMapView: View {
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.35, dampingFraction: 0.8)))
     private var panelDrag: CGFloat = 0
     @State private var mapStyleIsHybrid: Bool = false
+    /// Illustrated park layer on the standard map (per device)
+    @AppStorage("illustratedParkMap") private var illustratedMap = true
+
+    private var mapStyleSelection: Binding<MapStyleChoice> {
+        Binding(
+            get: { MapStyleChoice.current(satellite: mapStyleIsHybrid, illustrated: illustratedMap) },
+            set: { choice in
+                mapStyleIsHybrid = choice == .satellite
+                if choice != .satellite { illustratedMap = choice == .illustrated }
+            }
+        )
+    }
     @State private var lastAutoZoomedParkId: String? = nil
     @AppStorage("waitTimesBottomTab") private var showTab: BottomTab = .rides
     @State private var showMustDoOnly: Bool = false
@@ -427,6 +466,7 @@ struct ParkMapView: View {
                 rides: viewModel.ridesWithLocation,
                 theme: theme,
                 isSatellite: mapStyleIsHybrid,
+                illustrated: illustratedMap,
                 onSelectRide: { selectedRide = $0 },
                 makeMenu: { pinMenu(for: $0) },
                 parkingSpot: ParkingService.shared.spot(for: appState.selectedResort),
@@ -439,15 +479,28 @@ struct ParkMapView: View {
             // Top overlay: satellite toggle + park chips
             VStack(spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
-                    Button {
-                        mapStyleIsHybrid.toggle()
+                    Menu {
+                        Picker("Map Style", selection: mapStyleSelection) {
+                            Label("Illustrated", systemImage: "paintpalette").tag(MapStyleChoice.illustrated)
+                            Label("Standard", systemImage: "map").tag(MapStyleChoice.standard)
+                            Label("Satellite", systemImage: "globe.americas.fill").tag(MapStyleChoice.satellite)
+                        }
                     } label: {
-                        Image(systemName: mapStyleIsHybrid ? "map" : "globe.americas.fill")
+                        Image(systemName: mapStyleSelection.wrappedValue.icon)
                             .font(.body.weight(.medium))
                             .padding(8)
                             .background(.regularMaterial, in: Circle())
                     }
-                    .accessibilityLabel(mapStyleIsHybrid ? "Show standard map" : "Show satellite map")
+                    .accessibilityLabel("Map style")
+                    // ODbL attribution for the illustrated layer
+                    if illustratedMap && !mapStyleIsHybrid && IllustratedMapStore.shared.hasMap(for: appState.selectedResort) {
+                        Text(IllustratedMapStore.shared.attribution)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(.top, 8)
+                    }
                     Spacer()
                     // Tip Board: Must-Dos with best time today
                     Button {
