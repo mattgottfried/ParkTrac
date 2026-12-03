@@ -28,7 +28,8 @@ final class EpicReservationTests: XCTestCase {
 
     func testUpcomingBlockoutsAreClippedAndReadable() {
         let silver = EpicBlockouts.upcoming(for: .power, from: "2027-03-20")
-        XCTAssertEqual(silver, [EpicBlockouts.Range(start: "2027-03-20", end: "2027-03-27")])
+        XCTAssertEqual(silver, [EpicBlockouts.Range(start: "2027-03-20", end: "2027-03-27"),
+                                EpicBlockouts.Range(start: "2027-12-18", end: "2027-12-31")])
         XCTAssertEqual(EpicBlockouts.text(EpicBlockouts.Range(start: "2027-03-15", end: "2027-03-27"), today: "2027-01-10"),
                        "Mar 15 – 27")
         XCTAssertTrue(EpicBlockouts.upcoming(for: .premier, from: "2027-01-10").isEmpty)
