@@ -138,6 +138,23 @@ actor ParkyClient {
         await get("/v1/parky/conditions", query: [.init(name: "parkId", value: parkId)], ttl: 120)
     }
 
+    struct BestTimesRide: Decodable {
+        let rideId: String
+        /// "9" → 24 (hour → predicted wait)
+        let hours: [String: Int]
+        let bestStart: Int?
+        let bestEnd: Int?
+    }
+    private struct BestTimesResponse: Decodable { let rides: [BestTimesRide] }
+
+    /// Predicted waits by hour for every ride in a park on a date (`date`: "yyyy-MM-dd")
+    func bestTimes(parkId: String, date: String) async -> [BestTimesRide] {
+        let r: BestTimesResponse? = await get("/v1/parky/best-times",
+                                              query: [.init(name: "parkId", value: parkId), .init(name: "date", value: date)],
+                                              ttl: 3600)
+        return r?.rides ?? []
+    }
+
     /// `resort`: "wdw" or "uor"; `date`: "yyyy-MM-dd" (resort-local)
     func tickets(resort: String, date: String) async -> TicketPrices? {
         await get("/v1/parky/tickets", query: [.init(name: "resort", value: resort), .init(name: "date", value: date)],
@@ -154,6 +171,24 @@ final class ParkyStore {
 
     private(set) var reliability: [String: RideReliability] = [:]
     private(set) var conditions: [String: ParkConditions] = [:]
+    /// "yyyy-MM-dd" → ride id → hour → predicted wait
+    private(set) var predictions: [String: [String: [Int: Int]]] = [:]
+
+    /// Parky's predicted waits for a ride on a day (empty when Parky has none)
+    func predicted(rideId: String, day: Date) -> [Int: Int] {
+        predictions[EpicDay.key(day)]?[rideId] ?? [:]
+    }
+
+    func loadPredictions(parkIds: [String], day: Date) async {
+        let key = EpicDay.key(day)
+        for id in parkIds {
+            for r in await ParkyClient.shared.bestTimes(parkId: id, date: key) {
+                var hours: [Int: Int] = [:]
+                for (h, w) in r.hours { if let hour = Int(h) { hours[hour] = w } }
+                predictions[key, default: [:]][r.rideId] = hours
+            }
+        }
+    }
 
     func refresh(parkIds: [String]) async {
         for id in parkIds {

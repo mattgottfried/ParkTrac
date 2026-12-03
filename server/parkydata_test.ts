@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createParkyData, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
+import { createParkyData, shapeBestTimes, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
 import { mergeLive } from "./fastlive.ts";
 import { lightningPush, localDay } from "./logic.ts";
 import type { LiveEntry } from "./logic.ts";
@@ -129,4 +129,23 @@ Deno.test("parky endpoints cache, credit Parky, and validate input", async () =>
 Deno.test("lightning push text and local day", () => {
   assertEquals(lightningPush("Universal Epic Universe", "p1").title, "Lightning Nearby");
   assertEquals(localDay(1_800_000_000, "America/New_York"), "2027-01-15");
+});
+
+Deno.test("best times: predictions by hour, typical waits as the fallback", () => {
+  const p = shapeBestTimes({
+    summary: { basis: "predicted", best_windows: [{ start_hour: 9, end_hour: 11 }] },
+    predicted_hours: [{ hour: 9, predicted_wait_minutes: 24 }, {
+      hour: 22,
+      predicted_wait_minutes: 0,
+      park_closed: true,
+    }],
+    typical_hours: [{ hour: 9, typical_wait_minutes: 12.5 }],
+  });
+  assertEquals(p.hours, { "9": 24 });
+  assertEquals([p.bestStart, p.bestEnd], [9, 11]);
+  const t = shapeBestTimes({
+    summary: { basis: "typical" },
+    typical_hours: [{ hour: 10, typical_wait_minutes: 12.5 }],
+  });
+  assertEquals(t.hours, { "10": 13 });
 });

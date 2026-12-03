@@ -35,4 +35,11 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertNil(p.price(for: UniversalPark.volcanoBay))
         XCTAssertEqual(p.price(for: DisneyPark.magicKingdom), 209)
     }
+
+    func testParkyPredictionsComeFirstThenHistoryThenCurve() {
+        let w = RideProfile.waitsByHour(samples: [], currentWait: 30, parkCurve: [10: 1, 14: 2], predicted: [10: 12],
+                                        pinCurrentHour: false)
+        XCTAssertEqual(w[10], 12, "Parky's prediction wins")
+        XCTAssertEqual(w[14], 60, "no prediction: park curve from the live wait")
+    }
 }

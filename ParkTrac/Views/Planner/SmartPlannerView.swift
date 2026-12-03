@@ -132,6 +132,9 @@ struct SmartPlannerView: View {
                 }
             }
         }
+        .task(id: planDay) {
+            await ParkyStore.shared.loadPredictions(parkIds: viewModel.currentParks.map(\.id), day: planDay)
+        }
         .task {
             viewModel.selectedGroup = appState.selectedResort
             await viewModel.loadAllParks()
@@ -496,6 +499,7 @@ struct SmartPlannerView: View {
                                                                         rideId: ride.id, parkId: ride.parkId, weekday: planWeekday)
                                                                     : CommunityHistoryService.shared.waitsByHour(
                                                                         rideId: ride.id, parkId: ride.parkId),
+                                                                predicted: ParkyStore.shared.predicted(rideId: ride.id, day: planDay),
                                                                 pinCurrentHour: !isFuture),
                             isIndoor: RideMetadata.isIndoor(name: ride.name, resort: appState.selectedResort))
         }

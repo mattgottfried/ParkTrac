@@ -317,7 +317,8 @@ enum PlanInputs {
                             waitByHour: RideProfile.waitsByHour(samples: history[ride.id] ?? [],
                                                                 currentWait: ride.waitMinutes, parkCurve: curve,
                                                                 community: CommunityHistoryService.shared.waitsByHour(
-                                                                    rideId: ride.id, parkId: ride.parkId)))
+                                                                    rideId: ride.id, parkId: ride.parkId),
+                                                                predicted: ParkyStore.shared.predicted(rideId: ride.id, day: .now)))
             if let resort { planRide.isIndoor = RideMetadata.isIndoor(name: ride.name, resort: resort) }
             return planRide
         }

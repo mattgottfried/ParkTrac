@@ -2,6 +2,7 @@
 //   GET /v1/parky/reliability?parkId=   30-day uptime + outages per ride        (cached 1 h)
 //   GET /v1/parky/conditions?parkId=    NWS weather, lightning risk, alerts     (cached 2 min)
 //   GET /v1/parky/tickets?resort=&date= one-day gate prices per park             (cached 6 h)
+//   GET /v1/parky/best-times?parkId=&date=  predicted wait by hour, every ride     (cached 1 h)
 // Every response carries Parky's credit (`attribution`) — the app shows it with the data.
 
 import { PARKY_ATTRIBUTION, parkyParkKey, rideNameKey } from "./fastlive.ts";
@@ -92,6 +93,43 @@ export function shapeTickets(body: Json) {
   return { date: body?.date ?? null, prices, parkToPark };
 }
 
+/** Parky best-times → hour → expected wait (predictions, else that weekday's typical waits). */
+export function shapeBestTimes(
+  body: Json,
+): { hours: Record<string, number>; bestStart: number | null; bestEnd: number | null } {
+  const hours: Record<string, number> = {};
+  const predicted = body?.summary?.basis === "predicted";
+  if (predicted) {
+    for (const h of Array.isArray(body?.predicted_hours) ? body.predicted_hours : []) {
+      if (typeof h?.hour === "number" && typeof h.predicted_wait_minutes === "number" && !h.park_closed) {
+        hours[String(h.hour)] = Math.round(h.predicted_wait_minutes);
+      }
+    }
+  }
+  if (Object.keys(hours).length === 0) {
+    for (const h of Array.isArray(body?.typical_hours) ? body.typical_hours : []) {
+      if (typeof h?.hour === "number" && typeof h.typical_wait_minutes === "number") {
+        hours[String(h.hour)] = Math.round(h.typical_wait_minutes);
+      }
+    }
+  }
+  const best = Array.isArray(body?.summary?.best_windows) ? body.summary.best_windows[0] : undefined;
+  return { hours, bestStart: best?.start_hour ?? null, bestEnd: best?.end_hour ?? null };
+}
+
+/** Run `fn` over items, at most `limit` at a time */
+async function mapLimited<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  }));
+  return out;
+}
+
 export function createParkyData(deps: ParkyDataDeps) {
   const now = deps.now ?? (() => Date.now() / 1000);
   const cache = new Map<string, { at: number; value: unknown }>();
@@ -134,6 +172,24 @@ export function createParkyData(deps: ParkyDataDeps) {
     });
   }
 
+  /** Every ride in a park that Parky reports a wait for, with predicted waits by hour for a date. */
+  async function bestTimes(parkId: string, date: string) {
+    return await cached(`best:${parkId}:${date}`, 3600, async () => {
+      const p = await park(parkId);
+      const board = p && await deps.get(`/v1/parks/${p.key}/waits`);
+      if (!board) return undefined;
+      const rides = (Array.isArray(board.rides) ? board.rides : []).filter((r: Json) =>
+        typeof r?.ride_id === "string" && r.type === "ride" && p!.ids.has(rideNameKey(r.name ?? ""))
+      );
+      const shaped = await mapLimited(rides, 4, async (r: Json) => {
+        const body = await deps.get(`/v1/rides/${encodeURIComponent(r.ride_id)}/best-times?date=${date}`);
+        return body ? { rideId: p!.ids.get(rideNameKey(r.name))!, ...shapeBestTimes(body) } : undefined;
+      });
+      const out = shaped.filter((x) => x && Object.keys(x.hours).length > 0);
+      return out.length ? { date, rides: out } : undefined;
+    });
+  }
+
   async function handle(url: URL): Promise<Response> {
     const parkId = url.searchParams.get("parkId") ?? "";
     const validPark = /^[A-Za-z0-9-]{8,80}$/.test(parkId);
@@ -147,6 +203,12 @@ export function createParkyData(deps: ParkyDataDeps) {
         if (!validPark) return json({ error: "bad parkId" }, 400);
         body = await conditions(parkId);
         break;
+      case "/v1/parky/best-times": {
+        const date = url.searchParams.get("date") ?? "";
+        if (!validPark || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
+        body = await bestTimes(parkId, date);
+        break;
+      }
       case "/v1/parky/tickets": {
         const resort = url.searchParams.get("resort") ?? "";
         const date = url.searchParams.get("date") ?? "";
@@ -163,7 +225,7 @@ export function createParkyData(deps: ParkyDataDeps) {
     return json({ ...(body as object), attribution: PARKY_ATTRIBUTION });
   }
 
-  return { handle, reliability, conditions, tickets };
+  return { handle, reliability, conditions, tickets, bestTimes };
 }
 
 const json = (body: unknown, status = 200) =>

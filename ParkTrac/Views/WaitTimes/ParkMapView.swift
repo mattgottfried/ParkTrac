@@ -656,7 +656,10 @@ struct ParkMapView: View {
             Task { await RainForecastService.shared.refreshIfNeeded(resort: rainResort) }
             // Parky: ride reliability + lightning / storm conditions (client-cached)
             let parkyParks = viewModel.currentParks.map(\.id)
-            Task { await ParkyStore.shared.refresh(parkIds: parkyParks) }
+            Task {
+                await ParkyStore.shared.refresh(parkIds: parkyParks)
+                await ParkyStore.shared.loadPredictions(parkIds: parkyParks, day: .now)
+            }
             // Epic Universe watch list (≤ every 15 min, only while dates are watched)
             Task { await EpicAvailabilityService.shared.checkIfDue() }
             // Morning briefing: one consolidated weather/crowd/top-pick notification per trip morning
