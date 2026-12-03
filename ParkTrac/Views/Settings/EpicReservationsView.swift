@@ -135,7 +135,7 @@ struct EpicReservationsView: View {
         } header: {
             Text("Epic Universe Blockout Dates")
         } footer: {
-            Text("Compiled from Universal's December 2026 pass announcement and published Pass Member calendars — sources didn't all agree, and Universal can change dates without notice. Check Universal's blockout calendar before booking.")
+            Text("Silver dates are from Universal's blockout calendar (checked December 2026); Bronze dates are from published Pass Member calendars and unconfirmed. Universal can change dates without notice — check its calendar before booking.")
         }
     }
 

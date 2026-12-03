@@ -19,6 +19,9 @@ final class EpicReservationTests: XCTestCase {
         XCTAssertFalse(EpicBlockouts.isBlocked("2027-03-20", tier: .premier))
         XCTAssertTrue(EpicBlockouts.isBlocked("2027-03-20", tier: .power), "Silver: Mar 15 – 27")
         XCTAssertFalse(EpicBlockouts.isBlocked("2027-02-10", tier: .power))
+        XCTAssertTrue(EpicBlockouts.isBlocked("2027-12-20", tier: .power), "Silver: Dec 18 – 31, 2027")
+        XCTAssertFalse(EpicBlockouts.isBlocked("2027-12-17", tier: .power))
+        XCTAssertFalse(EpicBlockouts.isBlocked("2027-07-15", tier: .power), "Silver is open all summer")
         XCTAssertTrue(EpicBlockouts.isBlocked("2027-07-04", tier: .seasonal), "Bronze: all of July")
         XCTAssertTrue(EpicBlockouts.isBlocked("2027-01-02", tier: .premier), "nobody before Jan 4, 2027")
     }
