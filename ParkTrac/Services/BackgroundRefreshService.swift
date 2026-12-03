@@ -34,6 +34,8 @@ struct BackgroundRefreshService {
             for resort in ParkGroup.allCases {
                 await fetchAndRecord(resort: resort, container: container)
             }
+            // Epic Universe watch list: has a watched day opened up?
+            await EpicAvailabilityService.shared.checkIfDue()
             task.setTaskCompleted(success: true)
         }
 

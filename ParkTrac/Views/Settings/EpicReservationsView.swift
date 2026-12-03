@@ -9,6 +9,7 @@ struct EpicReservationsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Guest.name) private var guests: [Guest]
     @State private var service = EpicReservationService.shared
+    @State private var availability = EpicAvailabilityService.shared
     @State private var showAdd = false
     @State private var showWatch = false
     @State private var editing: EpicReservation?
@@ -49,8 +50,11 @@ struct EpicReservationsView: View {
         .sheet(isPresented: $showWatch) {
             EpicReservationSheet(members: members, existing: nil, isWatch: true) { r in
                 service.saveWish(EpicWish(day: r.day, memberKeys: r.memberKeys, memberNames: r.memberNames))
+                Task { await availability.checkIfDue(force: true) }
             }
         }
+        .task { await availability.checkIfDue(force: true) }
+        .refreshable { await availability.checkIfDue(force: true) }
         .sheet(item: $editing) { r in
             EpicReservationSheet(members: members, existing: r) { service.save($0) }
         }
@@ -128,6 +132,10 @@ struct EpicReservationsView: View {
                                 .font(.subheadline.weight(.semibold))
                         }
                         Text(NameList.format(w.memberNames)).font(.caption).foregroundStyle(.secondary)
+                        let status = availability.status(for: w)
+                        Text(status.label)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(status == .open ? .green : status == .unknown ? .secondary : .orange)
                     }
                     Spacer()
                     Button("Got It") { service.book(w) }
@@ -140,10 +148,15 @@ struct EpicReservationsView: View {
             Link(destination: EpicUniverseAccess.availabilityURL) {
                 Label("Check Pass Member Availability", systemImage: "safari")
             }
+            if !service.activeWishes.isEmpty {
+                // Required by Parky's API terms on any screen showing its data
+                Link(EpicAvailability.attributionText, destination: EpicAvailability.attributionURL)
+                    .font(.caption)
+            }
         } header: {
             Text("Watching for a Spot")
         } footer: {
-            Text("Dates you want but couldn't get yet. While any are listed, ThrillTrack reminds you at 8 AM to check availability (Universal's calendar sits behind their waiting room, so ThrillTrack can't check it for you). Tap Got It once you've booked.")
+            Text("Dates you want but couldn't get yet. ThrillTrack checks each one against Universal's Pass Member calendar for everyone going and notifies you when it opens — when the app is open and during background refresh, so it's not instant. The calendar reaches about ten weeks out. Tap Got It once you've booked.")
         }
     }
 

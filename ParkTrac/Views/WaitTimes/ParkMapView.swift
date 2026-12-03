@@ -654,6 +654,8 @@ struct ParkMapView: View {
             // Rain plan: hourly rain chance (≤ every 30 min) + the once-a-day heads-up
             let rainResort = viewModel.selectedGroup
             Task { await RainForecastService.shared.refreshIfNeeded(resort: rainResort) }
+            // Epic Universe watch list (≤ every 15 min, only while dates are watched)
+            Task { await EpicAvailabilityService.shared.checkIfDue() }
             // Morning briefing: one consolidated weather/crowd/top-pick notification per trip morning
             Task { await CrowdHistoryService.shared.refreshIfNeeded(resort: rainResort) }
             let currentHour = Calendar.current.component(.hour, from: .now)

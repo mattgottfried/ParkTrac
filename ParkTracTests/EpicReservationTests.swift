@@ -98,6 +98,54 @@ final class EpicReservationTests: XCTestCase {
         let logged = EpicReservationRules.loggedSummary(day: "2027-03-20", names: ["Matt", "Heather"],
                                                        issues: [.blockedOut("Heather")])
         XCTAssertTrue(logged.contains("Heather's pass may be blocked out"), logged)
-        XCTAssertTrue(EpicReservationRules.watchReminderBody(days: ["2027-04-10", "2027-03-06"]).contains("Mar 6, Apr 10"))
+    }
+
+    // MARK: Live availability (Parky)
+
+    func testSegmentsForEachTier() {
+        XCTAssertEqual(EpicAvailability.segment(for: .power), "ap_silver_pass_usf_ioa_epic")
+        XCTAssertEqual(EpicAvailability.segment(for: .premier, volcanoBay: true), "ap_platinum_pass_usf_ioa_epic_vb")
+        XCTAssertEqual(EpicAvailability.segment(for: .seasonal), "ap_bronze_pass_usf_ioa_epic")
+        XCTAssertNil(EpicAvailability.segment(for: .none))
+    }
+
+    func testParsesParkyResponseForEpicUniverseOnly() {
+        let json = """
+        {"days":[{"date":"2027-01-16","parks":[
+          {"park_key":"epic-universe","segments":[
+            {"segment":"ap_silver_pass_usf_ioa_epic","available":true,"fully_booked":null,"blocked":false},
+            {"segment":"ap_bronze_pass_usf_ioa_epic","available":false,"fully_booked":false,"blocked":true},
+            {"segment":"ap_gold_pass_usf_ioa_epic","available":false,"fully_booked":true,"blocked":false}]},
+          {"park_key":"islands-of-adventure","segments":[{"segment":"ap_silver_pass_usf_ioa","available":true,"blocked":false}]}]}],
+         "attribution":{"text":"Live data from parkypass.com","url":"https://parkypass.com/parks","required":true}}
+        """
+        let table = EpicAvailability.parse(Data(json.utf8))
+        XCTAssertEqual(table["2027-01-16"]?["ap_silver_pass_usf_ioa_epic"], .open)
+        XCTAssertEqual(table["2027-01-16"]?["ap_bronze_pass_usf_ioa_epic"], .blocked)
+        XCTAssertEqual(table["2027-01-16"]?["ap_gold_pass_usf_ioa_epic"], .full)
+        XCTAssertNil(table["2027-01-16"]?["ap_silver_pass_usf_ioa"], "other parks are ignored")
+        XCTAssertTrue(EpicAvailability.parse(Data("nope".utf8)).isEmpty)
+    }
+
+    func testGroupStatusNeedsEveryoneOpen() {
+        let table: [String: [String: EpicAvailability.Status]] = ["2027-03-06": ["p": .open, "s": .full, "g": .open]]
+        XCTAssertEqual(EpicAvailability.combined(day: "2027-03-06", segments: ["p", "g"], table: table), .open)
+        XCTAssertEqual(EpicAvailability.combined(day: "2027-03-06", segments: ["p", "s"], table: table), .full)
+        XCTAssertEqual(EpicAvailability.combined(day: "2027-05-01", segments: ["p"], table: table), .unknown,
+                       "beyond the calendar")
+    }
+
+    func testRequestWindowsStayWithin31Days() {
+        let w = EpicAvailability.windows(for: ["2027-01-10", "2027-01-05", "2027-02-04", "2027-02-06", "2027-01-05"])
+        XCTAssertEqual(w.map(\.start), ["2027-01-05", "2027-02-06"])
+        XCTAssertEqual(w.first?.count, 31, "Jan 5 through Feb 4")
+        XCTAssertEqual(w.last?.count, 1)
+    }
+
+    func testAlertsOnlyWhenADayOpens() {
+        XCTAssertTrue(EpicAvailability.shouldAlert(previous: .full, now: .open))
+        XCTAssertTrue(EpicAvailability.shouldAlert(previous: nil, now: .open))
+        XCTAssertFalse(EpicAvailability.shouldAlert(previous: .open, now: .open))
+        XCTAssertFalse(EpicAvailability.shouldAlert(previous: .open, now: .full))
     }
 }

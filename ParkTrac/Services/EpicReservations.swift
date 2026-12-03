@@ -273,13 +273,6 @@ enum EpicReservationRules {
         return text
     }
 
-    /// Daily nudge while dates are on the watch list.
-    static func watchReminderBody(days: [String]) -> String {
-        let dates = days.sorted().prefix(3).map { EpicDay.short($0) }
-        let more = days.count > 3 ? " and \(days.count - 3) more" : ""
-        return "Still looking for Epic Universe on \(dates.joined(separator: ", "))\(more). Check Pass Member availability in the Universal app."
-    }
-
     /// "Epic Universe tomorrow for Matt & Heather"
     static func reminderBody(names: [String]) -> String {
         "Epic Universe reservation tomorrow for \(NameList.format(names)). Have the Universal app ready at the gate."
@@ -397,20 +390,9 @@ final class EpicReservationService {
         rescheduleWishReminder()
     }
 
-    /// One repeating 8 AM (Orlando) nudge while any watched day is still ahead.
+    /// Earlier builds scheduled a daily 8 AM "go check" nudge; the availability watcher replaces it.
     func rescheduleWishReminder() {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.wishReminderId])
-        let days = activeWishes.map(\.day)
-        guard !days.isEmpty else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Epic Universe Watch"
-        content.body = EpicReservationRules.watchReminderBody(days: days)
-        content.sound = .default
-        var comps = DateComponents(hour: 8, minute: 0)
-        comps.timeZone = EpicDay.timeZone
-        center.add(UNNotificationRequest(identifier: Self.wishReminderId, content: content,
-                                         trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)))
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.wishReminderId])
     }
 
     static func decodeWishes(_ data: Data?) -> [EpicWish] {
@@ -449,5 +431,183 @@ final class EpicReservationService {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: stale)
             DispatchQueue.main.async { self?.upcoming.forEach { self?.scheduleReminder($0) } }
         }
+    }
+}
+
+// MARK: - Live availability (Parky API)
+//
+// api.parkypass.com publishes Universal's own Pass Member reservation calendar per pass type
+// ("segment"), free for in-app use on three conditions (parkypass.com/terms#parky-api): every
+// screen showing the data links to parkypass.com ("Live data from parkypass.com"), responses are
+// cached at least as long as their Cache-Control (5 min), and the data isn't resold. No key needed
+// at our volume (30 req/min, 1,000/day keyless). Data reaches about ten weeks out — later days
+// come back missing, which shows as "Not on the calendar yet".
+
+enum EpicAvailability {
+    enum Status: String, Codable, Equatable {
+        case open, full, blocked, unknown
+
+        var label: String {
+            switch self {
+            case .open: return "Open"
+            case .full: return "Full"
+            case .blocked: return "Blocked"
+            case .unknown: return "Not on the calendar yet"
+            }
+        }
+    }
+
+    static let endpoint = "https://api.parkypass.com/v1/resorts/universal-orlando/park-availability"
+    static let attributionText = "Live data from parkypass.com"
+    static let attributionURL = URL(string: "https://parkypass.com/")!
+
+    /// Parky's segment for a pass with Epic Universe ("ap_silver_pass_usf_ioa_epic").
+    static func segment(for tier: UniversalPassTier, volcanoBay: Bool = false) -> String? {
+        let name: String
+        switch tier {
+        case .premier: name = "platinum"
+        case .preferred: name = "gold"
+        case .power: name = "silver"
+        case .seasonal, .select: name = "bronze"
+        case .none: return nil
+        }
+        return "ap_\(name)_pass_usf_ioa_epic" + (volcanoBay ? "_vb" : "")
+    }
+
+    private struct Response: Decodable {
+        struct Day: Decodable { let date: String; let parks: [Park] }
+        struct Park: Decodable { let park_key: String; let segments: [Segment] }
+        struct Segment: Decodable {
+            let segment: String
+            let available: Bool?
+            let fully_booked: Bool?
+            let blocked: Bool?
+        }
+        let days: [Day]?
+    }
+
+    /// Epic Universe only: day → segment → status.
+    static func parse(_ data: Data) -> [String: [String: Status]] {
+        guard let r = try? JSONDecoder().decode(Response.self, from: data) else { return [:] }
+        var out: [String: [String: Status]] = [:]
+        for day in r.days ?? [] {
+            for park in day.parks where park.park_key == "epic-universe" {
+                for s in park.segments {
+                    let status: Status
+                    if s.blocked == true { status = .blocked }
+                    else if s.available == true { status = .open }
+                    else if s.fully_booked == true || s.available == false { status = .full }
+                    else { status = .unknown }
+                    out[day.date, default: [:]][s.segment] = status
+                }
+            }
+        }
+        return out
+    }
+
+    /// A group can book only if every member's pass is open that day.
+    static func combined(day: String, segments: [String], table: [String: [String: Status]]) -> Status {
+        guard !segments.isEmpty else { return .unknown }
+        let each = segments.map { table[day]?[$0] ?? .unknown }
+        if each.contains(.unknown) { return .unknown }
+        if each.contains(.blocked) { return .blocked }
+        if each.allSatisfy({ $0 == .open }) { return .open }
+        return .full
+    }
+
+    /// Request windows (≤ 31 days each) covering the watched days.
+    static func windows(for days: [String]) -> [(start: String, count: Int)] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = EpicDay.timeZone
+        let sorted = Array(Set(days)).sorted()
+        var out: [(start: String, count: Int)] = []
+        var i = 0
+        while i < sorted.count {
+            guard let start = EpicDay.date(sorted[i]) else { i += 1; continue }
+            var last = start
+            var j = i
+            while j < sorted.count, let d = EpicDay.date(sorted[j]),
+                  (cal.dateComponents([.day], from: start, to: d).day ?? 99) <= 30 {
+                last = d; j += 1
+            }
+            let count = (cal.dateComponents([.day], from: start, to: last).day ?? 0) + 1
+            out.append((start: sorted[i], count: count))
+            i = max(j, i + 1)
+        }
+        return out
+    }
+
+    /// Notify once when a watched day becomes bookable.
+    static func shouldAlert(previous: Status?, now: Status) -> Bool { now == .open && previous != .open }
+
+    static func alertBody(day: String, names: [String]) -> String {
+        "Pass Member reservations are open on \(EpicDay.spoken(day)) for \(NameList.format(names)). Book it in the Universal app, then tap Got It in ThrillTrack."
+    }
+}
+
+/// Checks the watched days against Parky's calendar — when the app opens, on the Epic Universe
+/// screen, and in background refresh — and notifies when one opens for everyone going.
+@MainActor
+@Observable
+final class EpicAvailabilityService {
+    static let shared = EpicAvailabilityService()
+
+    private(set) var table: [String: [String: EpicAvailability.Status]] = [:]
+    private(set) var lastChecked: Date?
+    private var checking = false
+    private static let lastStatusKey = "epicWishLastStatus"
+
+    /// Every member of a wish who has a pass segment, by key.
+    func segments(for memberKeys: [String]) -> [String] {
+        let members = EpicPassMembers.current()
+        return memberKeys.compactMap { key in
+            members.first { $0.key == key }.flatMap { EpicAvailability.segment(for: $0.tier) }
+        }
+    }
+
+    func status(for wish: EpicWish) -> EpicAvailability.Status {
+        EpicAvailability.combined(day: wish.day, segments: segments(for: wish.memberKeys), table: table)
+    }
+
+    /// `force` still honours Parky's 5-minute cache; otherwise at most every 15 minutes.
+    func checkIfDue(force: Bool = false) async {
+        let wishes = EpicReservationService.shared.activeWishes
+        guard !wishes.isEmpty, !checking else { return }
+        if let last = lastChecked, Date.now.timeIntervalSince(last) < (force ? 300 : 900) { return }
+        checking = true
+        defer { checking = false }
+
+        var fresh: [String: [String: EpicAvailability.Status]] = [:]
+        for w in EpicAvailability.windows(for: wishes.map(\.day)) {
+            guard var comps = URLComponents(string: EpicAvailability.endpoint) else { continue }
+            comps.queryItems = [URLQueryItem(name: "date", value: w.start), URLQueryItem(name: "days", value: String(w.count))]
+            guard let url = comps.url,
+                  let (data, response) = try? await URLSession.shared.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            fresh.merge(EpicAvailability.parse(data)) { _, new in new }
+        }
+        lastChecked = .now
+        guard !fresh.isEmpty else { return }
+        table.merge(fresh) { _, new in new }
+
+        var last = (UserDefaults.standard.dictionary(forKey: Self.lastStatusKey) as? [String: String]) ?? [:]
+        for w in wishes {
+            let now = status(for: w)
+            let previous = last[w.id.uuidString].flatMap(EpicAvailability.Status.init(rawValue:))
+            if EpicAvailability.shouldAlert(previous: previous, now: now) { notify(w) }
+            last[w.id.uuidString] = now.rawValue
+        }
+        let live = Set(wishes.map(\.id.uuidString))
+        UserDefaults.standard.set(last.filter { live.contains($0.key) }, forKey: Self.lastStatusKey)
+    }
+
+    private func notify(_ w: EpicWish) {
+        let content = UNMutableNotificationContent()
+        content.title = "Epic Universe Is Open"
+        content.body = EpicAvailability.alertBody(day: w.day, names: w.memberNames)
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: "epic-open-\(w.id.uuidString)", content: content, trigger: nil))
     }
 }
