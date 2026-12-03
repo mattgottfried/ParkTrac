@@ -99,6 +99,8 @@
 		AA0000000000000000000140 /* GuestPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000013F /* GuestPickerSheet.swift */; };
 		AA0000000000000000000151 /* Guest.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000152 /* Guest.swift */; };
 		AA0000000000000000000153 /* BlockOutService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000154 /* BlockOutService.swift */; };
+		AA00000000000000000001D7 /* EpicReservations.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001D8 /* EpicReservations.swift */; };
+		AA00000000000000000001D9 /* EpicReservationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001DA /* EpicReservationsView.swift */; };
 		AA0000000000000000000155 /* APOffersData.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000156 /* APOffersData.swift */; };
 		AA0000000000000000000160 /* WaitStopwatchSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000161 /* WaitStopwatchSection.swift */; };
 		AA0000000000000000000162 /* WaitAccuracyCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000163 /* WaitAccuracyCard.swift */; };
@@ -258,6 +260,8 @@
 		AA0000000000000000000141 /* ParkTrac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ParkTrac.entitlements; sourceTree = "<group>"; };
 		AA0000000000000000000152 /* Guest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guest.swift; sourceTree = "<group>"; };
 		AA0000000000000000000154 /* BlockOutService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockOutService.swift; sourceTree = "<group>"; };
+		AA00000000000000000001D8 /* EpicReservations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpicReservations.swift; sourceTree = "<group>"; };
+		AA00000000000000000001DA /* EpicReservationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpicReservationsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000156 /* APOffersData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APOffersData.swift; sourceTree = "<group>"; };
 		AA0000000000000000000161 /* WaitStopwatchSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitStopwatchSection.swift; sourceTree = "<group>"; };
 		AA0000000000000000000163 /* WaitAccuracyCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitAccuracyCard.swift; sourceTree = "<group>"; };
@@ -399,6 +403,7 @@
 				AA0000000000000000000056 /* BucketListService.swift */,
 				AA0000000000000000000058 /* SeedData.swift */,
 				AA0000000000000000000154 /* BlockOutService.swift */,
+				AA00000000000000000001D8 /* EpicReservations.swift */,
 				AA0000000000000000000156 /* APOffersData.swift */,
 				AA000000000000000000005A /* WaitTimeRecorder.swift */,
 				AA000000000000000000005C /* WaitTimePredictionService.swift */,
@@ -514,6 +519,7 @@
 				AA0000000000000000000136 /* HeightCheckerView.swift */,
 				AA00000000000000000001C4 /* TipCalculatorView.swift */,
 				AA000000000000000000013B /* AnnualPassView.swift */,
+				AA00000000000000000001DA /* EpicReservationsView.swift */,
 				AA000000000000000000017E /* PassSavingsView.swift */,
 				AA00000000000000000001D0 /* RenewPassSheet.swift */,
 			);
@@ -780,6 +786,8 @@
 				AA000000000000000000011F /* RideAlert.swift in Sources */,
 				AA0000000000000000000151 /* Guest.swift in Sources */,
 				AA0000000000000000000153 /* BlockOutService.swift in Sources */,
+				AA00000000000000000001D7 /* EpicReservations.swift in Sources */,
+				AA00000000000000000001D9 /* EpicReservationsView.swift in Sources */,
 				AA0000000000000000000155 /* APOffersData.swift in Sources */,
 				AA0000000000000000000121 /* PlanItem.swift in Sources */,
 				AA0000000000000000000123 /* PurchaseLog.swift in Sources */,

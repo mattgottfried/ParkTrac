@@ -8,6 +8,8 @@ final class Guest {
     var hasUniversalPass: Bool = false
     var disneyPassTier: String = ""
     var universalPassTier: String = ""
+    /// Universal pass includes Epic Universe (Dec 2026 passes) — drives Epic reservations/blockouts
+    var hasEpicUniverse: Bool = false
     var isFrequent: Bool = true
 
     init(

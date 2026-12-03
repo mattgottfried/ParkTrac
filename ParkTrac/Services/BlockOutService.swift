@@ -35,13 +35,13 @@ enum BlockOutService {
     }
 
     /// Whether Epic Universe is off-limits on this date for this pass. A pass without the Epic
-    /// add-on can't get in at all; with it, Epic follows the tier's normal blockouts, and no
-    /// pass visits happen before reservations start (Jan 4, 2027). Separately, every Epic visit needs a reservation
+    /// add-on can't get in at all; with it, Epic follows the tier's own Epic blockout dates
+    /// (`EpicBlockouts`), and no pass visits happen before reservations start (Jan 4, 2027). Separately, every Epic visit needs a reservation
     /// (`EpicUniverseAccess`) — not modeled here, since it's per-visit, not per-date.
     static func isEpicBlockedOut(_ date: Date, universal tier: UniversalPassTier, hasEpic: Bool) -> Bool {
         guard tier != .none, hasEpic else { return true }
         if EpicUniverseAccess.isBeforePassVisits(date) { return true }
-        return isBlockedOut(date, universal: tier)
+        return EpicBlockouts.isBlocked(EpicDay.key(date), tier: tier)
     }
 
     // MARK: - Helpers

@@ -59,6 +59,11 @@ struct AnnualPassView: View {
                 if appState.universalPassTier != .none {
                     Toggle("Includes Epic Universe", isOn: Bindable(appState).universalPassEpic)
                     Toggle("Includes Volcano Bay", isOn: Bindable(appState).universalPassVolcanoBay)
+                    NavigationLink {
+                        EpicReservationsView()
+                    } label: {
+                        Label("Epic Universe Reservations", systemImage: "ticket")
+                    }
                     Toggle("Set Expiry Date", isOn: $showUniversalExpiry.animation())
                         .onAppear { showUniversalExpiry = appState.universalPassExpiry != nil }
                     if showUniversalExpiry {
