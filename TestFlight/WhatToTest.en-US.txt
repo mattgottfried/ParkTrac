@@ -4,9 +4,8 @@ The illustrated park map is gone — the Wait Times map is back to Standard and 
 
 Epic Universe reservations (Settings → Annual Passes → Epic Universe Reservations):
 - Pass Members: your pass plus anyone you add (e.g. Heather) with their own tier and an "Includes Epic Universe" switch.
-- Reservations Held: each person's "N of 2 held"; a visit stops counting once its day passes.
+- Reservations Held: each person's "N of 2 held".
 - Add Reservation (+): warns if someone's blocked out, already holds two, or has no Epic — warnings only.
-- Upcoming Visits: tap to edit, swipe to remove. Shared with the other phone.
 - Blockout dates per person, matching Universal's calendar (Silver: Mar 15 – 27 and Dec 18 – 31, 2027; Bronze's longer list).
 - Watching for a Spot: dates you want but couldn't get, with live Open/Full/Blocked status per person (via parkypass.com); a push within ~5 minutes when one opens for everyone going. "Got It" turns it into a reservation.
 - Siri: "Log an Epic Universe reservation in ThrillTrack" and "When is our next Epic Universe day in ThrillTrack".
@@ -33,7 +32,7 @@ More from Parky:
 
 Japan resorts are hidden: the resort picker shows only Walt Disney World and Universal Orlando. Settings → Show Japan Resorts brings them back with everything you logged.
 
-Faster launch: wait times show up sooner — the park list is remembered, each park appears as soon as it loads, and the bucket-list setup no longer runs on every launch. On a Wi-Fi network that blocks the alerts server, waits no longer stall waiting on it.
+Faster launch: waits appear park by park as each loads, and no longer stall on Wi-Fi that blocks the alerts server.
 
 What to check:
 - Heather as Silver with Epic on a March 20, 2027 reservation — it should warn only for her.
