@@ -317,7 +317,8 @@ enum PlanInputs {
                             waitByHour: RideProfile.waitsByHour(samples: history[ride.id] ?? [],
                                                                 currentWait: ride.waitMinutes, parkCurve: curve,
                                                                 community: CommunityHistoryService.shared.waitsByHour(
-                                                                    rideId: ride.id, parkId: ride.parkId)))
+                                                                    rideId: ride.id, parkId: ride.parkId),
+                                                                predicted: ParkyStore.shared.predicted(rideId: ride.id, day: .now)))
             if let resort { planRide.isIndoor = RideMetadata.isIndoor(name: ride.name, resort: resort) }
             return planRide
         }
@@ -495,7 +496,9 @@ final class ItineraryService {
         live = it.aiOrder.isEmpty
             ? DayPlanBuilder.build(rides: planRides, fixed: fixed, start: now, end: close, from: location,
                                    wetHours: RainForecastService.shared.wetHours(for: resort)
-                                       .union(HeatForecastService.shared.hotHours(for: resort)))
+                                       .union(HeatForecastService.shared.hotHours(for: resort))
+                                       .union(ParkyStore.shared.avoidOutdoorNow(parkIds: Array(ParkyStore.shared.conditions.keys))
+                                              ? [Calendar.current.component(.hour, from: .now)] : []))
             : DayPlanBuilder.build(ordered: planRides, fixed: fixed, start: now, end: close, from: location)
         liveUpdatedAt = now
 

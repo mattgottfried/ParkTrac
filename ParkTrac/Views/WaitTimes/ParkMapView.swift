@@ -654,6 +654,12 @@ struct ParkMapView: View {
             // Rain plan: hourly rain chance (≤ every 30 min) + the once-a-day heads-up
             let rainResort = viewModel.selectedGroup
             Task { await RainForecastService.shared.refreshIfNeeded(resort: rainResort) }
+            // Parky: ride reliability + lightning / storm conditions (client-cached)
+            let parkyParks = viewModel.currentParks.map(\.id)
+            Task {
+                await ParkyStore.shared.refresh(parkIds: parkyParks)
+                await ParkyStore.shared.loadPredictions(parkIds: parkyParks, day: .now)
+            }
             // Epic Universe watch list (≤ every 15 min, only while dates are watched)
             Task { await EpicAvailabilityService.shared.checkIfDue() }
             // Morning briefing: one consolidated weather/crowd/top-pick notification per trip morning
@@ -957,6 +963,14 @@ struct ParkMapView: View {
                 }
                 if let avg = viewModel.currentAverageWait, let park = viewModel.filterPark {
                     ParkComparisonView(parkName: park.name, parkId: park.id, currentAvgWait: avg)
+                }
+                if let headsUp = (viewModel.filterPark.map { [$0.id] } ?? viewModel.currentParks.map(\.id))
+                    .compactMap({ ParkyStore.shared.conditions[$0]?.headsUp }).first {
+                    Label(headsUp, systemImage: "cloud.bolt.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.purple, in: Capsule())
                 }
                 if !viewModel.parkyParkIds.isEmpty {
                     // Required by Parky's API terms wherever its data shows
@@ -1262,6 +1276,11 @@ struct ParkMapView: View {
                                         Label("Down", systemImage: "exclamationmark.triangle.fill")
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(.orange)
+                                        if let back = ParkyStore.shared.reliability[ride.id]?.backText {
+                                            Text(back.prefix(1).uppercased() + back.dropFirst())
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
                                     .frame(width: 140, alignment: .leading)
                                     .frame(minHeight: 78)

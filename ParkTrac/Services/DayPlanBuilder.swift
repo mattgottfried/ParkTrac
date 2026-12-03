@@ -117,12 +117,14 @@ enum RideProfile {
     static let dayHours = 7...23
 
     /// Expected posted wait for each hour of the day, per ride:
+    /// 0. Parky's prediction for that date (`predicted`, from Disney's/Universal's own data),
     /// 1. this phone's recorded median for that hour (last 30 days),
     /// 2. else the server's community history for this ride on this weekday (`CommunityHistoryService`),
     /// 3. else the live wait scaled by the park's typical daily curve,
     /// and the current hour is always the live wait.
     static func waitsByHour(samples: [(date: Date, wait: Int)], currentWait: Int?, now: Date = .now,
                             parkCurve: [Int: Double], community: [Int: Int] = [:],
+                            predicted: [Int: Int] = [:],
                             pinCurrentHour: Bool = true,
                             calendar: Calendar = .current) -> [Int: Int] {
         let cutoff = now.addingTimeInterval(-Double(historyDays) * 86_400)
@@ -131,7 +133,8 @@ enum RideProfile {
             byHour[calendar.component(.hour, from: s.date), default: []].append(s.wait)
         }
         var result: [Int: Int] = [:]
-        for (hour, waits) in byHour where waits.count >= minSamplesPerHour {
+        for (hour, wait) in predicted where dayHours.contains(hour) { result[hour] = wait }
+        for (hour, waits) in byHour where waits.count >= minSamplesPerHour && result[hour] == nil {
             if let m = GoodTimeToRide.median(waits) { result[hour] = m }
         }
 

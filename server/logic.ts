@@ -55,7 +55,20 @@ export interface EpicWatch extends WatchBase {
   names: string;
 }
 
-export type Watch = LLWatch | WaitWatch | ReopenWatch | DownWatch | EpicWatch;
+/**
+ * A sold-out separately ticketed event night (party, Halloween Horror Nights…): alert when Parky
+ * sees tickets on sale again. rideName is the event's name; parkId is "parky:<resortKey>".
+ */
+export interface EventWatch extends WatchBase {
+  kind: "event";
+  /** Parky event key, "mickeys-very-merry-christmas-party" */
+  event: string;
+  /** "YYYY-MM-DD", park-local */
+  day: string;
+  resortKey: "walt-disney-world" | "universal-orlando";
+}
+
+export type Watch = LLWatch | WaitWatch | ReopenWatch | DownWatch | EpicWatch | EventWatch;
 
 /** What the server remembers per watch between polls (returned to the app on sync). */
 export interface WatchState {
@@ -67,6 +80,8 @@ export interface WatchState {
   isDown?: boolean;
   /** epic: the day was open at the last check (alert again only after it fills and reopens) */
   epicOpen?: boolean;
+  /** event: tickets were on sale at the last check */
+  eventOpen?: boolean;
 }
 
 /** One ride from themeparks.wiki GET /entity/{parkId}/live */
@@ -167,7 +182,8 @@ export function evaluate(
 
   switch (watch.kind) {
     case "epic":
-      return { state }; // evaluated by evaluateEpic against Parky's calendar
+    case "event":
+      return { state }; // evaluated against Parky (evaluateEpic / evaluateEvent)
     case "ll": {
       const start = llAlertStart(watch, entry, state);
       if (start === undefined) return { state };
@@ -338,6 +354,10 @@ function validWatch(w: any): w is Watch {
     case "reopen":
     case "down":
       return true;
+    case "event":
+      return typeof w.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.day) &&
+        str(w.event, 120) && /^[a-z0-9-]+$/.test(w.event) &&
+        (w.resortKey === "walt-disney-world" || w.resortKey === "universal-orlando");
     case "epic":
       return typeof w.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.day) && str(w.names) &&
         Array.isArray(w.segments) && w.segments.length > 0 && w.segments.length <= 10 &&
@@ -457,4 +477,48 @@ export function evaluateEpic(watch: EpicWatch, status: EpicStatus, state: WatchS
       info: { [KEYS.deepLink]: "thrilltrack://settings" },
     },
   };
+}
+
+// MARK: - Event nights (Parky)
+
+/** Push once when a watched night's tickets go on sale; undefined (no data) changes nothing. */
+export function evaluateEvent(watch: EventWatch, available: boolean | undefined, state: WatchState): Evaluation {
+  if (available === undefined) return { state };
+  if (!available) return { state: { ...state, eventOpen: false } };
+  if (state.eventOpen) return { state };
+  return {
+    state: { ...state, eventOpen: true },
+    push: {
+      title: "Tickets Back On Sale",
+      body: `${watch.rideName} on ${epicSpokenDay(watch.day)} has tickets again — they tend to go fast. ` +
+        `${PARKY.attribution}`,
+      threadId: `event-${watch.event}`,
+      collapseId: watch.id,
+      info: { [KEYS.deepLink]: "thrilltrack://waittimes" },
+    },
+  };
+}
+
+// MARK: - Lightning heads-up (Parky conditions)
+
+/** Once per park per day, to phones watching something there, when lightning risk turns high. */
+export function lightningPush(parkName: string, parkId: string): Push {
+  return {
+    title: "Lightning Nearby",
+    body: `Lightning risk is high at ${parkName || "the park"}. Outdoor coasters often pause until it passes — ` +
+      `indoor rides and shows are a safer bet for now. ${PARKY.attribution}`,
+    threadId: `lightning-${parkId}`,
+    collapseId: `lightning-${parkId}`,
+    info: { [KEYS.deepLink]: "thrilltrack://waittimes" },
+  };
+}
+
+/** Park-local calendar day, for once-a-day keys */
+export function localDay(epochSeconds: number, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+      .format(new Date(epochSeconds * 1000));
+  } catch {
+    return new Date(epochSeconds * 1000).toISOString().slice(0, 10);
+  }
 }

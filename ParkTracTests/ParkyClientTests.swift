@@ -1,0 +1,60 @@
+import XCTest
+@testable import ParkTrac
+
+final class ParkyClientTests: XCTestCase {
+    func testReliabilitySummary() {
+        let r = RideReliability(rideId: "x", uptimePct: 89.07, outagesPerDay: 0.47, averageOutageMinutes: 23,
+                                longestOutageMinutes: 90, daysObserved: 30)
+        XCTAssertEqual(r.summary, "Up 89% · about 3 outages a week · usually back in ~25 min")
+        let solid = RideReliability(rideId: "y", uptimePct: 99.6, outagesPerDay: 0, averageOutageMinutes: nil,
+                                    longestOutageMinutes: nil, daysObserved: 30)
+        XCTAssertEqual(solid.summary, "Up 100% · no outages lately")
+        let flaky = RideReliability(rideId: "z", uptimePct: 80, outagesPerDay: 2.1, averageOutageMinutes: 115.6,
+                                    longestOutageMinutes: 300, daysObserved: 30)
+        XCTAssertEqual(flaky.backText, "usually back in ~1.9 hr")
+    }
+
+    func testConditionsHeadsUp() {
+        func c(_ risk: String, storm: Bool = false) -> ParkConditions {
+            ParkConditions(weather: .init(summary: nil, temperatureF: nil, feelsLikeF: nil, precipitationChance: nil,
+                                          lightningRisk: risk, thunderstormAlert: storm, severeAlert: false, alerts: []))
+        }
+        XCTAssertNil(c("low").headsUp)
+        XCTAssertFalse(c("moderate").avoidOutdoorNow)
+        XCTAssertTrue(c("high").avoidOutdoorNow)
+        XCTAssertEqual(c("none", storm: true).headsUp, "Thunderstorm alert")
+        XCTAssertNil(ParkConditions(weather: nil).headsUp)
+    }
+
+    func testTicketPricesByPark() {
+        let p = TicketPrices(date: "2027-03-06", prices: ["epic-universe": 184.99, "universal-studios-florida": 164.99,
+                                                          "magic-kingdom": 209], parkToPark: 219.99)
+        XCTAssertEqual(p.price(for: UniversalPark.epicUniverse), 184.99)
+        XCTAssertEqual(p.price(for: UniversalPark.studiosOrIOA), 164.99)
+        XCTAssertEqual(p.price(for: UniversalPark.parkToPark), 219.99)
+        XCTAssertNil(p.price(for: UniversalPark.volcanoBay))
+        XCTAssertEqual(p.price(for: DisneyPark.magicKingdom), 209)
+    }
+
+    func testParkyPredictionsComeFirstThenHistoryThenCurve() {
+        let w = RideProfile.waitsByHour(samples: [], currentWait: 30, parkCurve: [10: 1, 14: 2], predicted: [10: 12],
+                                        pinCurrentHour: false)
+        XCTAssertEqual(w[10], 12, "Parky's prediction wins")
+        XCTAssertEqual(w[14], 60, "no prediction: park curve from the live wait")
+    }
+
+    func testEventNightWatchBecomesServerWatchUntilEndOfNight() {
+        let w = EventNightWatch(event: "mickeys-very-merry-christmas-party", name: "Party", date: "2026-12-18",
+                                resortKey: "walt-disney-world")
+        let now = EpicDay.date("2026-12-10")!
+        let out = InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], events: [w], accessPass: { _ in nil }, now: now)
+        XCTAssertEqual(out.count, 1)
+        XCTAssertEqual(out[0].kind, .event)
+        XCTAssertEqual(out[0].event, "mickeys-very-merry-christmas-party")
+        XCTAssertEqual(out[0].resortKey, "walt-disney-world")
+        XCTAssertEqual(out[0].parkId, "parky:walt-disney-world")
+        // A past night isn't sent
+        XCTAssertTrue(InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], events: [w], accessPass: { _ in nil },
+                                                   now: EpicDay.date("2026-12-20")!).isEmpty)
+    }
+}

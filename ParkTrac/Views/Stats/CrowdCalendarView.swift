@@ -21,7 +21,9 @@ struct CrowdCalendarCard: View {
                 .font(.subheadline)
             }
 
-            Text(CrowdHistoryService.shared.days(for: resort) != nil
+            Text(CrowdHistoryService.shared.days(for: resort)?.forecast?.isEmpty == false
+                 ? "Past days measured from real waits; the next 30 days from Parky's crowd forecast"
+                 : CrowdHistoryService.shared.days(for: resort) != nil
                  ? "Past days measured from real waits; the next two weeks predicted from recent weeks"
                  : "Predicted crowd levels for \(resort.rawValue)")
                 .font(.caption)
@@ -46,11 +48,87 @@ struct CrowdCalendarCard: View {
             if let date = selectedDate {
                 CrowdDayDetail(date: date, resort: resort, showDate: false)
             }
+
+            if EventNightService.parkyResort(resort) != nil {
+                NavigationLink {
+                    EventNightsView(resort: resort)
+                } label: {
+                    Label("Party & Event Nights", systemImage: "sparkles")
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
         }
         .padding()
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .task { await CrowdHistoryService.shared.refreshIfNeeded(resort: resort) }
+    }
+}
+
+// MARK: - Event nights (Parky)
+
+/// Separately ticketed nights (Christmas parties, Halloween Horror Nights…) with on-sale/sold-out
+/// status; a bell on a sold-out night asks the alerts server to push when tickets are back.
+struct EventNightsView: View {
+    let resort: ParkGroup
+    @State private var loaded = false
+
+    private var nights: [EventNight] { EventNightService.shared.nights[resort] ?? [] }
+
+    var body: some View {
+        List {
+            if nights.isEmpty {
+                Text(loaded ? "No event nights listed right now." : "Loading…")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(nights) { night in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(night.name).font(.subheadline.weight(.semibold))
+                        Text(dayText(night) + (night.parkName.map { " · \($0)" } ?? ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(statusText(night))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(night.available ? .green : .red)
+                    }
+                    Spacer()
+                    if !night.available {
+                        Button {
+                            EventNightService.shared.toggle(night, resort: resort)
+                        } label: {
+                            Image(systemName: EventNightService.shared.isWatching(night) ? "bell.fill" : "bell")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(EventNightService.shared.isWatching(night) ? "Stop watching" : "Tell me if tickets come back")
+                    }
+                }
+            }
+            Section {
+                Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption)
+            } footer: {
+                Text("Tap the bell on a sold-out night and ThrillTrack pushes when tickets go back on sale (needs Instant Alerts on). Buy tickets on the park's website or app.")
+            }
+        }
+        .navigationTitle("Event Nights")
+        .task {
+            await EventNightService.shared.refresh(resort: resort)
+            loaded = true
+        }
+        .refreshable { await EventNightService.shared.refresh(resort: resort) }
+    }
+
+    private func dayText(_ night: EventNight) -> String {
+        guard let d = EpicDay.date(night.date) else { return night.date }
+        var style = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
+        style.timeZone = resort.timeZone
+        return d.formatted(style)
+    }
+
+    private func statusText(_ night: EventNight) -> String {
+        if night.available {
+            return night.price.map { "On sale · from $\(Int($0.rounded()))" } ?? "On sale"
+        }
+        return night.status == "sold_out" ? "Sold out" : night.status.replacingOccurrences(of: "_", with: " ").capitalized
     }
 }
 
@@ -298,6 +376,17 @@ struct CrowdDayDetail: View {
                 Label("Predicted from the last \(days) \(date.formatted(.dateTime.weekday(.wide)))s: ~\(Int(avg.rounded())) min",
                       systemImage: "chart.line.uptrend.xyaxis")
                     .font(.caption.weight(.semibold))
+            case .forecast(let f):
+                Label("Forecast \(Int(f.level.rounded())) of 10" + (f.low.flatMap { lo in f.high.map { " (likely \(lo)–\($0))" } } ?? ""),
+                      systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.caption.weight(.semibold))
+                Text(f.parks.map { "\($0.name) \($0.level)" }.joined(separator: " · "))
+                    .font(.caption2).foregroundStyle(.secondary)
+                ForEach(f.notes, id: \.self) { note in
+                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                }
+                Link(ParkyCredit.text, destination: ParkyCredit.url)
+                    .font(.caption2)
             case .seasonal:
                 Label("Seasonal estimate", systemImage: "calendar")
                     .font(.caption.weight(.semibold))

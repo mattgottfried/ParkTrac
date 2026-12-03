@@ -1012,6 +1012,25 @@ struct AddVisitSavingSheet: View {
     @State private var universalPark: UniversalPark = .epicUniverse
     @State private var parking: ParkingChoice = .none
     @State private var parkingValueText = ""
+    /// Today's real gate prices for the chosen date (Parky via the alerts server)
+    @State private var parkyPrices: TicketPrices?
+
+    private var parkyPrice: Double? {
+        guard let p = parkyPrices else { return nil }
+        switch selectedResort {
+        case .disney: return p.price(for: disneyPark)
+        case .universal: return p.price(for: universalPark)
+        default: return nil
+        }
+    }
+
+    private func loadParkyPrices() async {
+        guard selectedResort == .disney || selectedResort == .universal else { parkyPrices = nil; return }
+        let prices = await ParkyClient.shared.tickets(resort: selectedResort == .disney ? "wdw" : "uor",
+                                                      date: EpicDay.key(date))
+        parkyPrices = prices
+        if parkyPrice != nil { applyPrice() }
+    }
 
     /// Typical posted rates as editable prefills — verify against the lot that day
     private var defaultParkingPrice: Double {
@@ -1044,6 +1063,7 @@ struct AddVisitSavingSheet: View {
     }
 
     private var priceFooter: String {
+        if parkyPrice != nil { return "Disney's / Universal's current gate price for this date. Edit if needed." }
         switch selectedResort {
         case .tokyoDisney, .universalJapan:
             return "Enter the ticket value manually."
@@ -1145,8 +1165,14 @@ struct AddVisitSavingSheet: View {
                 } header: {
                     Text("Gate Ticket Value")
                 } footer: {
-                    Text(priceFooter).font(.caption)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(priceFooter).font(.caption)
+                        if parkyPrice != nil {
+                            Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption2)
+                        }
+                    }
                 }
+                .task(id: "\(selectedResort.rawValue)-\(EpicDay.key(date))") { await loadParkyPrices() }
 
                 Section {
                     Picker("Parking", selection: $parking) {
@@ -1214,7 +1240,7 @@ struct AddVisitSavingSheet: View {
     }
 
     private func applyPrice() {
-        if let p = lookupPrice {
+        if let p = parkyPrice ?? lookupPrice {
             gateValueText = String(format: "%.0f", p)
         } else {
             gateValueText = ""

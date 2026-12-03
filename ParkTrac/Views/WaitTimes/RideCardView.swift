@@ -126,7 +126,7 @@ struct RideCardView: View {
     }
 
     private var hasSingleRider: Bool {
-        ride.isOperating && RideMetadata.hasSingleRider(name: ride.name, resort: resort)
+        ride.isOperating && (ride.singleRiderWait != nil || RideMetadata.hasSingleRider(name: ride.name, resort: resort))
     }
 
     private var hasDetails: Bool {
@@ -138,7 +138,7 @@ struct RideCardView: View {
     private var detailRow: some View {
         HStack(spacing: 6) {
             if hasSingleRider {
-                Label("Single Rider", systemImage: "person.fill")
+                Label(ride.singleRiderWait.map { "Single Rider \($0)m" } ?? "Single Rider", systemImage: "person.fill")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(.blue)
                     .padding(.horizontal, 7).padding(.vertical, 2)

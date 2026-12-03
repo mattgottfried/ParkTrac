@@ -219,7 +219,7 @@ final class MustDoDownService {
 
 /// One watch as the alert server (server/logic.ts) expects it. Field names must match.
 struct ServerWatch: Codable, Equatable {
-    enum Kind: String, Codable { case ll, wait, reopen, down, epic }
+    enum Kind: String, Codable { case ll, wait, reopen, down, epic, event }
 
     var id: String
     var kind: Kind
@@ -242,6 +242,9 @@ struct ServerWatch: Codable, Equatable {
     var day: String?
     var segments: [String]?
     var names: String?
+    // event — a sold-out event night (server checks Parky's event list)
+    var event: String?
+    var resortKey: String?
 }
 
 /// A watched Epic Universe day, ready for the server (segments from `EpicAvailability.segment`).
@@ -282,6 +285,7 @@ enum InstantAlertsPayload {
     static func watches(ll: [LightningLaneWatch], alerts: [WaitAlertSnapshot], reopen: [ReopenWatch],
                         mustDo: [MustDoRide] = [],
                         epic: [EpicWatchSnapshot] = [],
+                        events: [EventNightWatch] = [],
                         accessPass: (ParkGroup) -> AccessPass?, now: Date = .now,
                         calendar: Calendar = .current) -> [ServerWatch] {
         var out: [ServerWatch] = []
@@ -323,6 +327,16 @@ enum InstantAlertsPayload {
                 parkId: "parky:universal-orlando", parkName: "Universal Epic Universe",
                 resort: ParkGroup.universal.rawValue, expiresAt: noon.addingTimeInterval(12 * 3600).timeIntervalSince1970,
                 day: e.day, segments: e.segments, names: NameList.format(e.names)))
+        }
+        for e in events {
+            // Until the end of that night (park-local, Orlando)
+            guard let noon = EpicDay.date(e.date), noon.addingTimeInterval(12 * 3600) > now else { continue }
+            out.append(ServerWatch(
+                id: e.id, kind: .event, rideId: "event-\(e.event)", rideName: e.name,
+                parkId: "parky:\(e.resortKey)", parkName: "",
+                resort: (e.resortKey == "universal-orlando" ? ParkGroup.universal : .disney).rawValue,
+                expiresAt: noon.addingTimeInterval(12 * 3600).timeIntervalSince1970,
+                day: e.date, event: e.event, resortKey: e.resortKey))
         }
         return out
     }
@@ -515,6 +529,7 @@ final class InstantAlertsService {
                                   segments: EpicAvailabilityService.shared.segments(for: $0.memberKeys),
                                   names: $0.memberNames)
             },
+            events: EventNightService.shared.watches,
             accessPass: AccessPass.held(at:))
         let body = InstantAlertsSyncRequest(deviceId: deviceId, token: token, environment: Self.environment,
                                             timeZone: TimeZone.current.identifier, watches: watches)
