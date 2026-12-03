@@ -142,3 +142,79 @@ Deno.test("down: closing for the night resets quietly", () => {
   assertEquals(downTransition(false, "OPERATING"), { isDown: false });
   assertEquals(evaluate(down, live({ STANDBY: { waitTime: 5 } }), {}, T, tz).push, undefined);
 });
+
+// MARK: - Epic Universe (Parky)
+
+import {
+  epicAlertBody,
+  epicCombined,
+  type EpicWatch,
+  evaluateEpic,
+  parkyWindows,
+  parseParkyAvailability,
+} from "./logic.ts";
+
+const epicWatch: EpicWatch = {
+  id: "epic-1",
+  kind: "epic",
+  rideId: "epic-universe",
+  rideName: "Epic Universe",
+  parkId: "parky:universal-orlando",
+  parkName: "Universal Epic Universe",
+  resort: "Universal Orlando",
+  expiresAt: 2_000_000_000,
+  day: "2027-03-06",
+  segments: ["ap_platinum_pass_usf_ioa_epic", "ap_silver_pass_usf_ioa_epic"],
+  names: "Matt & Heather",
+};
+
+Deno.test("parky: parses Epic Universe segments only", () => {
+  const table = parseParkyAvailability({
+    days: [{
+      date: "2027-01-16",
+      parks: [
+        {
+          park_key: "epic-universe",
+          segments: [
+            { segment: "ap_silver_pass_usf_ioa_epic", available: true, fully_booked: null, blocked: false },
+            { segment: "ap_bronze_pass_usf_ioa_epic", available: false, fully_booked: false, blocked: true },
+            { segment: "ap_gold_pass_usf_ioa_epic", available: false, fully_booked: true, blocked: false },
+          ],
+        },
+        { park_key: "islands-of-adventure", segments: [{ segment: "ap_silver_pass_usf_ioa", available: true }] },
+      ],
+    }],
+  });
+  assertEquals(table["2027-01-16"]["ap_silver_pass_usf_ioa_epic"], "open");
+  assertEquals(table["2027-01-16"]["ap_bronze_pass_usf_ioa_epic"], "blocked");
+  assertEquals(table["2027-01-16"]["ap_gold_pass_usf_ioa_epic"], "full");
+  assertEquals(table["2027-01-16"]["ap_silver_pass_usf_ioa"], undefined);
+  assertEquals(parseParkyAvailability(null), {});
+});
+
+Deno.test("parky: a group is open only when everyone's pass is", () => {
+  const table = { "2027-03-06": { a: "open" as const, b: "full" as const, c: "open" as const } };
+  assertEquals(epicCombined("2027-03-06", ["a", "c"], table), "open");
+  assertEquals(epicCombined("2027-03-06", ["a", "b"], table), "full");
+  assertEquals(epicCombined("2027-05-01", ["a"], table), "unknown");
+});
+
+Deno.test("parky: windows stay within 31 days", () => {
+  const w = parkyWindows(["2027-01-10", "2027-01-05", "2027-02-04", "2027-02-06", "2027-01-05"]);
+  assertEquals(w, [{ start: "2027-01-05", count: 31 }, { start: "2027-02-06", count: 1 }]);
+});
+
+Deno.test("epic: pushes once when the day opens, again only after it fills", () => {
+  const first = evaluateEpic(epicWatch, "open", {});
+  assertEquals(first.push?.title, "Epic Universe Is Open");
+  assertEquals(first.push?.body, epicAlertBody("2027-03-06", "Matt & Heather"));
+  assertEquals(
+    first.push?.body.startsWith("Pass Member reservations are open on Saturday, March 6 for Matt & Heather."),
+    true,
+  );
+  assertEquals(evaluateEpic(epicWatch, "open", first.state).push, undefined);
+  const filled = evaluateEpic(epicWatch, "full", first.state);
+  assertEquals(filled.state.epicOpen, false);
+  assertEquals(evaluateEpic(epicWatch, "open", filled.state).push !== undefined, true);
+  assertEquals(evaluateEpic(epicWatch, "unknown", first.state).state, first.state, "a failed check changes nothing");
+});

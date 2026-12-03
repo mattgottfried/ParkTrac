@@ -35,13 +35,13 @@ enum BlockOutService {
     }
 
     /// Whether Epic Universe is off-limits on this date for this pass. A pass without the Epic
-    /// add-on can't get in at all; with it, Epic follows the tier's normal blockouts, and no
-    /// pass visits happen before reservations start (Jan 4, 2027). Separately, every Epic visit needs a reservation
+    /// add-on can't get in at all; with it, Epic follows the tier's own Epic blockout dates
+    /// (`EpicBlockouts`), and no pass visits happen before reservations start (Jan 4, 2027). Separately, every Epic visit needs a reservation
     /// (`EpicUniverseAccess`) — not modeled here, since it's per-visit, not per-date.
     static func isEpicBlockedOut(_ date: Date, universal tier: UniversalPassTier, hasEpic: Bool) -> Bool {
         guard tier != .none, hasEpic else { return true }
         if EpicUniverseAccess.isBeforePassVisits(date) { return true }
-        return isBlockedOut(date, universal: tier)
+        return EpicBlockouts.isBlocked(EpicDay.key(date), tier: tier)
     }
 
     // MARK: - Helpers
@@ -204,6 +204,10 @@ enum BlockOutService {
 /// value, and in-window renewals into an Epic pass cost a $125–$410 difference.
 enum EpicUniverseAccess {
     static let maxHeldReservations = 2
+
+    /// Universal's Pass Member availability calendar (behind their waiting room — opened in Safari,
+    /// never fetched by the app).
+    static let availabilityURL = URL(string: "https://www.universalorlando.com/web/en/us/tickets-packages/annual-passes/reservation-availability")!
 
     static var reservationsOpen: Date { orlandoDate(2027, 1, 4) }
 

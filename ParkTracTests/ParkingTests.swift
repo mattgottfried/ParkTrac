@@ -150,4 +150,14 @@ final class ParkingTests: XCTestCase {
             XCTAssertEqual(Set(lot.allSections).count, lot.allSections.count, lot.name)
         }
     }
+
+    func testCityWalkNorthGarageIsOneCharacterPerFloor() {
+        let lot = ParkingLots.lot(named: "CityWalk Garages")!
+        let north = lot.groups.first { $0.name == "North Garage" }!.sections.map(\.name)
+        XCTAssertEqual(north, ["Trolls 1", "E.T. 2", "Shrek 3", "Minions 4", "Transformers 5"])
+        XCTAssertEqual(lot.rows(for: "Shrek 3").first, "300")
+        XCTAssertEqual(lot.rows(for: "Shrek 3").last, "318")
+        XCTAssertEqual(lot.rows(for: "Trolls 1").count, 19)
+        XCTAssertEqual(Set(lot.allSections).count, lot.allSections.count, "section names stay unique")
+    }
 }

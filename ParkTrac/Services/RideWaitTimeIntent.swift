@@ -73,5 +73,23 @@ struct ParkTracShortcuts: AppShortcutsProvider {
             shortTitle: "Save Parking Spot",
             systemImageName: "car"
         )
+        AppShortcut(
+            intent: LogEpicReservationIntent(),
+            phrases: [
+                "Log an Epic Universe reservation in \(.applicationName)",
+                "Add an Epic Universe day to \(.applicationName)"
+            ],
+            shortTitle: "Log Epic Reservation",
+            systemImageName: "ticket"
+        )
+        AppShortcut(
+            intent: NextEpicReservationIntent(),
+            phrases: [
+                "When is our next Epic Universe day in \(.applicationName)",
+                "Next Epic Universe reservation in \(.applicationName)"
+            ],
+            shortTitle: "Next Epic Visit",
+            systemImageName: "calendar"
+        )
     }
 }

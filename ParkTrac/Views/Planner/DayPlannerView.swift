@@ -249,6 +249,13 @@ struct DayPlannerView: View {
 
     private var content: some View {
         List {
+            if appState.selectedResort == .universal, let epic = EpicReservationService.shared.reservation(on: EpicDay.key(.now)) {
+                Section {
+                    Label("Epic Universe reservation today · \(NameList.format(epic.memberNames))", systemImage: "ticket.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.purple)
+                }
+            }
             if let memory = onThisDay {
                 Section {
                     Label(onThisDayText(memory), systemImage: "clock.arrow.circlepath")
