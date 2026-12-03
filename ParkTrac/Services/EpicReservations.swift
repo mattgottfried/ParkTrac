@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftData
 import UserNotifications
 
 // MARK: - Epic Universe reservations & blockouts
@@ -20,6 +21,22 @@ enum EpicDay {
         cal.timeZone = timeZone
         let c = cal.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// "Saturday, March 6"
+    static func spoken(_ key: String) -> String {
+        guard let d = date(key) else { return key }
+        var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
+        style.timeZone = timeZone
+        return d.formatted(style)
+    }
+
+    /// "Mar 6"
+    static func short(_ key: String) -> String {
+        guard let d = date(key) else { return key }
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        style.timeZone = timeZone
+        return d.formatted(style)
     }
 
     /// Noon on that day in Orlando (safe to show with any formatter)
@@ -53,6 +70,68 @@ struct EpicReservation: Codable, Identifiable, Equatable {
     /// Names at the time of booking, so a renamed or removed guest still reads right
     var memberNames: [String]
     var note: String = ""
+}
+
+/// A day the household wants but hasn't booked yet ("Watching for a Spot").
+struct EpicWish: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var day: String
+    var memberKeys: [String]
+    var memberNames: [String]
+}
+
+// MARK: - Pass members
+
+enum EpicPassMembers {
+    struct GuestPass {
+        let name: String
+        let hasUniversalPass: Bool
+        let tierRaw: String
+        let hasEpic: Bool
+    }
+
+    /// The Settings pass first (when set), then guests with a Universal pass.
+    static func build(selfName: String, selfTier: UniversalPassTier, selfEpic: Bool,
+                      guests: [GuestPass]) -> [EpicPassMember] {
+        var out: [EpicPassMember] = []
+        if selfTier != .none {
+            out.append(EpicPassMember(key: EpicPassMember.selfKey, name: selfName, tier: selfTier, hasEpic: selfEpic))
+        }
+        for g in guests where g.hasUniversalPass {
+            let name = g.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            out.append(EpicPassMember(key: EpicPassMember.guestKey(name), name: name,
+                                      tier: UniversalPassTier(rawValue: g.tierRaw) ?? .none, hasEpic: g.hasEpic))
+        }
+        return out
+    }
+
+    /// Members as the app last saved them — for Siri, which runs without the UI.
+    @MainActor
+    static func current() -> [EpicPassMember] {
+        let kv = NSUbiquitousKeyValueStore.default, ud = UserDefaults.standard
+        let tierRaw = kv.string(forKey: "universalPassTier") ?? ud.string(forKey: "universalPassTier") ?? ""
+        let epic = kv.object(forKey: "universalPassEpic") != nil ? kv.bool(forKey: "universalPassEpic") : ud.bool(forKey: "universalPassEpic")
+        let rawName = (kv.string(forKey: "raterOneName") ?? "").trimmingCharacters(in: .whitespaces)
+        let guests = ((try? PersistenceController.container.mainContext.fetch(FetchDescriptor<Guest>())) ?? []).map {
+            GuestPass(name: $0.name, hasUniversalPass: $0.hasUniversalPass, tierRaw: $0.universalPassTier, hasEpic: $0.hasEpicUniverse)
+        }
+        return build(selfName: rawName.isEmpty ? AppState.defaultRaterOneName : rawName,
+                     selfTier: UniversalPassTier(rawValue: tierRaw) ?? .none, selfEpic: epic, guests: guests)
+    }
+
+    /// Spoken names → members. Empty or "everyone"/"both"/"all" → everyone with Epic; "me"/"I" → the Settings pass.
+    static func match(_ names: [String], in members: [EpicPassMember]) -> [EpicPassMember] {
+        let epic = members.filter(\.hasEpic)
+        let words = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+        if words.isEmpty || words.contains(where: { ["everyone", "both", "all", "us", "both of us"].contains($0) }) { return epic }
+        return epic.filter { m in
+            words.contains { w in
+                w == m.name.lowercased() || m.name.lowercased().hasPrefix(w)
+                    || (m.key == EpicPassMember.selfKey && ["me", "i", "myself"].contains(w))
+            }
+        }
+    }
 }
 
 // MARK: - Blockouts
@@ -170,6 +249,37 @@ enum EpicReservationRules {
         return out
     }
 
+    /// Siri's reply after logging: the day, who, and any warnings worth hearing.
+    static func loggedSummary(day: String, names: [String], issues: [Issue]) -> String {
+        let when = EpicDay.spoken(day)
+        var text = "Logged Epic Universe on \(when) for \(NameList.format(names))."
+        let worth = issues.filter { if case .inPast = $0 { return false } else { return true } }
+        if !worth.isEmpty { text += " " + worth.map(\.message).joined(separator: " ") }
+        return text
+    }
+
+    /// "Next Epic Universe visit: Saturday, March 6 for Matt & Heather. Matt holds 1 of 2, Heather 1 of 2."
+    static func nextSummary(reservations: [EpicReservation], members: [EpicPassMember], today: String) -> String {
+        let upcoming = reservations.filter { $0.day >= today }.sorted { $0.day < $1.day }
+        let epic = members.filter(\.hasEpic)
+        let counts = epic.map { "\($0.name) \(held(by: $0.key, in: reservations, today: today)) of \(maxHeld)" }
+        guard let next = upcoming.first else {
+            return epic.isEmpty ? "No one has Epic Universe on their pass in ThrillTrack yet."
+                : "No Epic Universe reservations logged. Each of you can hold \(maxHeld)."
+        }
+        let when = next.day == today ? "today" : EpicDay.spoken(next.day)
+        var text = "Next Epic Universe visit: \(when) for \(NameList.format(next.memberNames))."
+        if !counts.isEmpty { text += " Holding: " + counts.joined(separator: ", ") + "." }
+        return text
+    }
+
+    /// Daily nudge while dates are on the watch list.
+    static func watchReminderBody(days: [String]) -> String {
+        let dates = days.sorted().prefix(3).map { EpicDay.short($0) }
+        let more = days.count > 3 ? " and \(days.count - 3) more" : ""
+        return "Still looking for Epic Universe on \(dates.joined(separator: ", "))\(more). Check Pass Member availability in the Universal app."
+    }
+
     /// "Epic Universe tomorrow for Matt & Heather"
     static func reminderBody(names: [String]) -> String {
         "Epic Universe reservation tomorrow for \(NameList.format(names)). Have the Universal app ready at the gate."
@@ -183,21 +293,32 @@ final class EpicReservationService {
     static let shared = EpicReservationService()
 
     private static let storageKey = "epicReservations"
+    private static let wishKey = "epicWishes"
+    private static let wishReminderId = "epic-wish-daily"
     private let icloud = NSUbiquitousKeyValueStore.default
     private let defaults = UserDefaults.standard
 
     private(set) var reservations: [EpicReservation] = []
+    private(set) var wishes: [EpicWish] = []
 
     private init() {
         reservations = Self.decode(icloud.data(forKey: Self.storageKey) ?? defaults.data(forKey: Self.storageKey))
+        wishes = Self.decodeWishes(icloud.data(forKey: Self.wishKey) ?? defaults.data(forKey: Self.wishKey))
         NotificationCenter.default.addObserver(
             forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
             object: NSUbiquitousKeyValueStore.default, queue: .main
         ) { [weak self] _ in
-            guard let self, let data = self.icloud.data(forKey: Self.storageKey) else { return }
-            self.reservations = Self.decode(data)
-            self.defaults.set(data, forKey: Self.storageKey)
-            self.rescheduleReminders()
+            guard let self else { return }
+            if let data = self.icloud.data(forKey: Self.storageKey) {
+                self.reservations = Self.decode(data)
+                self.defaults.set(data, forKey: Self.storageKey)
+                self.rescheduleReminders()
+            }
+            if let data = self.icloud.data(forKey: Self.wishKey) {
+                self.wishes = Self.decodeWishes(data)
+                self.defaults.set(data, forKey: Self.wishKey)
+                self.rescheduleWishReminder()
+            }
         }
     }
 
@@ -218,6 +339,7 @@ final class EpicReservationService {
         }
         persist()
         scheduleReminder(reservation)
+        clearWishes(on: reservation.day)
     }
 
     func remove(_ id: UUID) {
@@ -233,6 +355,66 @@ final class EpicReservationService {
         guard let data = try? JSONEncoder().encode(reservations) else { return }
         icloud.set(data, forKey: Self.storageKey)
         defaults.set(data, forKey: Self.storageKey)
+    }
+
+    // MARK: Watching for a spot
+
+    var activeWishes: [EpicWish] {
+        let today = EpicDay.key(.now)
+        return wishes.filter { $0.day >= today }.sorted { $0.day < $1.day }
+    }
+
+    func saveWish(_ wish: EpicWish) {
+        if let i = wishes.firstIndex(where: { $0.id == wish.id }) { wishes[i] = wish } else { wishes.append(wish) }
+        persistWishes()
+    }
+
+    func removeWish(_ id: UUID) {
+        wishes.removeAll { $0.id == id }
+        persistWishes()
+    }
+
+    /// Got it: the watched day becomes a reservation for the same people.
+    func book(_ wish: EpicWish) {
+        save(EpicReservation(day: wish.day, memberKeys: wish.memberKeys, memberNames: wish.memberNames))
+        removeWish(wish.id)
+    }
+
+    /// Logging a reservation (here or via Siri) clears a watch for that day.
+    func clearWishes(on day: String) {
+        guard wishes.contains(where: { $0.day == day }) else { return }
+        wishes.removeAll { $0.day == day }
+        persistWishes()
+    }
+
+    private func persistWishes() {
+        let today = EpicDay.key(.now)
+        wishes.removeAll { $0.day < today }
+        if let data = try? JSONEncoder().encode(wishes) {
+            icloud.set(data, forKey: Self.wishKey)
+            defaults.set(data, forKey: Self.wishKey)
+        }
+        rescheduleWishReminder()
+    }
+
+    /// One repeating 8 AM (Orlando) nudge while any watched day is still ahead.
+    func rescheduleWishReminder() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.wishReminderId])
+        let days = activeWishes.map(\.day)
+        guard !days.isEmpty else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Epic Universe Watch"
+        content.body = EpicReservationRules.watchReminderBody(days: days)
+        content.sound = .default
+        var comps = DateComponents(hour: 8, minute: 0)
+        comps.timeZone = EpicDay.timeZone
+        center.add(UNNotificationRequest(identifier: Self.wishReminderId, content: content,
+                                         trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)))
+    }
+
+    static func decodeWishes(_ data: Data?) -> [EpicWish] {
+        data.flatMap { try? JSONDecoder().decode([EpicWish].self, from: $0) } ?? []
     }
 
     static func decode(_ data: Data?) -> [EpicReservation] {

@@ -66,4 +66,38 @@ final class EpicReservationTests: XCTestCase {
                                                  today: "2027-01-08", editing: b.id)
         XCTAssertFalse(issues.contains(.atLimit("Heather")))
     }
+
+    // MARK: Siri + watch list
+
+    func testSpokenNamesMatchMembers() {
+        let members = [matt, heather, EpicPassMember(key: "guest:Sam", name: "Sam", tier: .preferred, hasEpic: false)]
+        XCTAssertEqual(EpicPassMembers.match([], in: members).map(\.name), ["Matt", "Heather"], "empty means everyone with Epic")
+        XCTAssertEqual(EpicPassMembers.match(["both"], in: members).map(\.name), ["Matt", "Heather"])
+        XCTAssertEqual(EpicPassMembers.match(["me"], in: members).map(\.name), ["Matt"])
+        XCTAssertEqual(EpicPassMembers.match(["heather"], in: members).map(\.name), ["Heather"])
+        XCTAssertTrue(EpicPassMembers.match(["Sam"], in: members).isEmpty, "no Epic on Sam's pass")
+    }
+
+    func testMembersBuildFromSettingsPassAndGuests() {
+        let built = EpicPassMembers.build(selfName: "Matt", selfTier: .premier, selfEpic: true, guests: [
+            .init(name: " Heather ", hasUniversalPass: true, tierRaw: "Power Pass", hasEpic: true),
+            .init(name: "Grandma", hasUniversalPass: false, tierRaw: "", hasEpic: false),
+        ])
+        XCTAssertEqual(built.map(\.name), ["Matt", "Heather"])
+        XCTAssertEqual(built.last?.tier, .power)
+        XCTAssertEqual(built.last?.key, EpicPassMember.guestKey("Heather"))
+    }
+
+    func testSiriSummaries() {
+        let r = [res("2027-03-06", [matt, heather])]
+        let next = EpicReservationRules.nextSummary(reservations: r, members: [matt, heather], today: "2027-02-01")
+        XCTAssertTrue(next.contains("March 6"), next)
+        XCTAssertTrue(next.contains("Heather 1 of 2"), next)
+        XCTAssertTrue(EpicReservationRules.nextSummary(reservations: [], members: [matt], today: "2027-02-01")
+            .contains("No Epic Universe reservations"))
+        let logged = EpicReservationRules.loggedSummary(day: "2027-03-20", names: ["Matt", "Heather"],
+                                                       issues: [.blockedOut("Heather")])
+        XCTAssertTrue(logged.contains("Heather's pass may be blocked out"), logged)
+        XCTAssertTrue(EpicReservationRules.watchReminderBody(days: ["2027-04-10", "2027-03-06"]).contains("Mar 6, Apr 10"))
+    }
 }

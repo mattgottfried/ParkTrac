@@ -150,3 +150,62 @@ struct PlanMyDayIntent: AppIntent {
         return .result()
     }
 }
+
+
+// MARK: - Epic Universe
+
+/// "Log an Epic Universe reservation" — record a visit booked in the Universal app (ThrillTrack never books).
+struct LogEpicReservationIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log Epic Universe Reservation"
+    static var description = IntentDescription("Logs an Epic Universe reservation you booked in the Universal app, so ThrillTrack tracks how many each Pass Member holds and reminds you the night before.")
+
+    @Parameter(title: "Day", kind: .date)
+    var date: Date
+
+    @Parameter(title: "Who", description: "Pass Member names. Leave empty for everyone with Epic Universe.",
+               optionsProvider: EpicMemberOptions())
+    var people: [String]?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log Epic Universe on \(\.$date) for \(\.$people)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let members = EpicPassMembers.current()
+        guard members.contains(where: \.hasEpic) else {
+            return .result(dialog: "No one has Epic Universe on their pass in ThrillTrack yet. Turn it on in Settings, Annual Passes.")
+        }
+        let chosen = EpicPassMembers.match(people ?? [], in: members)
+        guard !chosen.isEmpty else {
+            return .result(dialog: "I couldn't match those names to a Pass Member with Epic Universe.")
+        }
+        let service = EpicReservationService.shared
+        let day = EpicDay.key(date)
+        let issues = EpicReservationRules.issues(day: day, members: chosen, reservations: service.reservations,
+                                                 today: EpicDay.key(.now))
+        service.save(EpicReservation(day: day, memberKeys: chosen.map(\.key), memberNames: chosen.map(\.name)))
+        let text = EpicReservationRules.loggedSummary(day: day, names: chosen.map(\.name), issues: issues)
+        return .result(dialog: "\(text)")
+    }
+}
+
+/// "When's our next Epic Universe day?"
+struct NextEpicReservationIntent: AppIntent {
+    static var title: LocalizedStringResource = "Next Epic Universe Visit"
+    static var description = IntentDescription("Tells you your next logged Epic Universe reservation and how many each Pass Member holds.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let text = EpicReservationRules.nextSummary(reservations: EpicReservationService.shared.reservations,
+                                                    members: EpicPassMembers.current(), today: EpicDay.key(.now))
+        return .result(dialog: "\(text)")
+    }
+}
+
+struct EpicMemberOptions: DynamicOptionsProvider {
+    @MainActor
+    func results() async throws -> [String] {
+        EpicPassMembers.current().filter(\.hasEpic).map(\.name)
+    }
+}

@@ -205,6 +205,10 @@ enum BlockOutService {
 enum EpicUniverseAccess {
     static let maxHeldReservations = 2
 
+    /// Universal's Pass Member availability calendar (behind their waiting room — opened in Safari,
+    /// never fetched by the app).
+    static let availabilityURL = URL(string: "https://www.universalorlando.com/web/en/us/tickets-packages/annual-passes/reservation-availability")!
+
     static var reservationsOpen: Date { orlandoDate(2027, 1, 4) }
 
     /// Pass reservations only cover visit dates from Jan 4, 2027 on.

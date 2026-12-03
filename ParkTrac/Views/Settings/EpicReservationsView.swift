@@ -10,6 +10,7 @@ struct EpicReservationsView: View {
     @Query(sort: \Guest.name) private var guests: [Guest]
     @State private var service = EpicReservationService.shared
     @State private var showAdd = false
+    @State private var showWatch = false
     @State private var editing: EpicReservation?
     @State private var newMemberName = ""
 
@@ -17,23 +18,17 @@ struct EpicReservationsView: View {
 
     /// The pass in Settings first, then party members with a Universal pass.
     private var members: [EpicPassMember] {
-        var out: [EpicPassMember] = []
-        if appState.universalPassTier != .none {
-            out.append(EpicPassMember(key: EpicPassMember.selfKey, name: appState.raterOneLabel,
-                                      tier: appState.universalPassTier, hasEpic: appState.universalPassEpic))
-        }
-        for g in guests where g.hasUniversalPass && !g.name.trimmingCharacters(in: .whitespaces).isEmpty {
-            out.append(EpicPassMember(key: EpicPassMember.guestKey(g.name), name: g.name,
-                                      tier: UniversalPassTier(rawValue: g.universalPassTier) ?? .none,
-                                      hasEpic: g.hasEpicUniverse))
-        }
-        return out
+        EpicPassMembers.build(selfName: appState.raterOneLabel, selfTier: appState.universalPassTier,
+                              selfEpic: appState.universalPassEpic,
+                              guests: guests.map { .init(name: $0.name, hasUniversalPass: $0.hasUniversalPass,
+                                                         tierRaw: $0.universalPassTier, hasEpic: $0.hasEpicUniverse) })
     }
 
     var body: some View {
         List {
             heldSection
             upcomingSection
+            watchSection
             blockoutSection
             membersSection
         }
@@ -41,12 +36,20 @@ struct EpicReservationsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showAdd = true } label: { Label("Add Reservation", systemImage: "plus") }
+                Menu {
+                    Button { showAdd = true } label: { Label("Log a Reservation", systemImage: "ticket") }
+                    Button { showWatch = true } label: { Label("Watch for a Date", systemImage: "binoculars") }
+                } label: { Label("Add", systemImage: "plus") }
                     .disabled(members.filter(\.hasEpic).isEmpty)
             }
         }
         .sheet(isPresented: $showAdd) {
             EpicReservationSheet(members: members, existing: nil) { service.save($0) }
+        }
+        .sheet(isPresented: $showWatch) {
+            EpicReservationSheet(members: members, existing: nil, isWatch: true) { r in
+                service.saveWish(EpicWish(day: r.day, memberKeys: r.memberKeys, memberNames: r.memberNames))
+            }
         }
         .sheet(item: $editing) { r in
             EpicReservationSheet(members: members, existing: r) { service.save($0) }
@@ -112,6 +115,35 @@ struct EpicReservationsView: View {
                     Button(role: .destructive) { service.remove(r.id) } label: { Label("Cancelled", systemImage: "xmark") }
                 }
             }
+        }
+    }
+
+    private var watchSection: some View {
+        Section {
+            ForEach(service.activeWishes) { w in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let d = EpicDay.date(w.day) {
+                            Text(d.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        Text(NameList.format(w.memberNames)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Got It") { service.book(w) }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                }
+                .swipeActions {
+                    Button(role: .destructive) { service.removeWish(w.id) } label: { Label("Stop Watching", systemImage: "xmark") }
+                }
+            }
+            Link(destination: EpicUniverseAccess.availabilityURL) {
+                Label("Check Pass Member Availability", systemImage: "safari")
+            }
+        } header: {
+            Text("Watching for a Spot")
+        } footer: {
+            Text("Dates you want but couldn't get yet. While any are listed, ThrillTrack reminds you at 8 AM to check availability (Universal's calendar sits behind their waiting room, so ThrillTrack can't check it for you). Tap Got It once you've booked.")
         }
     }
 
@@ -201,6 +233,8 @@ private struct GuestPassRow: View {
 struct EpicReservationSheet: View {
     let members: [EpicPassMember]
     let existing: EpicReservation?
+    /// Picking a day to watch rather than logging a booked one
+    var isWatch: Bool = false
     let onSave: (EpicReservation) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -241,6 +275,7 @@ struct EpicReservationSheet: View {
                     }
                 }
                 if !issues.isEmpty {
+                    // (also shown when watching — a blocked or full-up day isn't worth waiting on)
                     Section {
                         ForEach(issues, id: \.message) { issue in
                             Label(issue.message, systemImage: "exclamationmark.triangle.fill")
@@ -248,11 +283,13 @@ struct EpicReservationSheet: View {
                         }
                     }
                 }
-                Section("Note") {
-                    TextField("Optional (e.g. early entry, confirmation #)", text: $note)
+                if !isWatch {
+                    Section("Note") {
+                        TextField("Optional (e.g. early entry, confirmation #)", text: $note)
+                    }
                 }
             }
-            .navigationTitle(existing == nil ? "Add Reservation" : "Reservation")
+            .navigationTitle(isWatch ? "Watch for a Date" : (existing == nil ? "Log Reservation" : "Reservation"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
