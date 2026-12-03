@@ -19,7 +19,20 @@ actor ParkAPIService {
     private let base = URL(string: "https://api.themeparks.wiki/v1")!
     private let decoder = JSONDecoder()
 
+    /// Parks whose latest live data came with Parky's faster waits (the UI shows its credit link)
+    private(set) var parkyParkIds: Set<String> = []
+
+    private struct FastLiveResponse: Decodable {
+        let liveData: [LiveDataEntry]
+        let parkyRides: Int?
+    }
+
+    /// Live waits: first from the ThrillTrack alerts server's `/v1/live` (themeparks.wiki with
+    /// Parky's faster waits merged in for the 10 US parks it covers — same entries and ride ids),
+    /// else straight from themeparks.wiki.
     func fetchLiveData(for parkId: String) async throws -> [LiveDataEntry] {
+        if let fast = await fetchFastLive(parkId) { return fast }
+        parkyParkIds.remove(parkId)
         let url = base.appendingPathComponent("entity/\(parkId)/live")
         let data = try await get(url)
         do {
@@ -97,6 +110,22 @@ actor ParkAPIService {
         } catch {
             throw ParkAPIError.decodingFailed(error)
         }
+    }
+
+    private func fetchFastLive(_ parkId: String) async -> [LiveDataEntry]? {
+        let server = (UserDefaults.standard.string(forKey: "instantAlertsServerURL") ?? InstantAlertsService.defaultServerURL)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !server.isEmpty, var comps = URLComponents(string: server) else { return nil }
+        comps.path = (comps.path.hasSuffix("/") ? String(comps.path.dropLast()) : comps.path) + "/v1/live"
+        comps.queryItems = [URLQueryItem(name: "parkId", value: parkId)]
+        guard let url = comps.url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 8)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let body = try? decoder.decode(FastLiveResponse.self, from: data) else { return nil }
+        if (body.parkyRides ?? 0) > 0 { parkyParkIds.insert(parkId) } else { parkyParkIds.remove(parkId) }
+        return body.liveData
     }
 
     private func get(_ url: URL) async throws -> Data {

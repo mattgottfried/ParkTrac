@@ -141,6 +141,12 @@ struct RideDetailSheet: View {
             VStack(spacing: 16) {
                 header
                 actionRow
+                if viewModel.parkyParkIds.contains(ride.parkId) {
+                    Link("Live data from parkypass.com", destination: URL(string: "https://parkypass.com/")!)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
 
                 // Ride info chips (height, thrill, type, Lightning Lane)
                 if let info = RideMetadata.info(for: ride.name, resort: parkGroup) {

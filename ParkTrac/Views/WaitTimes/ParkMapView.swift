@@ -958,6 +958,12 @@ struct ParkMapView: View {
                 if let avg = viewModel.currentAverageWait, let park = viewModel.filterPark {
                     ParkComparisonView(parkName: park.name, parkId: park.id, currentAvgWait: avg)
                 }
+                if !viewModel.parkyParkIds.isEmpty {
+                    // Required by Parky's API terms wherever its data shows
+                    Link("Live data from parkypass.com", destination: URL(string: "https://parkypass.com/")!)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 if viewModel.isOffline {
                     Label("Offline — no live wait times", systemImage: "wifi.slash")
                         .font(.caption2.weight(.semibold))

@@ -288,6 +288,16 @@ struct AddPurchaseView: View {
     @State private var isAPEligible = false
     @State private var selectedPark = ""
     @State private var showLocationPicker = false
+    @Environment(AppState.self) private var appState
+    @Query(sort: \Guest.name) private var guests: [Guest]
+    /// Whose pass got the discount (`PassHolders`; defaults to you)
+    @State private var passHolder = PassHolders.me
+    private var passHolders: [(key: String, name: String)] {
+        let isDisney = ParkGroup(rawValue: resort)?.brand == .disney
+        return [(PassHolders.me, appState.raterOneLabel)] + guests.filter { g in
+            !g.name.trimmingCharacters(in: .whitespaces).isEmpty && (isDisney ? g.hasDisneyPass : g.hasUniversalPass)
+        }.map { (PassHolders.guestKey($0.name), $0.name) }
+    }
     private var categories: [String] {
         let returnPass = ParkGroup(rawValue: resort)?.returnPassNames.section ?? "Lightning Lane"
         return ["Food", "Merchandise", "Tickets", returnPass, "Other"]
@@ -335,6 +345,11 @@ struct AddPurchaseView: View {
                         }
                         .buttonStyle(.plain)
                         Toggle("AP Discount Eligible", isOn: $isAPEligible)
+                        if isAPEligible && passHolders.count > 1 {
+                            Picker("Whose Pass", selection: $passHolder) {
+                                ForEach(passHolders, id: \.key) { Text($0.name).tag($0.key) }
+                            }
+                        }
                     } header: {
                         Text("Location")
                     } footer: {
@@ -354,7 +369,8 @@ struct AddPurchaseView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if let value = Double(amount), value > 0 {
-                            context.insert(PurchaseLog(amount: value, category: category, resort: resort, note: note, isAPEligible: isAPEligible))
+                            context.insert(PurchaseLog(amount: value, category: category, resort: resort, note: note,
+                                                       isAPEligible: isAPEligible, passHolder: passHolder))
                             try? context.save()
                             dismiss()
                         }

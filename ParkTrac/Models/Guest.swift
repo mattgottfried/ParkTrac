@@ -10,6 +10,12 @@ final class Guest {
     var universalPassTier: String = ""
     /// Universal pass includes Epic Universe (Dec 2026 passes) — drives Epic reservations/blockouts
     var hasEpicUniverse: Bool = false
+    // Their own pass details for Pass Savings (the Settings pass lives in AppState)
+    var disneyPassCost: Double = 0
+    var disneyPassExpiry: Date? = nil
+    var universalPassCost: Double = 0
+    var universalPassExpiry: Date? = nil
+    var universalPassVolcanoBay: Bool = false
     var isFrequent: Bool = true
 
     init(
