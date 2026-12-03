@@ -103,3 +103,21 @@ Deno.test("fastlive: endpoint credits Parky, caches, and passes through without 
   assertEquals(bad.status, 400);
   await bad.body?.cancel();
 });
+
+Deno.test("parkyFetch: a rejected key falls back to keyless and stays keyless", async () => {
+  const { parkyFetch, parkyKeyState } = await import("./fastlive.ts");
+  Deno.env.set("PARKY_KEY", "pk_live_bad");
+  parkyKeyState.rejected = false;
+  const seen: (string | null)[] = [];
+  const fake = ((_u: string, init?: RequestInit) => {
+    const k = new Headers(init?.headers).get("X-Parky-Key");
+    seen.push(k);
+    return Promise.resolve(new Response("{}", { status: k ? 401 : 200 }));
+  }) as typeof fetch;
+  assertEquals((await parkyFetch("https://x/a", 1000, fake)).status, 200);
+  assertEquals(seen, ["pk_live_bad", null]);
+  assertEquals((await parkyFetch("https://x/b", 1000, fake)).status, 200);
+  assertEquals(seen.length, 3, "no second try with the bad key");
+  Deno.env.delete("PARKY_KEY");
+  parkyKeyState.rejected = false;
+});

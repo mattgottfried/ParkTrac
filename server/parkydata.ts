@@ -5,7 +5,7 @@
 //   GET /v1/parky/best-times?parkId=&date=  predicted wait by hour, every ride     (cached 1 h)
 // Every response carries Parky's credit (`attribution`) — the app shows it with the data.
 
-import { PARKY_ATTRIBUTION, parkyParkKey, rideNameKey } from "./fastlive.ts";
+import { PARKY_ATTRIBUTION, parkyFetch, parkyParkKey, rideNameKey } from "./fastlive.ts";
 import type { LiveEntry } from "./logic.ts";
 
 // deno-lint-ignore no-explicit-any -- third-party JSON, read field by field
@@ -426,11 +426,7 @@ const json = (body: unknown, status = 200) =>
 
 export async function parkyGet(path: string): Promise<Json | undefined> {
   try {
-    const key = Deno.env.get("PARKY_KEY");
-    const res = await fetch(`https://api.parkypass.com${path}`, {
-      headers: { "user-agent": "ThrillTrack-alerts/1.0", ...(key ? { "X-Parky-Key": key } : {}) },
-      signal: AbortSignal.timeout(15_000),
-    });
+    const res = await parkyFetch(`https://api.parkypass.com${path}`);
     if (!res.ok) {
       await res.body?.cancel();
       return undefined;

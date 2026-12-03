@@ -174,13 +174,35 @@ export async function fetchThemeParksBody(parkId: string) {
   }
 }
 
+/** Whether PARKY_KEY is set and whether Parky rejected it (GET /v1/parky/status). */
+export const parkyKeyState = { rejected: false };
+
+export function parkyKeyStatus() {
+  return { keyConfigured: !!(Deno.env.get("PARKY_KEY") ?? "").trim(), keyRejected: parkyKeyState.rejected };
+}
+
+/**
+ * Every Parky request goes through here. With PARKY_KEY set it sends the key; if Parky rejects
+ * it (401/403 — revoked or mistyped key) it retries without one and stops sending the key for
+ * the rest of this isolate, so a bad key falls back to Parky's keyless limits instead of
+ * switching all Parky data off.
+ */
+export async function parkyFetch(url: string, timeoutMs = 15_000, fetcher: typeof fetch = fetch): Promise<Response> {
+  const key = (Deno.env.get("PARKY_KEY") ?? "").trim();
+  const base = { "user-agent": "ThrillTrack-alerts/1.0" };
+  if (key && !parkyKeyState.rejected) {
+    const res = await fetcher(url, { headers: { ...base, "X-Parky-Key": key }, signal: AbortSignal.timeout(timeoutMs) });
+    if (res.status !== 401 && res.status !== 403) return res;
+    await res.body?.cancel();
+    parkyKeyState.rejected = true;
+    console.warn("Parky rejected PARKY_KEY — using keyless requests. Update the key in Deno Deploy.");
+  }
+  return await fetcher(url, { headers: base, signal: AbortSignal.timeout(timeoutMs) });
+}
+
 export async function fetchParkyWaitsLive(parkKey: string): Promise<ParkyRide[] | undefined> {
   try {
-    const key = Deno.env.get("PARKY_KEY");
-    const res = await fetch(`https://api.parkypass.com/v1/parks/${encodeURIComponent(parkKey)}/waits`, {
-      headers: { "user-agent": "ThrillTrack-alerts/1.0", ...(key ? { "X-Parky-Key": key } : {}) },
-      signal: AbortSignal.timeout(10_000),
-    });
+    const res = await parkyFetch(`https://api.parkypass.com/v1/parks/${encodeURIComponent(parkKey)}/waits`, 10_000);
     if (!res.ok) {
       await res.body?.cancel();
       return undefined;

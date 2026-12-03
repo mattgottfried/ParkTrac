@@ -8,7 +8,7 @@
 
 import { ApnsClient } from "./apns.ts";
 import { createApp, fetchLiveFromThemeParks, fetchParkyAvailability } from "./app.ts";
-import { createFastLive, fetchParkyWaitsLive, fetchThemeParksBody, PARKY_ATTRIBUTION } from "./fastlive.ts";
+import { createFastLive, fetchParkyWaitsLive, fetchThemeParksBody, PARKY_ATTRIBUTION, parkyKeyStatus } from "./fastlive.ts";
 import { createParkyData, parkyGet } from "./parkydata.ts";
 import { createHistory, fetchDestinationsFromThemeParks } from "./history.ts";
 import { createParking } from "./parking.ts";
@@ -67,6 +67,7 @@ async function daysWithForecast(url: URL): Promise<Response> {
 Deno.serve((req) => {
   const url = new URL(req.url);
   if (req.method === "GET" && url.pathname === "/v1/live") return fastLive.handle(url);
+  if (req.method === "GET" && url.pathname === "/v1/parky/status") return Response.json(parkyKeyStatus());
   if (req.method === "GET" && url.pathname.startsWith("/v1/parky/")) return parkyData.handle(url);
   if (req.method === "GET" && url.pathname === "/v1/history") return history.handle(url);
   if (req.method === "GET" && url.pathname === "/v1/days") return daysWithForecast(url);
