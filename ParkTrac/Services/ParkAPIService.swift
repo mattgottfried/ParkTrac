@@ -112,14 +112,28 @@ actor ParkAPIService {
         }
     }
 
+    /// After the alerts server fails (e.g. a Wi-Fi network that blocks it), go straight to
+    /// themeparks.wiki for a couple of minutes instead of waiting on the server every refresh.
+    private var fastLiveSkipUntil: Date?
+
     private func fetchFastLive(_ parkId: String) async -> [LiveDataEntry]? {
+        if let until = fastLiveSkipUntil, until > .now { return nil }
+        guard let live = await requestFastLive(parkId) else {
+            fastLiveSkipUntil = Date.now.addingTimeInterval(120)
+            return nil
+        }
+        fastLiveSkipUntil = nil
+        return live
+    }
+
+    private func requestFastLive(_ parkId: String) async -> [LiveDataEntry]? {
         let server = (UserDefaults.standard.string(forKey: "instantAlertsServerURL") ?? InstantAlertsService.defaultServerURL)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !server.isEmpty, var comps = URLComponents(string: server) else { return nil }
         comps.path = (comps.path.hasSuffix("/") ? String(comps.path.dropLast()) : comps.path) + "/v1/live"
         comps.queryItems = [URLQueryItem(name: "parkId", value: parkId)]
         guard let url = comps.url else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 8)
+        var request = URLRequest(url: url, timeoutInterval: 5)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,

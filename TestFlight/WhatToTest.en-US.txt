@@ -33,6 +33,8 @@ More from Parky:
 
 Japan resorts are hidden: the resort picker shows only Walt Disney World and Universal Orlando. Settings → Show Japan Resorts brings them back with everything you logged.
 
+Faster launch: wait times show up sooner — the park list is remembered, each park appears as soon as it loads, and the bucket-list setup no longer runs on every launch. On a Wi-Fi network that blocks the alerts server, waits no longer stall waiting on it.
+
 What to check:
 - Heather as Silver with Epic on a March 20, 2027 reservation — it should warn only for her.
 - A third reservation for one person warns they hold two.
@@ -40,3 +42,4 @@ What to check:
 - Crowd Calendar days in the next few weeks show "Forecast N of 10".
 - Pick your hotel and check the bus times against the My Disney Experience app.
 - Settings → Show Japan Resorts is off: the resort picker shows only Orlando; turn it on and Tokyo/USJ return with your history.
+- Cold-launch the app: rides should appear within a couple of seconds, park by park.
