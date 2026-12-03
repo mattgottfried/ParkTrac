@@ -167,6 +167,24 @@ export function shapeCrowdForecast(parks: { name: string; body: Json }[]) {
   return Object.keys(days).length ? { days } : undefined;
 }
 
+/** Parky event nights → the app's shape (park key, on-sale flag, lowest adult price seen) */
+export function shapeEvents(body: Json) {
+  const nights = (Array.isArray(body?.nights) ? body.nights : []).flatMap((n: Json) =>
+    typeof n?.event === "string" && typeof n.date === "string"
+      ? [{
+        event: n.event,
+        name: String(n.name ?? n.event),
+        date: n.date,
+        park: typeof n.park_key === "string" ? n.park_key : null,
+        status: String(n.status ?? "unknown"),
+        available: n.available === true,
+        price: typeof n.price === "number" ? n.price : null,
+      }]
+      : []
+  );
+  return { nights, dataStatus: String(body?.data_status ?? "unknown") };
+}
+
 export function createParkyData(deps: ParkyDataDeps) {
   const now = deps.now ?? (() => Date.now() / 1000);
   const cache = new Map<string, { at: number; value: unknown }>();
@@ -240,6 +258,14 @@ export function createParkyData(deps: ParkyDataDeps) {
     });
   }
 
+  /** Event nights for a Parky resort key, cached 5 min (the alert poll asks every minute) */
+  async function events(resortKey: string) {
+    return await cached(`events:${resortKey}`, 300, async () => {
+      const body = await deps.get(`/v1/resorts/${resortKey}/events`);
+      return body ? shapeEvents(body) : undefined;
+    });
+  }
+
   async function handle(url: URL): Promise<Response> {
     const parkId = url.searchParams.get("parkId") ?? "";
     const validPark = /^[A-Za-z0-9-]{8,80}$/.test(parkId);
@@ -259,6 +285,13 @@ export function createParkyData(deps: ParkyDataDeps) {
         body = await bestTimes(parkId, date);
         break;
       }
+      case "/v1/parky/events": {
+        const resort = url.searchParams.get("resort") ?? "";
+        const key = resort === "wdw" ? "walt-disney-world" : resort === "uor" ? "universal-orlando" : undefined;
+        if (!key) return json({ error: "bad query" }, 400);
+        body = await events(key);
+        break;
+      }
       case "/v1/parky/tickets": {
         const resort = url.searchParams.get("resort") ?? "";
         const date = url.searchParams.get("date") ?? "";
@@ -275,7 +308,7 @@ export function createParkyData(deps: ParkyDataDeps) {
     return json({ ...(body as object), attribution: PARKY_ATTRIBUTION });
   }
 
-  return { handle, reliability, conditions, tickets, bestTimes, crowds };
+  return { handle, reliability, conditions, tickets, bestTimes, crowds, events };
 }
 
 const json = (body: unknown, status = 200) =>

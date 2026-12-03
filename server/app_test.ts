@@ -227,3 +227,48 @@ Deno.test("poll: lightning heads-up once per park per day to phones watching the
   assertEquals(sent.filter((p) => p.title === "Lightning Nearby").length, 1);
   kv.close();
 });
+
+Deno.test("poll: event watch pushes once when a sold-out night goes back on sale", async () => {
+  const kv = await Deno.openKv(":memory:");
+  const sent: Push[] = [];
+  let onSale = false;
+  const fetched: string[] = [];
+  const app = createApp({
+    kv,
+    now: () => T,
+    fetchLive: (p) => {
+      fetched.push(p);
+      return Promise.resolve([]);
+    },
+    fetchEvents: () => Promise.resolve(new Map([["mickeys-very-merry-christmas-party|2026-12-18", onSale]])),
+    send: (_t, _e, push) => {
+      sent.push(push);
+      return Promise.resolve("sent");
+    },
+  });
+  const res = await sync(app, [{
+    id: "event-mvmcp-2026-12-18",
+    kind: "event",
+    rideId: "event-mickeys-very-merry-christmas-party",
+    rideName: "Mickey's Very Merry Christmas Party",
+    parkId: "parky:walt-disney-world",
+    parkName: "Magic Kingdom",
+    resort: "Walt Disney World",
+    expiresAt: T + 86_400,
+    event: "mickeys-very-merry-christmas-party",
+    day: "2026-12-18",
+    resortKey: "walt-disney-world",
+  }]);
+  assertEquals(res.status, 200);
+  await res.body?.cancel();
+  await app.poll();
+  assertEquals(sent.length, 0, "sold out: quiet");
+  onSale = true;
+  await app.poll();
+  assertEquals(sent.length, 1);
+  assertEquals(sent[0].title, "Tickets Back On Sale");
+  await app.poll();
+  assertEquals(sent.length, 1, "no repeat while on sale");
+  assertEquals(fetched.length, 0, "no themeparks.wiki fetch for event watches");
+  kv.close();
+});

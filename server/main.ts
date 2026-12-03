@@ -28,6 +28,10 @@ const app = createApp({
   kv,
   fetchLive: async (parkId) => (await fastLive.live(parkId))?.liveData,
   fetchEpic: fetchParkyAvailability,
+  fetchEvents: async (resortKey) => {
+    const e = await parkyData.events(resortKey);
+    return e && new Map(e.nights.map((n: { event: string; date: string; available: boolean }) => [`${n.event}|${n.date}`, n.available] as [string, boolean]));
+  },
   lightningRisk: async (parkId) => (await parkyData.conditions(parkId))?.weather?.lightningRisk,
   send: (token, environment, push) => apns ? apns.send(token, environment, push) : Promise.resolve("failed"),
 });

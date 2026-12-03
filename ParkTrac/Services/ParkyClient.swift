@@ -100,6 +100,35 @@ struct TicketPrices: Decodable, Equatable {
     }
 }
 
+/// A separately ticketed event night (party, Halloween Horror Nights…) from Parky.
+struct EventNight: Decodable, Identifiable, Equatable {
+    let event: String
+    let name: String
+    /// "yyyy-MM-dd", park-local
+    let date: String
+    let park: String?
+    /// "on_sale", "sold_out", …
+    let status: String
+    let available: Bool
+    let price: Double?
+    var id: String { "\(event)|\(date)" }
+
+    /// "Magic Kingdom" from Parky's park key
+    var parkName: String? {
+        park.map { $0.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ") }
+    }
+}
+
+/// A night the household wants tickets for (sold out now): the server pushes when it's back on sale.
+struct EventNightWatch: Codable, Equatable, Identifiable {
+    var event: String
+    var name: String
+    var date: String
+    /// "walt-disney-world" / "universal-orlando"
+    var resortKey: String
+    var id: String { "event-\(event)-\(date)" }
+}
+
 /// Fetches and caches the server's `/v1/parky/*` endpoints.
 actor ParkyClient {
     static let shared = ParkyClient()
@@ -155,6 +184,14 @@ actor ParkyClient {
         return r?.rides ?? []
     }
 
+    private struct EventsResponse: Decodable { let nights: [EventNight] }
+
+    /// `resort`: "wdw" or "uor"
+    func events(resort: String) async -> [EventNight] {
+        let r: EventsResponse? = await get("/v1/parky/events", query: [.init(name: "resort", value: resort)], ttl: 900)
+        return r?.nights ?? []
+    }
+
     /// `resort`: "wdw" or "uor"; `date`: "yyyy-MM-dd" (resort-local)
     func tickets(resort: String, date: String) async -> TicketPrices? {
         await get("/v1/parky/tickets", query: [.init(name: "resort", value: resort), .init(name: "date", value: date)],
@@ -200,5 +237,62 @@ final class ParkyStore {
     /// True when any of these parks wants indoor routing right now (lightning / storms)
     func avoidOutdoorNow(parkIds: [String]) -> Bool {
         parkIds.contains { conditions[$0]?.avoidOutdoorNow == true }
+    }
+}
+
+/// Event nights per resort, and this phone's watched nights (UserDefaults — per device, like
+/// Lightning Lane watches, so paired phones don't both alert unless both watch).
+@MainActor
+@Observable
+final class EventNightService {
+    static let shared = EventNightService()
+    private static let key = "eventNightWatches"
+
+    private(set) var nights: [ParkGroup: [EventNight]] = [:]
+    private(set) var watches: [EventNightWatch] = []
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.key),
+           let saved = try? JSONDecoder().decode([EventNightWatch].self, from: data) {
+            watches = saved
+        }
+        pruneOld()
+    }
+
+    static func parkyResort(_ resort: ParkGroup) -> (short: String, key: String)? {
+        switch resort {
+        case .disney: return ("wdw", "walt-disney-world")
+        case .universal: return ("uor", "universal-orlando")
+        default: return nil
+        }
+    }
+
+    func refresh(resort: ParkGroup) async {
+        guard let r = Self.parkyResort(resort) else { return }
+        nights[resort] = await ParkyClient.shared.events(resort: r.short).sorted { $0.date < $1.date }
+    }
+
+    func isWatching(_ night: EventNight) -> Bool { watches.contains { $0.event == night.event && $0.date == night.date } }
+
+    func toggle(_ night: EventNight, resort: ParkGroup) {
+        guard let r = Self.parkyResort(resort) else { return }
+        if isWatching(night) {
+            watches.removeAll { $0.event == night.event && $0.date == night.date }
+        } else {
+            watches.append(EventNightWatch(event: night.event, name: night.name, date: night.date, resortKey: r.key))
+        }
+        save()
+        InstantAlertsService.shared.watchesChanged()
+    }
+
+    private func pruneOld() {
+        let today = EpicDay.key(.now)
+        let before = watches.count
+        watches.removeAll { $0.date < today }
+        if watches.count != before { save() }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(watches) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
 }

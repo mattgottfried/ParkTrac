@@ -42,4 +42,19 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertEqual(w[10], 12, "Parky's prediction wins")
         XCTAssertEqual(w[14], 60, "no prediction: park curve from the live wait")
     }
+
+    func testEventNightWatchBecomesServerWatchUntilEndOfNight() {
+        let w = EventNightWatch(event: "mickeys-very-merry-christmas-party", name: "Party", date: "2026-12-18",
+                                resortKey: "walt-disney-world")
+        let now = EpicDay.date("2026-12-10")!
+        let out = InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], events: [w], accessPass: { _ in nil }, now: now)
+        XCTAssertEqual(out.count, 1)
+        XCTAssertEqual(out[0].kind, .event)
+        XCTAssertEqual(out[0].event, "mickeys-very-merry-christmas-party")
+        XCTAssertEqual(out[0].resortKey, "walt-disney-world")
+        XCTAssertEqual(out[0].parkId, "parky:walt-disney-world")
+        // A past night isn't sent
+        XCTAssertTrue(InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], events: [w], accessPass: { _ in nil },
+                                                   now: EpicDay.date("2026-12-20")!).isEmpty)
+    }
 }

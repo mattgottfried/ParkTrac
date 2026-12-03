@@ -5,6 +5,7 @@ import {
   type EpicTable,
   evaluate,
   evaluateEpic,
+  evaluateEvent,
   type Evaluation,
   lightningPush,
   LIMITS,
@@ -37,6 +38,8 @@ export interface Deps {
   fetchLive: (parkId: string) => Promise<LiveEntry[] | undefined>;
   /** Parky park-availability for Universal Orlando, Epic Universe only (optional — no Epic watches without it) */
   fetchEpic?: (start: string, days: number) => Promise<EpicTable | undefined>;
+  /** Parky event nights for a resort key → "event|date" → tickets on sale (optional) */
+  fetchEvents?: (resortKey: string) => Promise<Map<string, boolean> | undefined>;
   /** Parky lightning risk now for a themeparks.wiki park id ("none" | "low" | "moderate" | "high") */
   lightningRisk?: (parkId: string) => Promise<string | undefined>;
   now?: () => number;
@@ -204,14 +207,23 @@ export function createApp(deps: Deps) {
 
     const parkIds = new Set<string>();
     const epicDays: string[] = [];
+    const eventResorts = new Set<string>();
     for (const { device } of devices) {
       for (const w of device.watches) {
         if (w.expiresAt <= t) continue;
         if (w.kind === "epic") epicDays.push(w.day);
+        else if (w.kind === "event") eventResorts.add(w.resortKey);
         else parkIds.add(w.parkId);
       }
     }
     const epicTable = epicDays.length ? await epicAvailability(epicDays, t) : undefined;
+    const events = new Map<string, Map<string, boolean>>();
+    if (deps.fetchEvents) {
+      for (const r of eventResorts) {
+        const m = await deps.fetchEvents(r).catch(() => undefined);
+        if (m) events.set(r, m);
+      }
+    }
     const live = new Map<string, Map<string, LiveEntry>>();
     await Promise.all([...parkIds].map(async (parkId) => {
       const entries = await deps.fetchLive(parkId);
@@ -235,6 +247,15 @@ export function createApp(deps: Deps) {
           if (!result.push) {
             // Remember that it filled again, so a reopening alerts once more
             if (result.state.epicOpen !== state.epicOpen) await kv.set(key, result.state);
+            continue;
+          }
+        } else if (watch.kind === "event") {
+          const table = events.get(watch.resortKey);
+          if (!table) continue;
+          const state = (await kv.get<WatchState>(key)).value ?? {};
+          result = evaluateEvent(watch, table.get(`${watch.event}|${watch.day}`), state);
+          if (!result.push) {
+            if (result.state.eventOpen !== state.eventOpen) await kv.set(key, result.state);
             continue;
           }
         } else {
@@ -265,7 +286,7 @@ export function createApp(deps: Deps) {
       // Lightning heads-up: once per park per day while this phone watches something there
       if (!unregistered && deps.lightningRisk) {
         const parks = new Map<string, string>();
-        for (const w of active) if (w.kind !== "epic") parks.set(w.parkId, w.parkName);
+        for (const w of active) if (w.kind !== "epic" && w.kind !== "event") parks.set(w.parkId, w.parkName);
         for (const [parkId, parkName] of parks) {
           if ((await deps.lightningRisk(parkId)) !== "high") continue;
           const key = ["lightning", id, parkId, localDay(t, device.timeZone)];

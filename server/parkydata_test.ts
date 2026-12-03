@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
+import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
 import { mergeLive } from "./fastlive.ts";
 import { lightningPush, localDay } from "./logic.ts";
 import type { LiveEntry } from "./logic.ts";
@@ -161,4 +161,13 @@ Deno.test("crowd forecast averages the parks per day", () => {
   assertEquals(d.notes, ["Party tonight"]);
   assertEquals(d.parks.length, 2);
   assertEquals(shapeCrowdForecast([]), undefined);
+});
+
+Deno.test("event nights shape", () => {
+  const e = shapeEvents({
+    data_status: "available",
+    nights: [{ event: "mvmcp", name: "Party", date: "2026-12-18", park_key: "magic-kingdom", status: "sold_out", available: false, price: null }, { bad: 1 }],
+  });
+  assertEquals(e.nights.length, 1);
+  assertEquals(e.nights[0], { event: "mvmcp", name: "Party", date: "2026-12-18", park: "magic-kingdom", status: "sold_out", available: false, price: null });
 });

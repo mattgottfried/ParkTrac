@@ -1,30 +1,34 @@
 New since the last build
 
-The illustrated park map is gone — the Wait Times map is back to Standard and Satellite, as before.
+The illustrated park map is gone — the Wait Times map is back to Standard and Satellite.
 
 Epic Universe reservations (Settings → Annual Passes → Epic Universe Reservations):
-- Pass Members: your pass from Annual Passes, plus anyone else you add (e.g. Heather) with their own tier (Platinum/Gold/Silver/Bronze) and an "Includes Epic Universe" switch.
-- Reservations Held: each person's "N of 2 held" — Universal allows two at a time; a visit stops counting once its day passes.
-- Add Reservation (+): pick the day (Jan 4, 2027 onward) and who's going. It warns if someone's pass may be blocked out that day, if they already hold two, or if their pass has no Epic — warnings only, since the Universal app is the final say.
-- Upcoming Visits: tap to edit, swipe to remove a cancelled one. Shared with the other phone.
-- Epic Universe Blockout Dates per person: Platinum shows none; Silver shows Mar 15 – 27 and Dec 18 – 31, 2027; Bronze shows its longer list (holiday weekends, Mar 15 – Apr 3, all of July…) — all matching Universal's calendar.
-- Watching for a Spot (+ → Watch for a Date): dates you want but couldn't get. Each shows live status for everyone going (Open / Full / Blocked / Not on the calendar yet, from Universal's Pass Member calendar via parkypass.com), and you get a push within about 5 minutes when one opens for everyone going — your alerts server checks, so the app doesn't need to be open. Pull down to recheck. "Got It" turns a watched date into a reservation.
-- Siri: "Log an Epic Universe reservation in ThrillTrack" (asks for the day; say who, or it uses everyone with Epic) and "When is our next Epic Universe day in ThrillTrack".
-- A reminder at 7 PM the night before, and a purple "Epic Universe reservation today" line in My Day at Universal.
+- Pass Members: your pass plus anyone you add (e.g. Heather) with their own tier and an "Includes Epic Universe" switch.
+- Reservations Held: each person's "N of 2 held"; a visit stops counting once its day passes.
+- Add Reservation (+): warns if someone's blocked out, already holds two, or has no Epic — warnings only.
+- Upcoming Visits: tap to edit, swipe to remove. Shared with the other phone.
+- Blockout dates per person, matching Universal's calendar (Silver: Mar 15 – 27 and Dec 18 – 31, 2027; Bronze's longer list).
+- Watching for a Spot: dates you want but couldn't get, with live Open/Full/Blocked status per person (via parkypass.com); a push within ~5 minutes when one opens for everyone going. "Got It" turns it into a reservation.
+- Siri: "Log an Epic Universe reservation in ThrillTrack" and "When is our next Epic Universe day in ThrillTrack".
+- A 7 PM reminder the night before, and an "Epic Universe reservation today" line in My Day.
 
-Car locator: CityWalk's North Garage now matches the new signs — one character per floor (Trolls 1, E.T. 2, Shrek 3, Minions 4, Transformers 5) with that floor's full row numbers.
+Car locator: CityWalk's North Garage matches the new signs — Trolls 1, E.T. 2, Shrek 3, Minions 4, Transformers 5, each with that floor's rows.
 
-Pass Savings for more than one person: add Heather under Pass Holders (or she's there already from Epic Universe), set her Disney/Universal pass, price and expiry, and switch between you with the "Whose Pass" picker. Logging a visit asks whose passes were used (default: everyone with a pass there) — each gets the ticket value — and whose pass parked (default you). Purchases ask whose pass got the discount. Everything logged before counts as yours.
+Pass Savings for more than one person: add Heather under Pass Holders, set her passes, and switch with "Whose Pass". Logging a visit asks whose passes were used (each gets the ticket value) and whose pass parked (default you). Purchases ask whose pass got the discount. Older entries count as yours.
 
-Faster wait times: Walt Disney World and Universal Orlando waits, ride status and Lightning Lane returns now come through your alerts server with Parky's data (about a minute fresher), and wait-drop / Lightning Lane alerts use it too. A small "Live data from parkypass.com" link shows on the map panel and ride pages when it's in use. Japan stays as before; if the server is unreachable the app falls back automatically.
+Faster wait times: Disney World and Universal Orlando waits, status and Lightning Lane returns now come through your alerts server with Parky's data (about a minute fresher); alerts use it too. A "Live data from parkypass.com" link shows where it's used. Japan unchanged; falls back automatically if the server is down.
 
 More from Parky:
-- Single rider waits at Universal on ride cards and pages ("Single Rider 10m").
-- Ride reliability on ride pages ("Up 94% · about 3 outages a week · usually back in ~25 min") and "usually back in…" on Down Right Now.
-- Lightning / storm heads-up on the map panel; high lightning risk routes the live plan indoors, and a "Lightning Nearby" push arrives once per park per day while you're watching something there.
-- Log a Visit fills in the real gate price for that date and park (2027 included).
+- Single rider waits at Universal ("Single Rider 10m").
+- Ride reliability on ride pages ("Up 94% · about 3 outages a week · usually back in ~25 min").
+- Lightning/storm heads-up on the map panel; high risk routes the live plan indoors, plus a "Lightning Nearby" push once per park per day.
+- Log a Visit fills in the real gate price for that date and park.
+- Predicted waits by hour for today and future days now drive the Wait Forecast, Tip Board, Smart Planner and live plan.
+- Crowd Calendar: the next 30 days use Parky's forecast (tap a day for each park's level and notes like party nights).
+- Crowd Calendar → Party & Event Nights: on-sale/sold-out nights; tap the bell on a sold-out night for a push if tickets come back.
 
 What to check:
-- Add Heather as Silver with Epic, add a reservation for both of you on a March 20, 2027 date — it should warn only for Heather.
-- Add two reservations for one person, then try a third — it should warn they already hold two.
-- The reservation shows up on the other phone.
+- Heather as Silver with Epic on a March 20, 2027 reservation — it should warn only for her.
+- A third reservation for one person warns they hold two.
+- Smart Planner for a day next week — times should look realistic.
+- Crowd Calendar days in the next few weeks show "Forecast N of 10".
