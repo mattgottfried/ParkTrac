@@ -97,12 +97,9 @@ final class IllustratedParkRenderer: MKOverlayRenderer {
             context.strokePath()
         }
 
-        // Ground: covers Apple's base map inside the park; everything else stays inside it
+        // Ground: covers Apple's base map inside the park
         let ground = path(park.boundary, closed: true)
         fill(ground, IllustratedMapStyle.ground)
-        context.saveGState()
-        context.addPath(ground)
-        context.clip(using: .evenOdd)
 
         let visible = park.shapes.filter { $0.rect.intersects(tile) }
         let showTrack = ParkMapZoomRules.showsTrack(metersPerPoint: metersPerPoint)
@@ -113,8 +110,7 @@ final class IllustratedParkRenderer: MKOverlayRenderer {
             switch kind {
             case .land:
                 for s in shapes {
-                    fill(path(s.rings, closed: true),
-                         IllustratedMapStyle.landColor(s.landName ?? "").withAlphaComponent(IllustratedMapStyle.landAlpha))
+                    fill(path(s.rings, closed: true), IllustratedMapStyle.landColor(s.landName ?? "").withAlphaComponent(0.55))
                 }
             case .green:
                 for s in shapes { fill(path(s.rings, closed: true), IllustratedMapStyle.green) }
@@ -140,12 +136,6 @@ final class IllustratedParkRenderer: MKOverlayRenderer {
                     let p = path(s.rings, closed: true)
                     stroke(p, IllustratedMapStyle.pathCasing, width: pt(1.5))
                     fill(p, IllustratedMapStyle.plaza)
-                }
-            case .service:
-                for s in shapes {
-                    stroke(path(s.rings, closed: false), IllustratedMapStyle.service,
-                           width: pt(ParkMapZoomRules.pathWidthPoints(widthMeters: s.widthMeters,
-                                                                      metersPerPoint: metersPerPoint)))
                 }
             case .path:
                 // Two passes so casings never cut across junctions
@@ -178,8 +168,6 @@ final class IllustratedParkRenderer: MKOverlayRenderer {
                 }
             }
         }
-
-        context.restoreGState()
 
         // Park edge
         stroke(ground, IllustratedMapStyle.groundEdge, width: pt(2))

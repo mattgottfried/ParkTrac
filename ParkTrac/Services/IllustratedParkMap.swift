@@ -47,9 +47,9 @@ struct ParkMapLabel: Decodable {
 
 /// Feature kinds in draw order.
 enum ParkMapKind: String, CaseIterable {
-    case land, green, trees, water, stream, plaza, service, path, building, attraction, track, rail
+    case land, green, trees, water, stream, plaza, path, building, attraction, track, rail
 
-    var isLine: Bool { self == .path || self == .service || self == .stream || self == .track || self == .rail }
+    var isLine: Bool { self == .path || self == .stream || self == .track || self == .rail }
 }
 
 enum ParkMapGeometry {
@@ -76,10 +76,6 @@ enum IllustratedMapStyle {
     static let plaza = UIColor(red: 0.99, green: 0.96, blue: 0.89, alpha: 1)
     static let path = UIColor(red: 1.00, green: 0.98, blue: 0.92, alpha: 1)
     static let pathCasing = UIColor(red: 0.80, green: 0.72, blue: 0.58, alpha: 1)
-    /// Backstage roads: just darker than the ground, so guest walkways stand out
-    static let service = UIColor(red: 0.89, green: 0.85, blue: 0.75, alpha: 1)
-    /// How strongly a land's tint shows over the ground
-    static let landAlpha: CGFloat = 0.75
     static let building = UIColor(red: 0.90, green: 0.86, blue: 0.80, alpha: 1)
     static let buildingEdge = UIColor(red: 0.66, green: 0.60, blue: 0.53, alpha: 1)
     static let attraction = UIColor(red: 0.93, green: 0.78, blue: 0.66, alpha: 1)
