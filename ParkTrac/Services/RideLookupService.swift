@@ -17,7 +17,7 @@ enum RideLookupService {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
-        for group in ParkGroup.allCases {
+        for group in ParkGroup.visible() {
             guard let parks = try? await ParkAPIService.shared.fetchParks(for: group) else { continue }
             for park in parks {
                 guard let liveEntries = try? await ParkAPIService.shared.fetchLiveData(for: park.id) else { continue }

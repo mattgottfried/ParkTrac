@@ -28,6 +28,20 @@ enum ParkGroup: String, CaseIterable, Identifiable {
 
     static let orlando: [ParkGroup] = [.disney, .universal]
 
+    /// Settings → "Show Japan Resorts" (off by default). Hidden resorts keep all their data —
+    /// they just drop out of pickers and background loading until turned back on.
+    static let showJapanKey = "showJapanResorts"
+
+    static func visible(showJapan: Bool = UserDefaults.standard.bool(forKey: showJapanKey)) -> [ParkGroup] {
+        showJapan ? allCases.map { $0 } : orlando
+    }
+
+    /// A hidden resort falls back to Walt Disney World
+    static func visibleOrFallback(_ resort: ParkGroup,
+                                  showJapan: Bool = UserDefaults.standard.bool(forKey: showJapanKey)) -> ParkGroup {
+        visible(showJapan: showJapan).contains(resort) ? resort : .disney
+    }
+
     /// Short name for tight spaces (resort cards, pickers)
     var shortName: String {
         switch self {

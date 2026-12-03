@@ -252,7 +252,7 @@ final class AppState {
 
         // iCloud-synced prefs: read iCloud first, fall back to UserDefaults for one-time migration
         let savedResort = kv.string(forKey: "selectedResortRaw") ?? ud.string(forKey: "selectedResortRaw") ?? ""
-        self.selectedResort = ParkGroup(rawValue: savedResort) ?? .disney
+        self.selectedResort = ParkGroup.visibleOrFallback(ParkGroup(rawValue: savedResort) ?? .disney)
 
         self.defaultMapIsSatellite = kv.object(forKey: "defaultMapIsSatellite") != nil
             ? kv.bool(forKey: "defaultMapIsSatellite")
@@ -348,7 +348,10 @@ final class AppState {
 
     private func reloadFromiCloud() {
         let kv = NSUbiquitousKeyValueStore.default
-        if let raw = kv.string(forKey: "selectedResortRaw"), let r = ParkGroup(rawValue: raw) { selectedResort = r }
+        if let raw = kv.string(forKey: "selectedResortRaw"), let r = ParkGroup(rawValue: raw) {
+            let visible = ParkGroup.visibleOrFallback(r)
+            if visible != selectedResort { selectedResort = visible }
+        }
         if kv.object(forKey: "defaultMapIsSatellite") != nil { defaultMapIsSatellite = kv.bool(forKey: "defaultMapIsSatellite") }
         if kv.object(forKey: "sortRidesAlphabetically") != nil { sortRidesAlphabetically = kv.bool(forKey: "sortRidesAlphabetically") }
         if let dict = kv.dictionary(forKey: "tripBudgets") as? [String: Double] { tripBudgets = dict }

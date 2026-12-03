@@ -16,6 +16,8 @@ struct PlanRide: Equatable {
     var rideMinutes: Int = 10
     /// Mostly indoors (`RideMetadata.isIndoor`) — preferred during rain
     var isIndoor: Bool = false
+    /// Breakdowns per day over the last 30 days (Parky reliability; 0 = unknown or rock solid)
+    var outagesPerDay: Double = 0
 
     var coordinate: CLLocationCoordinate2D? {
         guard let latitude, let longitude else { return nil }
@@ -168,6 +170,13 @@ enum DayPlanBuilder {
     static let laterPenalty = 0.5
     /// Extra cost (minutes) of an outdoor ride in an hour when rain is likely
     static let rainPenalty = 40.0
+    /// Rides that break down often are nudged earlier (up to this many minutes of score), so a
+    /// breakdown later in the day is less likely to cost you the ride
+    static let maxReliabilityNudge = 10.0
+
+    static func reliabilityNudge(outagesPerDay: Double) -> Double {
+        min(maxReliabilityNudge, max(0, outagesPerDay) * 4)
+    }
 
     static func walkMinutes(from: CLLocationCoordinate2D?, to: CLLocationCoordinate2D?) -> Int {
         guard let from, let to else { return defaultWalkMinutes }
@@ -205,6 +214,7 @@ enum DayPlanBuilder {
                 let wet = !ride.isIndoor && wetHours.contains(calendar.component(.hour, from: arrive))
                 let score = Double(walk + wait) + laterPenalty * Double(max(0, wait - later))
                     + (wet ? rainPenalty : 0)
+                    - reliabilityNudge(outagesPerDay: ride.outagesPerDay)
                 return (index, walk, wait, finish, score)
             }
 

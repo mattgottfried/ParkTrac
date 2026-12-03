@@ -97,4 +97,24 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertEqual(HotelMatch.resort("Universal Orlando"), "uor")
         XCTAssertNil(HotelMatch.resort("Tokyo Disney Resort"))
     }
+
+    func testJapanHiddenByDefaultFallsBackToDisney() {
+        XCTAssertEqual(ParkGroup.visible(showJapan: false), [.disney, .universal])
+        XCTAssertEqual(ParkGroup.visible(showJapan: true).count, 4)
+        XCTAssertEqual(ParkGroup.visibleOrFallback(.tokyoDisney, showJapan: false), .disney)
+        XCTAssertEqual(ParkGroup.visibleOrFallback(.universal, showJapan: false), .universal)
+        XCTAssertEqual(ParkGroup.visibleOrFallback(.universalJapan, showJapan: true), .universalJapan)
+    }
+
+    func testUnreliableRidesAreNudgedEarlier() {
+        let start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now)!
+        let steady = PlanRide(id: "a", name: "Steady", parkName: "P", waitByHour: [9: 20, 10: 20, 11: 20, 12: 20])
+        var flaky = PlanRide(id: "b", name: "Flaky", parkName: "P", waitByHour: [9: 25, 10: 25, 11: 25, 12: 25])
+        let plain = DayPlanBuilder.build(rides: [steady, flaky], fixed: [], start: start, end: nil)
+        XCTAssertEqual(plain.stops.first?.rideId, "a", "shorter wait first when both are reliable")
+        flaky.outagesPerDay = 2.5
+        let nudged = DayPlanBuilder.build(rides: [steady, flaky], fixed: [], start: start, end: nil)
+        XCTAssertEqual(nudged.stops.first?.rideId, "b", "breaks down a lot: do it first")
+        XCTAssertEqual(DayPlanBuilder.reliabilityNudge(outagesPerDay: 10), DayPlanBuilder.maxReliabilityNudge)
+    }
 }

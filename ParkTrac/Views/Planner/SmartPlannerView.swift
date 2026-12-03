@@ -501,7 +501,8 @@ struct SmartPlannerView: View {
                                                                         rideId: ride.id, parkId: ride.parkId),
                                                                 predicted: ParkyStore.shared.predicted(rideId: ride.id, day: planDay),
                                                                 pinCurrentHour: !isFuture),
-                            isIndoor: RideMetadata.isIndoor(name: ride.name, resort: appState.selectedResort))
+                            isIndoor: RideMetadata.isIndoor(name: ride.name, resort: appState.selectedResort),
+                            outagesPerDay: ParkyStore.shared.reliability[ride.id]?.outagesPerDay ?? 0)
         }
         // Rain and heat: outdoor rides move out of the wet/hot hours (same fix either way — get inside)
         let wetHours: Set<Int> = isFuture ? [] :

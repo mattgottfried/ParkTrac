@@ -277,7 +277,7 @@ final class WaitTimesViewModel {
     @MainActor
     func loadAllParks() async {
         await withTaskGroup(of: Void.self) { group in
-            for parkGroup in ParkGroup.allCases {
+            for parkGroup in ParkGroup.visible() {
                 group.addTask { await self.loadParksIfNeeded(for: parkGroup) }
             }
         }

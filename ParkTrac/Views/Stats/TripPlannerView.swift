@@ -19,14 +19,19 @@ struct TripPlannerView: View {
                 ContentUnavailableView {
                     Label("No Trip Planned", systemImage: "airplane")
                 } description: {
-                    Text("Add your trip for a countdown, a pre-trip checklist you both can tick off, and yen ↔ dollar prices.")
+                    Text("Add your trip for a countdown, a pre-trip checklist you both can tick off, and prices by day.")
                 } actions: {
-                    Button("Plan Japan Trip") { startJapanTrip() }
+                    Button("Plan Orlando Trip") { startOrlandoTrip() }
                         .buttonStyle(.borderedProminent)
+                    if ParkGroup.visible().contains(.tokyoDisney) {
+                        Button("Plan Japan Trip") { startJapanTrip() }
+                    }
                 }
             }
 
-            currencySection
+            if ParkGroup.visible().contains(.tokyoDisney) || trips.trip?.isJapan == true {
+                currencySection
+            }
         }
         .navigationTitle("Trip Planner")
         .task { await currency.refresh() }
@@ -126,6 +131,14 @@ struct TripPlannerView: View {
         trips.update { $0.checklist.append(.init(title: title)) }
         newItem = ""
         addFocused = true
+    }
+
+    private func startOrlandoTrip() {
+        // Placeholder dates a week out — adjust them above
+        let start = Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        let end = Calendar.current.date(byAdding: .day, value: 4, to: start) ?? start
+        trips.save(Trip(name: "Orlando", startDate: start, endDate: end,
+                        resortsRaw: ParkGroup.orlando.map(\.rawValue), checklist: []))
     }
 
     private func startJapanTrip() {

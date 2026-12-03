@@ -4,6 +4,7 @@ import SwiftData
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @AppStorage(BusTimes.hotelKey) private var busHotel = ""
+    @AppStorage(ParkGroup.showJapanKey) private var showJapanResorts = false
     @State private var busHotels: [String] = []
     @Environment(\.modelContext) private var context
     @State private var showResetDiningConfirm = false
@@ -64,10 +65,17 @@ struct SettingsView: View {
                     Toggle(isOn: $askResortOnLaunch) {
                         Label("Choose Resort at Launch", systemImage: "sparkles")
                     }
+                    Toggle(isOn: $showJapanResorts) {
+                        Label("Show Japan Resorts", systemImage: "globe.asia.australia")
+                    }
+                    .onChange(of: showJapanResorts) { _, show in
+                        let fallback = ParkGroup.visibleOrFallback(appState.selectedResort, showJapan: show)
+                        if fallback != appState.selectedResort { appState.selectedResort = fallback }
+                    }
                 } header: {
                     Text("Resort")
                 } footer: {
-                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens straight to your last resort.")
+                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens straight to your last resort. Show Japan Resorts adds Tokyo Disney Resort and Universal Studios Japan; turning it off hides them but keeps everything you logged there.")
                 }
 
                 // MARK: Annual Passes
