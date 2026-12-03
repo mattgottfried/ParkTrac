@@ -7,7 +7,7 @@ Epic Universe reservations (Settings → Annual Passes → Epic Universe Reserva
 - Reservations Held: each person's "N of 2 held" — Universal allows two at a time; a visit stops counting once its day passes.
 - Add Reservation (+): pick the day (Jan 4, 2027 onward) and who's going. It warns if someone's pass may be blocked out that day, if they already hold two, or if their pass has no Epic — warnings only, since the Universal app is the final say.
 - Upcoming Visits: tap to edit, swipe to remove a cancelled one. Shared with the other phone.
-- Epic Universe Blockout Dates per person: Platinum shows none; Silver shows Mar 15 – 27 and Dec 18 – 31, 2027, matching Universal's calendar.
+- Epic Universe Blockout Dates per person: Platinum shows none; Silver shows Mar 15 – 27 and Dec 18 – 31, 2027; Bronze shows its longer list (holiday weekends, Mar 15 – Apr 3, all of July…) — all matching Universal's calendar.
 - A reminder at 7 PM the night before, and a purple "Epic Universe reservation today" line in My Day at Universal.
 
 What to check:

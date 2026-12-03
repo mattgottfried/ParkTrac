@@ -57,10 +57,10 @@ struct EpicReservation: Codable, Identifiable, Equatable {
 
 // MARK: - Blockouts
 
-/// Epic Universe blockout dates by pass tier, inclusive day ranges. Silver is read from Universal's
-/// official blockout calendar (Silver Pass USF/IOA/EPIC → Universal Epic Universe, checked Dec 3, 2026,
-/// through Dec 2027). Bronze is still from published Pass Member calendars (Theme Park IQ, TouringPlans)
-/// and unconfirmed. Platinum and Gold: no Epic blockouts. No pass visits before Jan 4, 2027 for anyone.
+/// Epic Universe blockout dates by pass tier, inclusive day ranges. Silver and Bronze are read from
+/// Universal's official blockout calendar (… Pass USF/IOA/EPIC → Universal Epic Universe, checked
+/// Dec 3, 2026, through Dec 2027). Platinum and Gold: no Epic blockouts. No pass visits before
+/// Jan 4, 2027 for anyone.
 /// The app warns rather than refuses — Universal can change dates.
 enum EpicBlockouts {
     struct Range: Equatable {
@@ -79,17 +79,22 @@ enum EpicBlockouts {
             return [Range(start: "2026-12-01", end: "2027-01-03"),
                     Range(start: "2027-03-15", end: "2027-03-27"),
                     Range(start: "2027-12-18", end: "2027-12-31")]
-        case .seasonal, .select:   // Bronze (Select is retired; treated like Bronze)
+        case .seasonal, .select:   // Bronze — Universal's calendar (Select is retired; treated like Bronze)
             return [Range(start: "2026-12-01", end: "2027-01-03"),
+                    Range(start: "2027-01-16", end: "2027-01-18"),
+                    Range(start: "2027-02-13", end: "2027-02-15"),
                     Range(start: "2027-03-15", end: "2027-04-03"),
+                    Range(start: "2027-05-29", end: "2027-05-31"),
                     Range(start: "2027-07-01", end: "2027-07-31"),
+                    Range(start: "2027-09-04", end: "2027-09-06"),
+                    Range(start: "2027-10-09", end: "2027-10-11"),
                     Range(start: "2027-11-22", end: "2027-11-27"),
                     Range(start: "2027-12-18", end: "2027-12-31")]
         }
     }
 
     /// Whether a tier's dates were checked against Universal's own calendar.
-    static func isConfirmed(_ tier: UniversalPassTier) -> Bool { tier == .power }
+    static func isConfirmed(_ tier: UniversalPassTier) -> Bool { tier == .power || tier == .seasonal }
 
     static func isBlocked(_ day: String, tier: UniversalPassTier) -> Bool {
         day < firstPassDay || ranges(for: tier).contains { $0.contains(day) }
