@@ -57,4 +57,13 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertTrue(InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], events: [w], accessPass: { _ in nil },
                                                    now: EpicDay.date("2026-12-20")!).isEmpty)
     }
+
+    func testPassPriceTextAndParkKeys() {
+        XCTAssertEqual(PassPrice(product: "multi_pass", name: "Lightning Lane Multi Pass", price: 35, available: true).shortText,
+                       "Multi Pass $35")
+        XCTAssertEqual(PassPrice(product: "express_1_day", name: "Universal Express Pass", price: 134.99, available: false).shortText,
+                       "Express Pass $134.99 (sold out)")
+        XCTAssertEqual(ParkyParks.key(forParkName: "Universal Islands of Adventure"), "islands-of-adventure")
+        XCTAssertNil(ParkyParks.key(forParkName: "Tokyo Disneyland"))
+    }
 }

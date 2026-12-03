@@ -100,6 +100,47 @@ struct TicketPrices: Decodable, Equatable {
     }
 }
 
+/// One return-pass product's price on a day (Lightning Lane Multi/Premier Pass, Universal Express).
+struct PassPrice: Decodable, Equatable, Identifiable {
+    let product: String
+    let name: String
+    let price: Double
+    let available: Bool
+    var id: String { product }
+
+    /// "Multi Pass $35" — short enough for one line per park
+    var shortText: String {
+        let short = name.replacingOccurrences(of: "Lightning Lane ", with: "")
+            .replacingOccurrences(of: "Universal ", with: "")
+        return "\(short) \(price.formatted(.currency(code: "USD").precision(.fractionLength(price.rounded() == price ? 0 : 2))))"
+            + (available ? "" : " (sold out)")
+    }
+}
+
+/// Parky's park keys (mirror of `parkyParkKey` in server/fastlive.ts), Orlando only
+enum ParkyParks {
+    static func key(forParkName name: String) -> String? {
+        let n = name.lowercased()
+        if n.contains("magic kingdom") { return "magic-kingdom" }
+        if n.contains("epcot") { return "epcot" }
+        if n.contains("hollywood studios") { return "hollywood-studios" }
+        if n.contains("animal kingdom") { return "animal-kingdom" }
+        if n.contains("islands of adventure") { return "islands-of-adventure" }
+        if n.contains("epic universe") { return "epic-universe" }
+        if n.contains("universal studios florida") { return "universal-studios-florida" }
+        return nil
+    }
+
+    /// Theme parks per Orlando resort, with short labels for a one-line day summary
+    static func parks(for resort: ParkGroup) -> [(key: String, label: String)] {
+        switch resort {
+        case .disney: return [("magic-kingdom", "MK"), ("epcot", "EPCOT"), ("hollywood-studios", "HS"), ("animal-kingdom", "AK")]
+        case .universal: return [("universal-studios-florida", "USF"), ("islands-of-adventure", "IOA"), ("epic-universe", "Epic")]
+        default: return []
+        }
+    }
+}
+
 /// A separately ticketed event night (party, Halloween Horror Nights…) from Parky.
 struct EventNight: Decodable, Identifiable, Equatable {
     let event: String
@@ -182,6 +223,16 @@ actor ParkyClient {
                                               query: [.init(name: "parkId", value: parkId), .init(name: "date", value: date)],
                                               ttl: 3600)
         return r?.rides ?? []
+    }
+
+    private struct PassPricesResponse: Decodable { let prices: [PassPrice] }
+
+    /// Return-pass prices for a Parky park key on a date ("yyyy-MM-dd")
+    func passPrices(park: String, date: String) async -> [PassPrice] {
+        let r: PassPricesResponse? = await get("/v1/parky/pass-prices",
+                                               query: [.init(name: "park", value: park), .init(name: "date", value: date)],
+                                               ttl: 6 * 3600)
+        return r?.prices ?? []
     }
 
     private struct EventsResponse: Decodable { let nights: [EventNight] }

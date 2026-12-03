@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
+import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapePassPrices, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
 import { mergeLive } from "./fastlive.ts";
 import { lightningPush, localDay } from "./logic.ts";
 import type { LiveEntry } from "./logic.ts";
@@ -170,4 +170,13 @@ Deno.test("event nights shape", () => {
   });
   assertEquals(e.nights.length, 1);
   assertEquals(e.nights[0], { event: "mvmcp", name: "Party", date: "2026-12-18", park: "magic-kingdom", status: "sold_out", available: false, price: null });
+});
+
+Deno.test("pass prices shape", () => {
+  const p = shapePassPrices({
+    date: "2026-12-20",
+    prices: [{ product: "multi_pass", product_name: "Lightning Lane Multi Pass", price: 35, available: true }, { product: "x" }],
+  });
+  assertEquals(p, { date: "2026-12-20", prices: [{ product: "multi_pass", name: "Lightning Lane Multi Pass", price: 35, available: true }] });
+  assertEquals(shapePassPrices({ prices: [] }), undefined);
 });

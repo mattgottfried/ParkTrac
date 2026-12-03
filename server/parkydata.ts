@@ -185,6 +185,19 @@ export function shapeEvents(body: Json) {
   return { nights, dataStatus: String(body?.data_status ?? "unknown") };
 }
 
+/** Parky park keys whose return-pass prices the app can ask for */
+export const PASS_PRICE_PARKS = new Set([...CROWD_PARKS.waltdisneyworldresort, ...CROWD_PARKS.universalorlando]);
+
+/** Parky /lightning-lane → that day's return-pass products (Multi/Premier Pass, Express) */
+export function shapePassPrices(body: Json) {
+  const prices = (Array.isArray(body?.prices) ? body.prices : []).flatMap((p: Json) =>
+    typeof p?.product === "string" && typeof p.price === "number"
+      ? [{ product: p.product, name: String(p.product_name ?? p.product), price: p.price, available: p.available !== false }]
+      : []
+  );
+  return prices.length ? { date: typeof body?.date === "string" ? body.date : null, prices } : undefined;
+}
+
 export function createParkyData(deps: ParkyDataDeps) {
   const now = deps.now ?? (() => Date.now() / 1000);
   const cache = new Map<string, { at: number; value: unknown }>();
@@ -266,6 +279,14 @@ export function createParkyData(deps: ParkyDataDeps) {
     });
   }
 
+  /** Return-pass prices for a Parky park key on a date, cached 6 h */
+  async function passPrices(park: string, date: string) {
+    return await cached(`ll:${park}:${date}`, 6 * 3600, async () => {
+      const body = await deps.get(`/v1/parks/${park}/lightning-lane?date=${date}`);
+      return body ? shapePassPrices(body) : undefined;
+    });
+  }
+
   async function handle(url: URL): Promise<Response> {
     const parkId = url.searchParams.get("parkId") ?? "";
     const validPark = /^[A-Za-z0-9-]{8,80}$/.test(parkId);
@@ -283,6 +304,13 @@ export function createParkyData(deps: ParkyDataDeps) {
         const date = url.searchParams.get("date") ?? "";
         if (!validPark || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
         body = await bestTimes(parkId, date);
+        break;
+      }
+      case "/v1/parky/pass-prices": {
+        const park = url.searchParams.get("park") ?? "";
+        const date = url.searchParams.get("date") ?? "";
+        if (!PASS_PRICE_PARKS.has(park) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
+        body = await passPrices(park, date);
         break;
       }
       case "/v1/parky/events": {
@@ -308,7 +336,7 @@ export function createParkyData(deps: ParkyDataDeps) {
     return json({ ...(body as object), attribution: PARKY_ATTRIBUTION });
   }
 
-  return { handle, reliability, conditions, tickets, bestTimes, crowds, events };
+  return { handle, reliability, conditions, tickets, bestTimes, crowds, events, passPrices };
 }
 
 const json = (body: unknown, status = 200) =>
