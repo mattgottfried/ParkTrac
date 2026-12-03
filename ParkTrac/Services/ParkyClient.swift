@@ -235,6 +235,16 @@ actor ParkyClient {
         return r?.prices ?? []
     }
 
+    private struct HotelsResponse: Decodable { let hotels: [HotelNight] }
+
+    /// 7 nights of availability for every hotel at a resort ("wdw"/"uor") from `date`
+    func hotels(resort: String, date: String) async -> [HotelNight] {
+        let r: HotelsResponse? = await get("/v1/parky/hotels",
+                                           query: [.init(name: "resort", value: resort), .init(name: "date", value: date)],
+                                           ttl: 6 * 3600)
+        return r?.hotels ?? []
+    }
+
     private struct BusHotelsResponse: Decodable { let hotels: [String] }
 
     /// Disney resort hotels with bus service (for the Settings picker)
@@ -417,5 +427,57 @@ enum BusTimes {
         var s = mins == 0 ? "\(n.destination) leaving now (\(time))" : "\(n.destination) in \(mins) min (\(time))"
         if let a = n.arrives { s += ", arrives \(f.string(from: a))" }
         return s
+    }
+}
+
+// MARK: - Hotel availability (Parky's daily check of Disney's / Universal's sites)
+
+struct HotelNight: Decodable, Equatable, Identifiable {
+    let name: String
+    /// "yyyy-MM-dd"
+    let night: String
+    let available: Bool
+    let rate: Double?
+    let roomType: String?
+    let roomsLeft: Int?
+    var id: String { "\(name)|\(night)" }
+
+    /// "$212 · Standard Room · 3 left" / "Sold out"
+    var summary: String {
+        guard available else { return "Sold out" }
+        var parts: [String] = []
+        if let rate { parts.append(rate.formatted(.currency(code: "USD").precision(.fractionLength(0)))) }
+        if let roomType, !roomType.isEmpty { parts.append(roomType) }
+        if let roomsLeft, roomsLeft <= 5 { parts.append("\(roomsLeft) left") }
+        return parts.isEmpty ? "Available" : parts.joined(separator: " · ")
+    }
+}
+
+enum HotelMatch {
+    private static func key(_ s: String) -> String {
+        s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .replacingOccurrences(of: "&", with: "and")
+            .filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// Parky's nights for a Bucket List hotel: exact name (punctuation-insensitive), else one
+    /// name containing the other ("Hard Rock Hotel" ↔ "Hard Rock Hotel at Universal Orlando").
+    static func nights(for hotelName: String, in all: [HotelNight]) -> [HotelNight] {
+        let k = key(hotelName)
+        guard !k.isEmpty else { return [] }
+        var hits = all.filter { key($0.name) == k }
+        if hits.isEmpty {
+            let names = Set(all.map(\.name)).filter { let o = key($0); return o.contains(k) || k.contains(o) }
+            if names.count == 1 { hits = all.filter { names.contains($0.name) } }
+        }
+        return hits.sorted { $0.night < $1.night }
+    }
+
+    /// "wdw"/"uor" from the Bucket List resort text; nil for Japan
+    static func resort(_ text: String) -> String? {
+        let t = text.lowercased()
+        if t.contains("disney world") || t.contains("walt disney") { return "wdw" }
+        if t.contains("universal") && t.contains("orlando") { return "uor" }
+        return nil
     }
 }

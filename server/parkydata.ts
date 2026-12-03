@@ -223,6 +223,23 @@ export function shapeBuses(body: Json) {
   return { stops };
 }
 
+/** Parky hotel availability → per hotel and night: on sale?, lowest rate for two adults */
+export function shapeHotels(body: Json) {
+  const hotels = (Array.isArray(body?.hotels) ? body.hotels : []).flatMap((h: Json) =>
+    typeof h?.name === "string" && typeof h.night === "string"
+      ? [{
+        name: h.name,
+        night: h.night,
+        available: h.available === true,
+        rate: typeof h.rate === "number" ? h.rate : null,
+        roomType: typeof h.room_type === "string" ? h.room_type : null,
+        roomsLeft: typeof h.rooms_left === "number" ? h.rooms_left : null,
+      }]
+      : []
+  );
+  return hotels.length ? { hotels } : undefined;
+}
+
 export function createParkyData(deps: ParkyDataDeps) {
   const now = deps.now ?? (() => Date.now() / 1000);
   const cache = new Map<string, { at: number; value: unknown }>();
@@ -327,6 +344,14 @@ export function createParkyData(deps: ParkyDataDeps) {
     });
   }
 
+  /** 7 nights of hotel availability from a date, cached 6 h (Parky checks daily) */
+  async function hotels(resortKey: string, date: string) {
+    return await cached(`hotels:${resortKey}:${date}`, 6 * 3600, async () => {
+      const body = await deps.get(`/v1/resorts/${resortKey}/hotel-availability?date=${date}&days=7`);
+      return body ? shapeHotels(body) : undefined;
+    });
+  }
+
   async function handle(url: URL): Promise<Response> {
     const parkId = url.searchParams.get("parkId") ?? "";
     const validPark = /^[A-Za-z0-9-]{8,80}$/.test(parkId);
@@ -351,6 +376,14 @@ export function createParkyData(deps: ParkyDataDeps) {
         const date = url.searchParams.get("date") ?? "";
         if (!PASS_PRICE_PARKS.has(park) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
         body = await passPrices(park, date);
+        break;
+      }
+      case "/v1/parky/hotels": {
+        const resort = url.searchParams.get("resort") ?? "";
+        const date = url.searchParams.get("date") ?? "";
+        const key = resort === "wdw" ? "walt-disney-world" : resort === "uor" ? "universal-orlando" : undefined;
+        if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
+        body = await hotels(key, date);
         break;
       }
       case "/v1/parky/bus-hotels":

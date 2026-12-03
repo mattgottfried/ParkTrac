@@ -83,4 +83,18 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertEqual(next.map(\.destination), ["Magic Kingdom Park"], "past EPCOT and unpredicted Springs dropped")
         XCTAssertEqual(BusTimes.line(next[0], now: now), "Magic Kingdom Park in 5 min (12:05)")
     }
+
+    func testHotelMatchAndSummary() {
+        let all = [
+            HotelNight(name: "Disney's Grand Floridian Resort & Spa", night: "2026-12-06", available: true, rate: 899.4, roomType: "Standard View", roomsLeft: 2),
+            HotelNight(name: "Disney's Grand Floridian Resort & Spa", night: "2026-12-05", available: false, rate: nil, roomType: nil, roomsLeft: nil),
+            HotelNight(name: "The Villas at Disney's Grand Floridian Resort & Spa", night: "2026-12-05", available: true, rate: 1200, roomType: nil, roomsLeft: nil),
+        ]
+        let m = HotelMatch.nights(for: "Disney's Grand Floridian Resort and Spa", in: all)
+        XCTAssertEqual(m.map(\.night), ["2026-12-05", "2026-12-06"], "exact name wins over the Villas")
+        XCTAssertEqual(m[0].summary, "Sold out")
+        XCTAssertEqual(m[1].summary, "$899 · Standard View · 2 left")
+        XCTAssertEqual(HotelMatch.resort("Universal Orlando"), "uor")
+        XCTAssertNil(HotelMatch.resort("Tokyo Disney Resort"))
+    }
 }

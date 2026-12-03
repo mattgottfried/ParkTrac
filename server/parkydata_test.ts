@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapePassPrices, shapeBuses, shapeBusHotels, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
+import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapePassPrices, shapeBuses, shapeBusHotels, shapeHotels, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
 import { mergeLive } from "./fastlive.ts";
 import { lightningPush, localDay } from "./logic.ts";
 import type { LiveEntry } from "./logic.ts";
@@ -189,4 +189,15 @@ Deno.test("bus hotels and next buses shape", () => {
   assertEquals(b.stops[0].routes.length, 2);
   assertEquals(b.stops[0].routes[0].departsAt, "2026-12-03T17:12:00.000Z");
   assertEquals(b.stops[0].routes[1].departsAt, null);
+});
+
+Deno.test("hotel availability shape", () => {
+  const h = shapeHotels({
+    hotels: [
+      { name: "Disney's Pop Century Resort", night: "2026-12-05", available: true, rate: 212.5, room_type: "Standard Room", rooms_left: 3 },
+      { name: "Disney's Riviera Resort", night: "2026-12-05", available: false, rate: null },
+    ],
+  });
+  assertEquals(h!.hotels[0], { name: "Disney's Pop Century Resort", night: "2026-12-05", available: true, rate: 212.5, roomType: "Standard Room", roomsLeft: 3 });
+  assertEquals(h!.hotels[1].available, false);
 });
