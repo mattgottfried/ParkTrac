@@ -8,7 +8,7 @@
 
 import { ApnsClient } from "./apns.ts";
 import { createApp, fetchLiveFromThemeParks, fetchParkyAvailability } from "./app.ts";
-import { createFastLive, fetchParkyWaitsLive, fetchThemeParksBody } from "./fastlive.ts";
+import { createFastLive, fetchParkyWaitsLive, fetchThemeParksBody, PARKY_ATTRIBUTION } from "./fastlive.ts";
 import { createParkyData, parkyGet } from "./parkydata.ts";
 import { createHistory, fetchDestinationsFromThemeParks } from "./history.ts";
 import { createParking } from "./parking.ts";
@@ -51,12 +51,21 @@ Deno.cron("record wait history", "*/10 * * * *", async () => {
 // Shared parking lot layouts (anonymous row positions)
 const parking = createParking({ kv });
 
+/** /v1/days (measured history) + Parky's 30-day crowd forecast for Orlando, when available */
+async function daysWithForecast(url: URL): Promise<Response> {
+  const res = await history.handleDays(url);
+  if (!res.ok) return res;
+  const body = await res.json();
+  const forecast = await parkyData.crowds(url.searchParams.get("resort") ?? "").catch(() => undefined);
+  return Response.json(forecast ? { ...body, forecast: forecast.days, attribution: PARKY_ATTRIBUTION } : body);
+}
+
 Deno.serve((req) => {
   const url = new URL(req.url);
   if (req.method === "GET" && url.pathname === "/v1/live") return fastLive.handle(url);
   if (req.method === "GET" && url.pathname.startsWith("/v1/parky/")) return parkyData.handle(url);
   if (req.method === "GET" && url.pathname === "/v1/history") return history.handle(url);
-  if (req.method === "GET" && url.pathname === "/v1/days") return history.handleDays(url);
+  if (req.method === "GET" && url.pathname === "/v1/days") return daysWithForecast(url);
   if (req.method === "POST" && url.pathname === "/v1/parking/sample") return parking.add(req);
   if (req.method === "GET" && url.pathname === "/v1/parking/samples") return parking.list(url);
   return app.handler(req);

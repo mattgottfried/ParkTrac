@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createParkyData, shapeBestTimes, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
+import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
 import { mergeLive } from "./fastlive.ts";
 import { lightningPush, localDay } from "./logic.ts";
 import type { LiveEntry } from "./logic.ts";
@@ -148,4 +148,17 @@ Deno.test("best times: predictions by hour, typical waits as the fallback", () =
     typical_hours: [{ hour: 10, typical_wait_minutes: 12.5 }],
   });
   assertEquals(t.hours, { "10": 13 });
+});
+
+Deno.test("crowd forecast averages the parks per day", () => {
+  const f = shapeCrowdForecast([
+    { name: "Magic Kingdom", body: { days: [{ date: "2026-12-03", crowd_level: 3, level_low: 1, level_high: 4, notes: ["Party tonight"] }] } },
+    { name: "EPCOT", body: { days: [{ date: "2026-12-03", crowd_level: 6, level_low: 4, level_high: 8, notes: [] }] } },
+  ]);
+  const d = (f!.days as Record<string, { level: number; low: number; high: number; notes: string[]; parks: unknown[] }>)["2026-12-03"];
+  assertEquals(d.level, 4.5);
+  assertEquals([d.low, d.high], [1, 8]);
+  assertEquals(d.notes, ["Party tonight"]);
+  assertEquals(d.parks.length, 2);
+  assertEquals(shapeCrowdForecast([]), undefined);
 });

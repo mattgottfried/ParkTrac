@@ -130,6 +130,43 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (t: T) => Promise
   return out;
 }
 
+/** The app's resort slug → Parky park keys with crowd forecasts */
+export const CROWD_PARKS: Record<string, string[]> = {
+  waltdisneyworldresort: ["magic-kingdom", "epcot", "hollywood-studios", "animal-kingdom"],
+  universalorlando: ["universal-studios-florida", "islands-of-adventure", "epic-universe"],
+};
+
+/**
+ * Parky's per-park crowd forecasts (levels 1–10) → one resort-wide forecast per date: the
+ * parks' average level, the widest low–high range, each park's level and the notes.
+ */
+export function shapeCrowdForecast(parks: { name: string; body: Json }[]) {
+  const byDate = new Map<string, { levels: number[]; lows: number[]; highs: number[]; parks: { name: string; level: number }[]; notes: Set<string> }>();
+  for (const { name, body } of parks) {
+    for (const d of Array.isArray(body?.days) ? body.days : []) {
+      if (typeof d?.date !== "string" || typeof d.crowd_level !== "number") continue;
+      const e = byDate.get(d.date) ?? { levels: [], lows: [], highs: [], parks: [], notes: new Set<string>() };
+      e.levels.push(d.crowd_level);
+      if (typeof d.level_low === "number") e.lows.push(d.level_low);
+      if (typeof d.level_high === "number") e.highs.push(d.level_high);
+      e.parks.push({ name, level: d.crowd_level });
+      for (const n of Array.isArray(d.notes) ? d.notes : []) if (typeof n === "string") e.notes.add(n);
+      byDate.set(d.date, e);
+    }
+  }
+  const days: Record<string, unknown> = {};
+  for (const [date, e] of byDate) {
+    days[date] = {
+      level: Math.round((e.levels.reduce((a, b) => a + b, 0) / e.levels.length) * 10) / 10,
+      low: e.lows.length ? Math.min(...e.lows) : null,
+      high: e.highs.length ? Math.max(...e.highs) : null,
+      parks: e.parks,
+      notes: [...e.notes].slice(0, 4),
+    };
+  }
+  return Object.keys(days).length ? { days } : undefined;
+}
+
 export function createParkyData(deps: ParkyDataDeps) {
   const now = deps.now ?? (() => Date.now() / 1000);
   const cache = new Map<string, { at: number; value: unknown }>();
@@ -190,6 +227,19 @@ export function createParkyData(deps: ParkyDataDeps) {
     });
   }
 
+  /** 30-day crowd forecast for a resort (app slug), cached 3 h */
+  async function crowds(slug: string) {
+    const keys = CROWD_PARKS[slug];
+    if (!keys) return undefined;
+    return await cached(`crowds:${slug}`, 3 * 3600, async () => {
+      const bodies = await mapLimited(keys, 4, async (k) => {
+        const body = await deps.get(`/v1/parks/${k}/crowds?days=30`);
+        return body?.data_status === "available" ? { name: String(body.park_name ?? k), body } : undefined;
+      });
+      return shapeCrowdForecast(bodies.filter((b): b is { name: string; body: Json } => !!b));
+    });
+  }
+
   async function handle(url: URL): Promise<Response> {
     const parkId = url.searchParams.get("parkId") ?? "";
     const validPark = /^[A-Za-z0-9-]{8,80}$/.test(parkId);
@@ -225,7 +275,7 @@ export function createParkyData(deps: ParkyDataDeps) {
     return json({ ...(body as object), attribution: PARKY_ATTRIBUTION });
   }
 
-  return { handle, reliability, conditions, tickets, bestTimes };
+  return { handle, reliability, conditions, tickets, bestTimes, crowds };
 }
 
 const json = (body: unknown, status = 200) =>

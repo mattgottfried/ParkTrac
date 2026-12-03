@@ -126,8 +126,23 @@ struct CrowdDays: Codable, Equatable {
         let days: [String: Double]
     }
 
+    /// Parky's crowd forecast for a day (Orlando only): resort-wide level 1–10
+    struct ForecastDay: Codable, Equatable {
+        struct ParkLevel: Codable, Equatable {
+            let name: String
+            let level: Int
+        }
+        let level: Double
+        let low: Int?
+        let high: Int?
+        let parks: [ParkLevel]
+        let notes: [String]
+    }
+
     let slug: String
     let parks: [Park]
+    /// "2026-12-03" → Parky's forecast (next ~30 days); nil when the server didn't send one
+    var forecast: [String: ForecastDay]? = nil
 }
 
 /// How a calendar day's crowd level was worked out (pure, unit tested).
@@ -137,8 +152,21 @@ enum CrowdHistory {
         case measured(avg: Double)
         /// Upcoming: the same weekday over the last few weeks
         case recent(avg: Double, days: Int)
+        /// Today or upcoming: Parky's crowd forecast (1–10)
+        case forecast(CrowdDays.ForecastDay)
         /// No data: the seasonal pattern (`CrowdCalendarService`)
         case seasonal
+    }
+
+    /// Parky's 1–10 scale → the app's five levels
+    static func level(fromForecast value: Double) -> CrowdLevel {
+        switch value.rounded() {
+        case ..<3: return .ghost
+        case ..<5: return .low
+        case ..<7: return .moderate
+        case ..<9: return .high
+        default: return .veryHigh
+        }
     }
 
     /// Predictions from recent weeks only reach this far ahead; after that, seasonal
@@ -162,6 +190,9 @@ enum CrowdHistory {
         guard let data else { return .seasonal }
         let day = calendar.startOfDay(for: date)
         let start = calendar.startOfDay(for: today)
+        if day >= start, let f = data.forecast?[dayKey(day, calendar: calendar)] {
+            return .forecast(f)
+        }
         if day <= start, let avg = average(on: dayKey(day, calendar: calendar), in: data) {
             return .measured(avg: avg)
         }
@@ -181,6 +212,7 @@ enum CrowdHistory {
                       calendar: Calendar = .current) -> CrowdLevel {
         switch source(for: date, today: today, data: data, calendar: calendar) {
         case .measured(let avg), .recent(let avg, _): return CrowdLevel.from(averageWait: avg)
+        case .forecast(let f): return level(fromForecast: f.level)
         case .seasonal: return CrowdCalendarService.crowdLevel(for: date, resort: resort)
         }
     }

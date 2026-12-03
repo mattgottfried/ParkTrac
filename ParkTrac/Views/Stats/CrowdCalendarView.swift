@@ -298,6 +298,17 @@ struct CrowdDayDetail: View {
                 Label("Predicted from the last \(days) \(date.formatted(.dateTime.weekday(.wide)))s: ~\(Int(avg.rounded())) min",
                       systemImage: "chart.line.uptrend.xyaxis")
                     .font(.caption.weight(.semibold))
+            case .forecast(let f):
+                Label("Forecast \(Int(f.level.rounded())) of 10" + (f.low.flatMap { lo in f.high.map { " (likely \(lo)–\($0))" } } ?? ""),
+                      systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.caption.weight(.semibold))
+                Text(f.parks.map { "\($0.name) \($0.level)" }.joined(separator: " · "))
+                    .font(.caption2).foregroundStyle(.secondary)
+                ForEach(f.notes, id: \.self) { note in
+                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                }
+                Link(ParkyCredit.text, destination: ParkyCredit.url)
+                    .font(.caption2)
             case .seasonal:
                 Label("Seasonal estimate", systemImage: "calendar")
                     .font(.caption.weight(.semibold))

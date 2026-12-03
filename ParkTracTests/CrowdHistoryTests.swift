@@ -60,4 +60,16 @@ final class CrowdHistoryTests: XCTestCase {
     func testNoBestParkWithoutAnyData() {
         XCTAssertNil(BestParkToday.pick(resorts: [.disney, .universal]) { _ in nil })
     }
+
+    func testParkyForecastWinsForTodayAndUpcoming() {
+        var d = data
+        let f = CrowdDays.ForecastDay(level: 7.4, low: 5, high: 9, parks: [], notes: [])
+        d.forecast = ["2026-10-10": f, "2026-10-03": f]
+        XCTAssertEqual(CrowdHistory.source(for: day(10), today: day(10), data: d, calendar: cal), .forecast(f))
+        XCTAssertEqual(CrowdHistory.level(for: day(10), resort: .disney, data: d, today: day(10), calendar: cal), .high)
+        // A past day stays measured
+        XCTAssertEqual(CrowdHistory.source(for: day(3), today: day(10), data: d, calendar: cal), .measured(avg: 40))
+        XCTAssertEqual(CrowdHistory.level(fromForecast: 2), .ghost)
+        XCTAssertEqual(CrowdHistory.level(fromForecast: 10), .veryHigh)
+    }
 }
