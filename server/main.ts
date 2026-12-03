@@ -8,6 +8,7 @@
 
 import { ApnsClient } from "./apns.ts";
 import { createApp, fetchLiveFromThemeParks, fetchParkyAvailability } from "./app.ts";
+import { createFastLive, fetchParkyWaitsLive, fetchThemeParksBody } from "./fastlive.ts";
 import { createHistory, fetchDestinationsFromThemeParks } from "./history.ts";
 import { createParking } from "./parking.ts";
 
@@ -15,9 +16,13 @@ const kv = await Deno.openKv();
 const apns = ApnsClient.fromEnv();
 if (!apns) console.warn("APNS_* env vars missing — polling runs but no pushes are sent");
 
+// themeparks.wiki + Parky's faster waits for its 10 US parks (fastlive.ts) — used by the alert
+// checks and served to the app as GET /v1/live
+const fastLive = createFastLive({ fetchThemeParks: fetchThemeParksBody, fetchParkyWaits: fetchParkyWaitsLive });
+
 const app = createApp({
   kv,
-  fetchLive: fetchLiveFromThemeParks,
+  fetchLive: async (parkId) => (await fastLive.live(parkId))?.liveData,
   fetchEpic: fetchParkyAvailability,
   send: (token, environment, push) => apns ? apns.send(token, environment, push) : Promise.resolve("failed"),
 });
@@ -43,6 +48,7 @@ const parking = createParking({ kv });
 
 Deno.serve((req) => {
   const url = new URL(req.url);
+  if (req.method === "GET" && url.pathname === "/v1/live") return fastLive.handle(url);
   if (req.method === "GET" && url.pathname === "/v1/history") return history.handle(url);
   if (req.method === "GET" && url.pathname === "/v1/days") return history.handleDays(url);
   if (req.method === "POST" && url.pathname === "/v1/parking/sample") return parking.add(req);

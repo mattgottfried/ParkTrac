@@ -16,6 +16,8 @@ Car locator: CityWalk's North Garage now matches the new signs — one character
 
 Pass Savings for more than one person: add Heather under Pass Holders (or she's there already from Epic Universe), set her Disney/Universal pass, price and expiry, and switch between you with the "Whose Pass" picker. Logging a visit asks whose passes were used (default: everyone with a pass there) — each gets the ticket value — and whose pass parked (default you). Purchases ask whose pass got the discount. Everything logged before counts as yours.
 
+Faster wait times: Walt Disney World and Universal Orlando waits, ride status and Lightning Lane returns now come through your alerts server with Parky's data (about a minute fresher), and wait-drop / Lightning Lane alerts use it too. A small "Live data from parkypass.com" link shows on the map panel and ride pages when it's in use. Japan stays as before; if the server is unreachable the app falls back automatically.
+
 What to check:
 - Add Heather as Silver with Epic, add a reservation for both of you on a March 20, 2027 date — it should warn only for Heather.
 - Add two reservations for one person, then try a third — it should warn they already hold two.

@@ -202,6 +202,8 @@ final class WaitTimesViewModel {
     /// shows the roster, but with no wait times or status — showing a stale number would be
     /// misleading, so it isn't cached or reused across launches.
     var isOffline = false
+    /// Parks whose waits came with Parky's data this session — its terms need a visible credit link
+    var parkyParkIds: Set<String> = []
 
     private var refreshTask: Task<Void, Never>?
 
@@ -360,7 +362,10 @@ final class WaitTimesViewModel {
             }
         }
 
-        guard let liveEntries = try? await ParkAPIService.shared.fetchLiveData(for: park.id) else {
+        let liveResult = try? await ParkAPIService.shared.fetchLiveData(for: park.id)
+        if await ParkAPIService.shared.parkyParkIds.contains(park.id) { parkyParkIds.insert(park.id) }
+        else { parkyParkIds.remove(park.id) }
+        guard let liveEntries = liveResult else {
             // No live data at all (no signal / park closed overnight on some endpoints): show
             // the roster with no wait/status rather than either an empty list or a stale,
             // possibly-wrong number.
