@@ -222,8 +222,8 @@ private struct ResortPickerSheet: View {
                 .font(.title2.weight(.bold))
                 .padding(.top, 8)
 
-            ForEach(["Orlando", "Japan"], id: \.self) { region in
-                let resorts = ParkGroup.allCases.filter { $0.isOrlando == (region == "Orlando") }
+            ForEach(ParkGroup.visible().contains(where: { !$0.isOrlando }) ? ["Orlando", "Japan"] : ["Orlando"], id: \.self) { region in
+                let resorts = ParkGroup.visible().filter { $0.isOrlando == (region == "Orlando") }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(region)
                         .font(.caption.weight(.semibold))
@@ -305,7 +305,7 @@ enum LaunchResort {
     static func suggested(last: ParkGroup, location: CLLocationCoordinate2D?) -> ParkGroup {
         guard let location else { return last }
         let here = CLLocation(latitude: location.latitude, longitude: location.longitude)
-        let nearest = ParkGroup.allCases
+        let nearest = ParkGroup.visible()
             .map { (resort: $0, distance: here.distance(from: CLLocation(latitude: $0.defaultCoordinate.latitude,
                                                                           longitude: $0.defaultCoordinate.longitude))) }
             .min { $0.distance < $1.distance }
@@ -352,14 +352,14 @@ private struct LaunchResortView: View {
                 .multilineTextAlignment(.center)
 
                 VStack(spacing: 14) {
-                    ForEach(["Orlando", "Japan"], id: \.self) { region in
+                    ForEach(ParkGroup.visible().contains(where: { !$0.isOrlando }) ? ["Orlando", "Japan"] : ["Orlando"], id: \.self) { region in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(region)
                                 .font(.caption.weight(.bold))
                                 .textCase(.uppercase)
                                 .foregroundStyle(.white.opacity(0.85))
                             HStack(spacing: 12) {
-                                ForEach(ParkGroup.allCases.filter { $0.isOrlando == (region == "Orlando") }) { resort in
+                                ForEach(ParkGroup.visible().filter { $0.isOrlando == (region == "Orlando") }) { resort in
                                     card(resort)
                                 }
                             }

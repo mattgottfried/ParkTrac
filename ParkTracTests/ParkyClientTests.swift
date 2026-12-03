@@ -57,4 +57,64 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertTrue(InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], events: [w], accessPass: { _ in nil },
                                                    now: EpicDay.date("2026-12-20")!).isEmpty)
     }
+
+    func testPassPriceTextAndParkKeys() {
+        XCTAssertEqual(PassPrice(product: "multi_pass", name: "Lightning Lane Multi Pass", price: 35, available: true).shortText,
+                       "Multi Pass $35")
+        XCTAssertEqual(PassPrice(product: "express_1_day", name: "Universal Express Pass", price: 134.99, available: false).shortText,
+                       "Express Pass $134.99 (sold out)")
+        XCTAssertEqual(ParkyParks.key(forParkName: "Universal Islands of Adventure"), "islands-of-adventure")
+        XCTAssertNil(ParkyParks.key(forParkName: "Tokyo Disneyland"))
+    }
+
+    func testNextBusPicksEarliestUpcomingPerDestination() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-03T17:00:00Z")!
+        let stops = [
+            BusStopTimes(name: "A", routes: [
+                .init(to: "Magic Kingdom Park", departsAt: "2026-12-03T17:12:00.000Z", arrivesAt: "2026-12-03T17:32:00.000Z", frequencyMinutes: 20),
+                .init(to: "EPCOT", departsAt: "2026-12-03T16:50:00.000Z", arrivesAt: nil, frequencyMinutes: 20),
+            ]),
+            BusStopTimes(name: "B", routes: [
+                .init(to: "Magic Kingdom Park", departsAt: "2026-12-03T17:05:00.000Z", arrivesAt: nil, frequencyMinutes: 20),
+                .init(to: "Disney Springs", departsAt: nil, arrivesAt: nil, frequencyMinutes: nil),
+            ]),
+        ]
+        let next = BusTimes.next(stops: stops, now: now)
+        XCTAssertEqual(next.map(\.destination), ["Magic Kingdom Park"], "past EPCOT and unpredicted Springs dropped")
+        XCTAssertEqual(BusTimes.line(next[0], now: now), "Magic Kingdom Park in 5 min (12:05)")
+    }
+
+    func testHotelMatchAndSummary() {
+        let all = [
+            HotelNight(name: "Disney's Grand Floridian Resort & Spa", night: "2026-12-06", available: true, rate: 899.4, roomType: "Standard View", roomsLeft: 2),
+            HotelNight(name: "Disney's Grand Floridian Resort & Spa", night: "2026-12-05", available: false, rate: nil, roomType: nil, roomsLeft: nil),
+            HotelNight(name: "The Villas at Disney's Grand Floridian Resort & Spa", night: "2026-12-05", available: true, rate: 1200, roomType: nil, roomsLeft: nil),
+        ]
+        let m = HotelMatch.nights(for: "Disney's Grand Floridian Resort and Spa", in: all)
+        XCTAssertEqual(m.map(\.night), ["2026-12-05", "2026-12-06"], "exact name wins over the Villas")
+        XCTAssertEqual(m[0].summary, "Sold out")
+        XCTAssertEqual(m[1].summary, "$899 · Standard View · 2 left")
+        XCTAssertEqual(HotelMatch.resort("Universal Orlando"), "uor")
+        XCTAssertNil(HotelMatch.resort("Tokyo Disney Resort"))
+    }
+
+    func testJapanHiddenByDefaultFallsBackToDisney() {
+        XCTAssertEqual(ParkGroup.visible(showJapan: false), [.disney, .universal])
+        XCTAssertEqual(ParkGroup.visible(showJapan: true).count, 4)
+        XCTAssertEqual(ParkGroup.visibleOrFallback(.tokyoDisney, showJapan: false), .disney)
+        XCTAssertEqual(ParkGroup.visibleOrFallback(.universal, showJapan: false), .universal)
+        XCTAssertEqual(ParkGroup.visibleOrFallback(.universalJapan, showJapan: true), .universalJapan)
+    }
+
+    func testUnreliableRidesAreNudgedEarlier() {
+        let start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now)!
+        let steady = PlanRide(id: "a", name: "Steady", parkName: "P", waitByHour: [9: 20, 10: 20, 11: 20, 12: 20])
+        var flaky = PlanRide(id: "b", name: "Flaky", parkName: "P", waitByHour: [9: 25, 10: 25, 11: 25, 12: 25])
+        let plain = DayPlanBuilder.build(rides: [steady, flaky], fixed: [], start: start, end: nil)
+        XCTAssertEqual(plain.stops.first?.rideId, "a", "shorter wait first when both are reliable")
+        flaky.outagesPerDay = 2.5
+        let nudged = DayPlanBuilder.build(rides: [steady, flaky], fixed: [], start: start, end: nil)
+        XCTAssertEqual(nudged.stops.first?.rideId, "b", "breaks down a lot: do it first")
+        XCTAssertEqual(DayPlanBuilder.reliabilityNudge(outagesPerDay: 10), DayPlanBuilder.maxReliabilityNudge)
+    }
 }

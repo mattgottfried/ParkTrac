@@ -185,6 +185,61 @@ export function shapeEvents(body: Json) {
   return { nights, dataStatus: String(body?.data_status ?? "unknown") };
 }
 
+/** Parky park keys whose return-pass prices the app can ask for */
+export const PASS_PRICE_PARKS = new Set([...CROWD_PARKS.waltdisneyworldresort, ...CROWD_PARKS.universalorlando]);
+
+/** Parky /lightning-lane → that day's return-pass products (Multi/Premier Pass, Express) */
+export function shapePassPrices(body: Json) {
+  const prices = (Array.isArray(body?.prices) ? body.prices : []).flatMap((p: Json) =>
+    typeof p?.product === "string" && typeof p.price === "number"
+      ? [{ product: p.product, name: String(p.product_name ?? p.product), price: p.price, available: p.available !== false }]
+      : []
+  );
+  return prices.length ? { date: typeof body?.date === "string" ? body.date : null, prices } : undefined;
+}
+
+/** Parky bus stops → the Disney resort hotels that have buses (one entry per hotel) */
+export function shapeBusHotels(body: Json) {
+  const hotels = new Set<string>();
+  for (const s of Array.isArray(body?.stops) ? body.stops : []) if (typeof s?.resort === "string") hotels.add(s.resort);
+  return hotels.size ? { hotels: [...hotels].sort() } : undefined;
+}
+
+/** Parky next buses for a hotel → each stop's routes (departure/arrival as ISO strings) */
+export function shapeBuses(body: Json) {
+  const stops = (Array.isArray(body?.stops) ? body.stops : []).map((s: Json) => ({
+    name: String(s?.name ?? ""),
+    routes: (Array.isArray(s?.routes) ? s.routes : []).flatMap((r: Json) =>
+      typeof r?.to === "string"
+        ? [{
+          to: r.to,
+          departsAt: typeof r.next_departure_at === "string" ? r.next_departure_at : null,
+          arrivesAt: typeof r.arrives_at === "string" ? r.arrives_at : null,
+          frequencyMinutes: typeof r.frequency_minutes === "number" ? r.frequency_minutes : null,
+        }]
+        : []
+    ),
+  }));
+  return { stops };
+}
+
+/** Parky hotel availability → per hotel and night: on sale?, lowest rate for two adults */
+export function shapeHotels(body: Json) {
+  const hotels = (Array.isArray(body?.hotels) ? body.hotels : []).flatMap((h: Json) =>
+    typeof h?.name === "string" && typeof h.night === "string"
+      ? [{
+        name: h.name,
+        night: h.night,
+        available: h.available === true,
+        rate: typeof h.rate === "number" ? h.rate : null,
+        roomType: typeof h.room_type === "string" ? h.room_type : null,
+        roomsLeft: typeof h.rooms_left === "number" ? h.rooms_left : null,
+      }]
+      : []
+  );
+  return hotels.length ? { hotels } : undefined;
+}
+
 export function createParkyData(deps: ParkyDataDeps) {
   const now = deps.now ?? (() => Date.now() / 1000);
   const cache = new Map<string, { at: number; value: unknown }>();
@@ -266,6 +321,37 @@ export function createParkyData(deps: ParkyDataDeps) {
     });
   }
 
+  /** Return-pass prices for a Parky park key on a date, cached 6 h */
+  async function passPrices(park: string, date: string) {
+    return await cached(`ll:${park}:${date}`, 6 * 3600, async () => {
+      const body = await deps.get(`/v1/parks/${park}/lightning-lane?date=${date}`);
+      return body ? shapePassPrices(body) : undefined;
+    });
+  }
+
+  async function busHotels() {
+    return await cached("bus-hotels", 24 * 3600, async () => {
+      const body = await deps.get(`/v1/resorts/walt-disney-world/buses/stops`);
+      return body ? shapeBusHotels(body) : undefined;
+    });
+  }
+
+  /** Next buses from a Disney resort hotel (Parky accepts the hotel's name), cached 45 s */
+  async function buses(hotel: string) {
+    return await cached(`buses:${hotel}`, 45, async () => {
+      const body = await deps.get(`/v1/resorts/walt-disney-world/buses?stop=${encodeURIComponent(hotel)}`);
+      return body && Array.isArray(body.stops) ? shapeBuses(body) : undefined;
+    });
+  }
+
+  /** 7 nights of hotel availability from a date, cached 6 h (Parky checks daily) */
+  async function hotels(resortKey: string, date: string) {
+    return await cached(`hotels:${resortKey}:${date}`, 6 * 3600, async () => {
+      const body = await deps.get(`/v1/resorts/${resortKey}/hotel-availability?date=${date}&days=7`);
+      return body ? shapeHotels(body) : undefined;
+    });
+  }
+
   async function handle(url: URL): Promise<Response> {
     const parkId = url.searchParams.get("parkId") ?? "";
     const validPark = /^[A-Za-z0-9-]{8,80}$/.test(parkId);
@@ -283,6 +369,30 @@ export function createParkyData(deps: ParkyDataDeps) {
         const date = url.searchParams.get("date") ?? "";
         if (!validPark || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
         body = await bestTimes(parkId, date);
+        break;
+      }
+      case "/v1/parky/pass-prices": {
+        const park = url.searchParams.get("park") ?? "";
+        const date = url.searchParams.get("date") ?? "";
+        if (!PASS_PRICE_PARKS.has(park) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
+        body = await passPrices(park, date);
+        break;
+      }
+      case "/v1/parky/hotels": {
+        const resort = url.searchParams.get("resort") ?? "";
+        const date = url.searchParams.get("date") ?? "";
+        const key = resort === "wdw" ? "walt-disney-world" : resort === "uor" ? "universal-orlando" : undefined;
+        if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
+        body = await hotels(key, date);
+        break;
+      }
+      case "/v1/parky/bus-hotels":
+        body = await busHotels();
+        break;
+      case "/v1/parky/buses": {
+        const hotel = url.searchParams.get("hotel") ?? "";
+        if (hotel.length < 3 || hotel.length > 120) return json({ error: "bad hotel" }, 400);
+        body = await buses(hotel);
         break;
       }
       case "/v1/parky/events": {
@@ -308,7 +418,7 @@ export function createParkyData(deps: ParkyDataDeps) {
     return json({ ...(body as object), attribution: PARKY_ATTRIBUTION });
   }
 
-  return { handle, reliability, conditions, tickets, bestTimes, crowds, events };
+  return { handle, reliability, conditions, tickets, bestTimes, crowds, events, passPrices };
 }
 
 const json = (body: unknown, status = 200) =>

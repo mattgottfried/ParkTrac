@@ -30,8 +30,8 @@ struct BackgroundRefreshService {
         }
 
         let workTask = Task {
-            // Fetch every resort for 24/7 data coverage regardless of which is active
-            for resort in ParkGroup.allCases {
+            // Fetch every shown resort for 24/7 data coverage regardless of which is active
+            for resort in ParkGroup.visible() {
                 await fetchAndRecord(resort: resort, container: container)
             }
             // Epic Universe watch list: has a watched day opened up?

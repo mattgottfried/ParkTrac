@@ -11,6 +11,8 @@ struct TipBoardView: View {
 
     @State private var rows: [TipBoard.Row] = []
     @State private var llValue: LightningLaneValue.Summary?
+    /// Park name → today's return-pass prices (Parky, Orlando only)
+    @State private var passPrices: [(park: String, prices: [PassPrice])] = []
 
     private var goodNow: [TipBoard.Row] { rows.filter(\.isGoodNow) }
     private var others: [TipBoard.Row] { rows.filter { !$0.isGoodNow } }
@@ -21,6 +23,20 @@ struct TipBoardView: View {
                 if let llValue, !llValue.isEmpty {
                     Section {
                         lightningLaneValueCard(llValue)
+                    }
+                }
+                if !passPrices.isEmpty {
+                    Section {
+                        ForEach(passPrices, id: \.park) { entry in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.park).font(.caption.weight(.semibold))
+                                Text(entry.prices.map(\.shortText).joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption2)
+                    } header: {
+                        Text("\(appState.selectedResort.returnPassNames.section) Prices Today")
                     }
                 }
                 if rows.isEmpty {
@@ -51,8 +67,20 @@ struct TipBoardView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .task { rebuild() }
+            .task { await loadPassPrices() }
             .onChange(of: viewModel.lastRefreshed) { _, _ in rebuild() }
         }
+    }
+
+    private func loadPassPrices() async {
+        let today = EpicDay.key(.now)
+        var out: [(park: String, prices: [PassPrice])] = []
+        for park in viewModel.currentParks {
+            guard let key = ParkyParks.key(forParkName: park.name) else { continue }
+            let prices = await ParkyClient.shared.passPrices(park: key, date: today)
+            if !prices.isEmpty { out.append((park.name, prices)) }
+        }
+        passPrices = out
     }
 
     /// "Worth it today?" — real minutes saved and any real paid cost across your picks' current

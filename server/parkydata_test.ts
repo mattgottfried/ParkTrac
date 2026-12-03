@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
+import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapePassPrices, shapeBuses, shapeBusHotels, shapeHotels, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
 import { mergeLive } from "./fastlive.ts";
 import { lightningPush, localDay } from "./logic.ts";
 import type { LiveEntry } from "./logic.ts";
@@ -170,4 +170,34 @@ Deno.test("event nights shape", () => {
   });
   assertEquals(e.nights.length, 1);
   assertEquals(e.nights[0], { event: "mvmcp", name: "Party", date: "2026-12-18", park: "magic-kingdom", status: "sold_out", available: false, price: null });
+});
+
+Deno.test("pass prices shape", () => {
+  const p = shapePassPrices({
+    date: "2026-12-20",
+    prices: [{ product: "multi_pass", product_name: "Lightning Lane Multi Pass", price: 35, available: true }, { product: "x" }],
+  });
+  assertEquals(p, { date: "2026-12-20", prices: [{ product: "multi_pass", name: "Lightning Lane Multi Pass", price: 35, available: true }] });
+  assertEquals(shapePassPrices({ prices: [] }), undefined);
+});
+
+Deno.test("bus hotels and next buses shape", () => {
+  assertEquals(shapeBusHotels({ stops: [{ resort: "Pop" }, { resort: "Art" }, { resort: "Pop" }] }), { hotels: ["Art", "Pop"] });
+  const b = shapeBuses({
+    stops: [{ name: "Aruba", routes: [{ to: "Magic Kingdom Park", next_departure_at: "2026-12-03T17:12:00.000Z", arrives_at: "2026-12-03T17:32:00.000Z", frequency_minutes: 20 }, { to: "EPCOT", next_departure_at: null }] }],
+  });
+  assertEquals(b.stops[0].routes.length, 2);
+  assertEquals(b.stops[0].routes[0].departsAt, "2026-12-03T17:12:00.000Z");
+  assertEquals(b.stops[0].routes[1].departsAt, null);
+});
+
+Deno.test("hotel availability shape", () => {
+  const h = shapeHotels({
+    hotels: [
+      { name: "Disney's Pop Century Resort", night: "2026-12-05", available: true, rate: 212.5, room_type: "Standard Room", rooms_left: 3 },
+      { name: "Disney's Riviera Resort", night: "2026-12-05", available: false, rate: null },
+    ],
+  });
+  assertEquals(h!.hotels[0], { name: "Disney's Pop Century Resort", night: "2026-12-05", available: true, rate: 212.5, roomType: "Standard Room", roomsLeft: 3 });
+  assertEquals(h!.hotels[1].available, false);
 });

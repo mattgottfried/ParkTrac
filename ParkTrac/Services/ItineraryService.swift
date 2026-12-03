@@ -320,6 +320,7 @@ enum PlanInputs {
                                                                     rideId: ride.id, parkId: ride.parkId),
                                                                 predicted: ParkyStore.shared.predicted(rideId: ride.id, day: .now)))
             if let resort { planRide.isIndoor = RideMetadata.isIndoor(name: ride.name, resort: resort) }
+            planRide.outagesPerDay = ParkyStore.shared.reliability[ride.id]?.outagesPerDay ?? 0
             return planRide
         }
     }

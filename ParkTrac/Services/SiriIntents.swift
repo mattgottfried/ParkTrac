@@ -105,6 +105,22 @@ struct WhatToRideNextIntent: AppIntent {
 
 // MARK: - Parking
 
+struct NextBusIntent: AppIntent {
+    static var title: LocalizedStringResource = "When's the Next Bus?"
+    static var description = IntentDescription("The next Disney bus from your resort hotel to each park.")
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let hotel = UserDefaults.standard.string(forKey: BusTimes.hotelKey) ?? ""
+        guard !hotel.isEmpty else {
+            return .result(dialog: "Set your Disney resort hotel in ThrillTrack's Settings first.")
+        }
+        let next = BusTimes.next(stops: await ParkyClient.shared.buses(hotel: hotel))
+        guard !next.isEmpty else { return .result(dialog: "Disney isn't predicting any buses from your hotel right now.") }
+        let lines = next.prefix(3).map { BusTimes.line($0) }
+        return .result(dialog: "\(lines.joined(separator: ". ")).")
+    }
+}
+
 struct WhereDidIParkIntent: AppIntent {
     static var title: LocalizedStringResource = "Where Did I Park?"
     static var description = IntentDescription("Tells you where you saved your car today.")

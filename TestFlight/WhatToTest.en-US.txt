@@ -26,9 +26,16 @@ More from Parky:
 - Predicted waits by hour for today and future days now drive the Wait Forecast, Tip Board, Smart Planner and live plan.
 - Crowd Calendar: the next 30 days use Parky's forecast (tap a day for each park's level and notes like party nights).
 - Crowd Calendar → Party & Event Nights: on-sale/sold-out nights; tap the bell on a sold-out night for a push if tickets come back.
+- Tip Board: today's Lightning Lane Multi/Premier Pass or Express price per park. Trip Planner → Lightning Lane & Express Prices: each trip day, per park.
+- Settings → My Disney Resort Hotel: then My Day at Disney shows the next bus to each park (live from Disney's bus tracking), and Siri: "When's the next bus in ThrillTrack".
+- Bucket List hotel pages: Availability for 7 nights from any date up to ~4 months out — sold out or the lowest rate.
+- Smart Planner and the live plan move rides that break down a lot earlier in the day.
+
+Japan resorts are hidden: the resort picker shows only Walt Disney World and Universal Orlando. Settings → Show Japan Resorts brings them back with everything you logged.
 
 What to check:
 - Heather as Silver with Epic on a March 20, 2027 reservation — it should warn only for her.
 - A third reservation for one person warns they hold two.
 - Smart Planner for a day next week — times should look realistic.
 - Crowd Calendar days in the next few weeks show "Forecast N of 10".
+- Pick your hotel and check the bus times against the My Disney Experience app.

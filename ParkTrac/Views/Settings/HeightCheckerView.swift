@@ -48,10 +48,12 @@ struct HeightCheckerView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Resort", selection: $resort) {
-                    ForEach(Self.choices, id: \.self) { Text(label(for: $0)).tag($0) }
+                if ParkGroup.visible().contains(.tokyoDisney) {
+                    Picker("Resort", selection: $resort) {
+                        ForEach(Self.choices, id: \.self) { Text(label(for: $0)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
                 Toggle("Use centimetres", isOn: useCmBinding)
                 Stepper(HeightFormat.guest(cm: heightCm, metric: useCm),
                         value: $heightCm, in: 60...205, step: useCm ? 1 : 2.54)

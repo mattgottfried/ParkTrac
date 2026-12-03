@@ -100,6 +100,47 @@ struct TicketPrices: Decodable, Equatable {
     }
 }
 
+/// One return-pass product's price on a day (Lightning Lane Multi/Premier Pass, Universal Express).
+struct PassPrice: Decodable, Equatable, Identifiable {
+    let product: String
+    let name: String
+    let price: Double
+    let available: Bool
+    var id: String { product }
+
+    /// "Multi Pass $35" — short enough for one line per park
+    var shortText: String {
+        let short = name.replacingOccurrences(of: "Lightning Lane ", with: "")
+            .replacingOccurrences(of: "Universal ", with: "")
+        return "\(short) \(price.formatted(.currency(code: "USD").precision(.fractionLength(price.rounded() == price ? 0 : 2))))"
+            + (available ? "" : " (sold out)")
+    }
+}
+
+/// Parky's park keys (mirror of `parkyParkKey` in server/fastlive.ts), Orlando only
+enum ParkyParks {
+    static func key(forParkName name: String) -> String? {
+        let n = name.lowercased()
+        if n.contains("magic kingdom") { return "magic-kingdom" }
+        if n.contains("epcot") { return "epcot" }
+        if n.contains("hollywood studios") { return "hollywood-studios" }
+        if n.contains("animal kingdom") { return "animal-kingdom" }
+        if n.contains("islands of adventure") { return "islands-of-adventure" }
+        if n.contains("epic universe") { return "epic-universe" }
+        if n.contains("universal studios florida") { return "universal-studios-florida" }
+        return nil
+    }
+
+    /// Theme parks per Orlando resort, with short labels for a one-line day summary
+    static func parks(for resort: ParkGroup) -> [(key: String, label: String)] {
+        switch resort {
+        case .disney: return [("magic-kingdom", "MK"), ("epcot", "EPCOT"), ("hollywood-studios", "HS"), ("animal-kingdom", "AK")]
+        case .universal: return [("universal-studios-florida", "USF"), ("islands-of-adventure", "IOA"), ("epic-universe", "Epic")]
+        default: return []
+        }
+    }
+}
+
 /// A separately ticketed event night (party, Halloween Horror Nights…) from Parky.
 struct EventNight: Decodable, Identifiable, Equatable {
     let event: String
@@ -183,6 +224,41 @@ actor ParkyClient {
                                               ttl: 3600)
         return r?.rides ?? []
     }
+
+    private struct PassPricesResponse: Decodable { let prices: [PassPrice] }
+
+    /// Return-pass prices for a Parky park key on a date ("yyyy-MM-dd")
+    func passPrices(park: String, date: String) async -> [PassPrice] {
+        let r: PassPricesResponse? = await get("/v1/parky/pass-prices",
+                                               query: [.init(name: "park", value: park), .init(name: "date", value: date)],
+                                               ttl: 6 * 3600)
+        return r?.prices ?? []
+    }
+
+    private struct HotelsResponse: Decodable { let hotels: [HotelNight] }
+
+    /// 7 nights of availability for every hotel at a resort ("wdw"/"uor") from `date`
+    func hotels(resort: String, date: String) async -> [HotelNight] {
+        let r: HotelsResponse? = await get("/v1/parky/hotels",
+                                           query: [.init(name: "resort", value: resort), .init(name: "date", value: date)],
+                                           ttl: 6 * 3600)
+        return r?.hotels ?? []
+    }
+
+    private struct BusHotelsResponse: Decodable { let hotels: [String] }
+
+    /// Disney resort hotels with bus service (for the Settings picker)
+    func busHotels() async -> [String] {
+        let r: BusHotelsResponse? = await get("/v1/parky/bus-hotels", query: [], ttl: 24 * 3600)
+        return r?.hotels ?? []
+    }
+
+    /// Next buses from a Disney resort hotel (every stop there)
+    func buses(hotel: String) async -> [BusStopTimes] {
+        let r: BusesResponse? = await get("/v1/parky/buses", query: [.init(name: "hotel", value: hotel)], ttl: 45)
+        return r?.stops ?? []
+    }
+    private struct BusesResponse: Decodable { let stops: [BusStopTimes] }
 
     private struct EventsResponse: Decodable { let nights: [EventNight] }
 
@@ -294,5 +370,114 @@ final class EventNightService {
 
     private func save() {
         if let data = try? JSONEncoder().encode(watches) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+}
+
+// MARK: - Disney buses (Parky, from Disney's own bus tracking)
+
+struct BusStopTimes: Decodable, Equatable {
+    struct Route: Decodable, Equatable {
+        let to: String
+        let departsAt: String?
+        let arrivesAt: String?
+        let frequencyMinutes: Int?
+    }
+    let name: String
+    let routes: [Route]
+}
+
+/// The next bus to each destination from your hotel (pure, unit tested).
+enum BusTimes {
+    struct Next: Equatable, Identifiable {
+        let destination: String
+        let departs: Date
+        let arrives: Date?
+        var id: String { destination }
+    }
+
+    /// Settings key: the Disney resort hotel you're staying at ("" = none)
+    static let hotelKey = "disneyResortHotel"
+
+    private static func parse(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+    }
+
+    /// Earliest upcoming departure per destination across the hotel's stops, soonest first.
+    /// Departures more than a minute in the past are dropped.
+    static func next(stops: [BusStopTimes], now: Date = .now) -> [Next] {
+        var best: [String: Next] = [:]
+        for stop in stops {
+            for r in stop.routes {
+                guard let d = parse(r.departsAt), d > now.addingTimeInterval(-60) else { continue }
+                if let cur = best[r.to], cur.departs <= d { continue }
+                best[r.to] = Next(destination: r.to, departs: d, arrives: parse(r.arrivesAt))
+            }
+        }
+        return best.values.sorted { $0.departs < $1.departs }
+    }
+
+    /// "Magic Kingdom Park leaves in 9 min (12:12), arrives 12:32"
+    static func line(_ n: Next, now: Date = .now) -> String {
+        let mins = max(0, Int((n.departs.timeIntervalSince(now) / 60).rounded()))
+        let f = ParkTime.formatter("h:mm", ParkGroup.disney.timeZone)
+        let time = f.string(from: n.departs)
+        var s = mins == 0 ? "\(n.destination) leaving now (\(time))" : "\(n.destination) in \(mins) min (\(time))"
+        if let a = n.arrives { s += ", arrives \(f.string(from: a))" }
+        return s
+    }
+}
+
+// MARK: - Hotel availability (Parky's daily check of Disney's / Universal's sites)
+
+struct HotelNight: Decodable, Equatable, Identifiable {
+    let name: String
+    /// "yyyy-MM-dd"
+    let night: String
+    let available: Bool
+    let rate: Double?
+    let roomType: String?
+    let roomsLeft: Int?
+    var id: String { "\(name)|\(night)" }
+
+    /// "$212 · Standard Room · 3 left" / "Sold out"
+    var summary: String {
+        guard available else { return "Sold out" }
+        var parts: [String] = []
+        if let rate { parts.append(rate.formatted(.currency(code: "USD").precision(.fractionLength(0)))) }
+        if let roomType, !roomType.isEmpty { parts.append(roomType) }
+        if let roomsLeft, roomsLeft <= 5 { parts.append("\(roomsLeft) left") }
+        return parts.isEmpty ? "Available" : parts.joined(separator: " · ")
+    }
+}
+
+enum HotelMatch {
+    private static func key(_ s: String) -> String {
+        s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .replacingOccurrences(of: "&", with: "and")
+            .filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// Parky's nights for a Bucket List hotel: exact name (punctuation-insensitive), else one
+    /// name containing the other ("Hard Rock Hotel" ↔ "Hard Rock Hotel at Universal Orlando").
+    static func nights(for hotelName: String, in all: [HotelNight]) -> [HotelNight] {
+        let k = key(hotelName)
+        guard !k.isEmpty else { return [] }
+        var hits = all.filter { key($0.name) == k }
+        if hits.isEmpty {
+            let names = Set(all.map(\.name)).filter { let o = key($0); return o.contains(k) || k.contains(o) }
+            if names.count == 1 { hits = all.filter { names.contains($0.name) } }
+        }
+        return hits.sorted { $0.night < $1.night }
+    }
+
+    /// "wdw"/"uor" from the Bucket List resort text; nil for Japan
+    static func resort(_ text: String) -> String? {
+        let t = text.lowercased()
+        if t.contains("disney world") || t.contains("walt disney") { return "wdw" }
+        if t.contains("universal") && t.contains("orlando") { return "uor" }
+        return nil
     }
 }

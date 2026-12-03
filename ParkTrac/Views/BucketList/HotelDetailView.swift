@@ -51,6 +51,10 @@ struct HotelDetailView: View {
                     }
                 }
 
+                if let resort = HotelMatch.resort(hotel.resort) {
+                    HotelAvailabilitySection(hotelName: hotel.hotelName, resort: resort)
+                }
+
                 Section("Stay") {
                     Toggle("Stayed Here", isOn: $isVisited)
                     if isVisited {
@@ -144,5 +148,50 @@ struct HotelDetailView: View {
         }
         try? context.save()
         dismiss()
+    }
+}
+
+/// Seven nights of availability and the lowest rate for two adults, from a chosen first night
+/// (up to ~4 months out) — Parky's daily check of Disney's / Universal's booking sites.
+struct HotelAvailabilitySection: View {
+    let hotelName: String
+    let resort: String
+    @State private var from = Date.now
+    @State private var nights: [HotelNight] = []
+    @State private var loaded = false
+
+    var body: some View {
+        Section {
+            DatePicker("First Night", selection: $from,
+                       in: Date.now...Date.now.addingTimeInterval(118 * 86_400), displayedComponents: .date)
+            if nights.isEmpty {
+                Text(loaded ? "No availability data for this hotel." : "Checking…")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(nights) { n in
+                LabeledContent(label(n.night)) {
+                    Text(n.summary)
+                        .font(.caption)
+                        .foregroundStyle(n.available ? Color.primary : Color.red)
+                }
+            }
+            Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption2)
+        } header: {
+            Text("Availability")
+        } footer: {
+            Text("Lowest rate for two adults as the booking site showed it on Parky's last daily check — book on Disney's or Universal's site.")
+        }
+        .task(id: EpicDay.key(from)) {
+            loaded = false
+            nights = HotelMatch.nights(for: hotelName, in: await ParkyClient.shared.hotels(resort: resort, date: EpicDay.key(from)))
+            loaded = true
+        }
+    }
+
+    private func label(_ night: String) -> String {
+        guard let d = EpicDay.date(night) else { return night }
+        var style = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
+        style.timeZone = EpicDay.timeZone
+        return d.formatted(style)
     }
 }
