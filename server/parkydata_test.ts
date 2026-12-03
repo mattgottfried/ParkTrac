@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapePassPrices, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
+import { createParkyData, shapeBestTimes, shapeCrowdForecast, shapeEvents, shapePassPrices, shapeBuses, shapeBusHotels, shapeConditions, shapeReliability, shapeTickets } from "./parkydata.ts";
 import { mergeLive } from "./fastlive.ts";
 import { lightningPush, localDay } from "./logic.ts";
 import type { LiveEntry } from "./logic.ts";
@@ -179,4 +179,14 @@ Deno.test("pass prices shape", () => {
   });
   assertEquals(p, { date: "2026-12-20", prices: [{ product: "multi_pass", name: "Lightning Lane Multi Pass", price: 35, available: true }] });
   assertEquals(shapePassPrices({ prices: [] }), undefined);
+});
+
+Deno.test("bus hotels and next buses shape", () => {
+  assertEquals(shapeBusHotels({ stops: [{ resort: "Pop" }, { resort: "Art" }, { resort: "Pop" }] }), { hotels: ["Art", "Pop"] });
+  const b = shapeBuses({
+    stops: [{ name: "Aruba", routes: [{ to: "Magic Kingdom Park", next_departure_at: "2026-12-03T17:12:00.000Z", arrives_at: "2026-12-03T17:32:00.000Z", frequency_minutes: 20 }, { to: "EPCOT", next_departure_at: null }] }],
+  });
+  assertEquals(b.stops[0].routes.length, 2);
+  assertEquals(b.stops[0].routes[0].departsAt, "2026-12-03T17:12:00.000Z");
+  assertEquals(b.stops[0].routes[1].departsAt, null);
 });

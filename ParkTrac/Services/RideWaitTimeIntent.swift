@@ -56,6 +56,15 @@ struct ParkTracShortcuts: AppShortcutsProvider {
             systemImageName: "wand.and.stars"
         )
         AppShortcut(
+            intent: NextBusIntent(),
+            phrases: [
+                "When's the next bus in \(.applicationName)",
+                "Next bus in \(.applicationName)"
+            ],
+            shortTitle: "Next Bus",
+            systemImageName: "bus.fill"
+        )
+        AppShortcut(
             intent: WhereDidIParkIntent(),
             phrases: [
                 "Where did I park in \(.applicationName)",

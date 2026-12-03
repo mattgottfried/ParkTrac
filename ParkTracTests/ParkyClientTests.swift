@@ -66,4 +66,21 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertEqual(ParkyParks.key(forParkName: "Universal Islands of Adventure"), "islands-of-adventure")
         XCTAssertNil(ParkyParks.key(forParkName: "Tokyo Disneyland"))
     }
+
+    func testNextBusPicksEarliestUpcomingPerDestination() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-03T17:00:00Z")!
+        let stops = [
+            BusStopTimes(name: "A", routes: [
+                .init(to: "Magic Kingdom Park", departsAt: "2026-12-03T17:12:00.000Z", arrivesAt: "2026-12-03T17:32:00.000Z", frequencyMinutes: 20),
+                .init(to: "EPCOT", departsAt: "2026-12-03T16:50:00.000Z", arrivesAt: nil, frequencyMinutes: 20),
+            ]),
+            BusStopTimes(name: "B", routes: [
+                .init(to: "Magic Kingdom Park", departsAt: "2026-12-03T17:05:00.000Z", arrivesAt: nil, frequencyMinutes: 20),
+                .init(to: "Disney Springs", departsAt: nil, arrivesAt: nil, frequencyMinutes: nil),
+            ]),
+        ]
+        let next = BusTimes.next(stops: stops, now: now)
+        XCTAssertEqual(next.map(\.destination), ["Magic Kingdom Park"], "past EPCOT and unpredicted Springs dropped")
+        XCTAssertEqual(BusTimes.line(next[0], now: now), "Magic Kingdom Park in 5 min (12:05)")
+    }
 }

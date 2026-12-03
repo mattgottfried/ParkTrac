@@ -235,6 +235,21 @@ actor ParkyClient {
         return r?.prices ?? []
     }
 
+    private struct BusHotelsResponse: Decodable { let hotels: [String] }
+
+    /// Disney resort hotels with bus service (for the Settings picker)
+    func busHotels() async -> [String] {
+        let r: BusHotelsResponse? = await get("/v1/parky/bus-hotels", query: [], ttl: 24 * 3600)
+        return r?.hotels ?? []
+    }
+
+    /// Next buses from a Disney resort hotel (every stop there)
+    func buses(hotel: String) async -> [BusStopTimes] {
+        let r: BusesResponse? = await get("/v1/parky/buses", query: [.init(name: "hotel", value: hotel)], ttl: 45)
+        return r?.stops ?? []
+    }
+    private struct BusesResponse: Decodable { let stops: [BusStopTimes] }
+
     private struct EventsResponse: Decodable { let nights: [EventNight] }
 
     /// `resort`: "wdw" or "uor"
@@ -345,5 +360,62 @@ final class EventNightService {
 
     private func save() {
         if let data = try? JSONEncoder().encode(watches) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+}
+
+// MARK: - Disney buses (Parky, from Disney's own bus tracking)
+
+struct BusStopTimes: Decodable, Equatable {
+    struct Route: Decodable, Equatable {
+        let to: String
+        let departsAt: String?
+        let arrivesAt: String?
+        let frequencyMinutes: Int?
+    }
+    let name: String
+    let routes: [Route]
+}
+
+/// The next bus to each destination from your hotel (pure, unit tested).
+enum BusTimes {
+    struct Next: Equatable, Identifiable {
+        let destination: String
+        let departs: Date
+        let arrives: Date?
+        var id: String { destination }
+    }
+
+    /// Settings key: the Disney resort hotel you're staying at ("" = none)
+    static let hotelKey = "disneyResortHotel"
+
+    private static func parse(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+    }
+
+    /// Earliest upcoming departure per destination across the hotel's stops, soonest first.
+    /// Departures more than a minute in the past are dropped.
+    static func next(stops: [BusStopTimes], now: Date = .now) -> [Next] {
+        var best: [String: Next] = [:]
+        for stop in stops {
+            for r in stop.routes {
+                guard let d = parse(r.departsAt), d > now.addingTimeInterval(-60) else { continue }
+                if let cur = best[r.to], cur.departs <= d { continue }
+                best[r.to] = Next(destination: r.to, departs: d, arrives: parse(r.arrivesAt))
+            }
+        }
+        return best.values.sorted { $0.departs < $1.departs }
+    }
+
+    /// "Magic Kingdom Park leaves in 9 min (12:12), arrives 12:32"
+    static func line(_ n: Next, now: Date = .now) -> String {
+        let mins = max(0, Int((n.departs.timeIntervalSince(now) / 60).rounded()))
+        let f = ParkTime.formatter("h:mm", ParkGroup.disney.timeZone)
+        let time = f.string(from: n.departs)
+        var s = mins == 0 ? "\(n.destination) leaving now (\(time))" : "\(n.destination) in \(mins) min (\(time))"
+        if let a = n.arrives { s += ", arrives \(f.string(from: a))" }
+        return s
     }
 }

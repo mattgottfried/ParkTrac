@@ -3,6 +3,8 @@ import SwiftData
 
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
+    @AppStorage(BusTimes.hotelKey) private var busHotel = ""
+    @State private var busHotels: [String] = []
     @Environment(\.modelContext) private var context
     @State private var showResetDiningConfirm = false
     @State private var showClearHistoryConfirm = false
@@ -156,6 +158,20 @@ struct SettingsView: View {
                 } footer: {
                     Text("Good Time: once a day per ride, a heads-up when a Must-Do's wait is well below what it usually is at that time — from your own visits, or everyone's recorded waits. Rain: once a day, about half an hour before rain is likely at the resort; the planner already moves indoor rides into those hours. Must-Do Down: when a Must-Do stops running, and again when it's back up (instantly with Instant Alerts on). Next Up: while a Smart Planner plan is running, a Live Activity keeps your next stop and its wait on the Lock Screen and Dynamic Island.")
                 }
+
+                // MARK: Disney resort hotel (bus times)
+                Section {
+                    Picker(selection: $busHotel) {
+                        Text("Not staying on site").tag("")
+                        ForEach(busHotels, id: \.self) { Text($0.replacingOccurrences(of: "Disney's ", with: "")).tag($0) }
+                        if !busHotel.isEmpty && !busHotels.contains(busHotel) { Text(busHotel).tag(busHotel) }
+                    } label: {
+                        Label("My Disney Resort Hotel", systemImage: "bus.fill")
+                    }
+                } footer: {
+                    Text("Shows the next bus to each park in My Day at Walt Disney World, and Siri can tell you (\"When's the next bus in ThrillTrack\"). Predictions from Disney's bus tracking via parkypass.com.")
+                }
+                .task { busHotels = await ParkyClient.shared.busHotels() }
 
                 // MARK: Booking Apps
                 Section {

@@ -4,6 +4,7 @@ import SwiftData
 struct DayPlannerView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var appState
+    @AppStorage(BusTimes.hotelKey) private var busHotel = ""
     @Environment(WaitTimesViewModel.self) private var waitTimesVM
 
     @Query(sort: \PlanItem.sortOrder) private var allItems: [PlanItem]
@@ -503,6 +504,10 @@ struct DayPlannerView: View {
                 Text("Parking")
             }
 
+            if appState.selectedResort == .disney, !busHotel.isEmpty {
+                NextBusSection(hotel: busHotel)
+            }
+
             if planItems.isEmpty && llPasses.isEmpty {
                 ContentUnavailableView {
                     Label("No Plans Yet", systemImage: "calendar.badge.plus")
@@ -853,6 +858,37 @@ struct FutureDayView: View {
         }
         .sheet(isPresented: $showAdd) {
             AddPlanItemView(resort: resort, day: day)
+        }
+    }
+}
+
+/// "Buses from Pop Century": the next bus to each park from your Disney resort hotel, refreshed
+/// every minute while My Day is open (Parky, from Disney's own bus tracking).
+struct NextBusSection: View {
+    let hotel: String
+    @State private var next: [BusTimes.Next] = []
+    @State private var loaded = false
+
+    var body: some View {
+        Section {
+            if next.isEmpty {
+                Text(loaded ? "No buses predicted right now." : "Checking buses…")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(next.prefix(5)) { bus in
+                Label(BusTimes.line(bus), systemImage: "bus.fill")
+                    .font(.subheadline)
+            }
+            Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption2)
+        } header: {
+            Text("Buses from \(hotel.replacingOccurrences(of: "Disney's ", with: ""))")
+        }
+        .task(id: hotel) {
+            while !Task.isCancelled {
+                next = BusTimes.next(stops: await ParkyClient.shared.buses(hotel: hotel))
+                loaded = true
+                try? await Task.sleep(for: .seconds(60))
+            }
         }
     }
 }

@@ -198,6 +198,31 @@ export function shapePassPrices(body: Json) {
   return prices.length ? { date: typeof body?.date === "string" ? body.date : null, prices } : undefined;
 }
 
+/** Parky bus stops → the Disney resort hotels that have buses (one entry per hotel) */
+export function shapeBusHotels(body: Json) {
+  const hotels = new Set<string>();
+  for (const s of Array.isArray(body?.stops) ? body.stops : []) if (typeof s?.resort === "string") hotels.add(s.resort);
+  return hotels.size ? { hotels: [...hotels].sort() } : undefined;
+}
+
+/** Parky next buses for a hotel → each stop's routes (departure/arrival as ISO strings) */
+export function shapeBuses(body: Json) {
+  const stops = (Array.isArray(body?.stops) ? body.stops : []).map((s: Json) => ({
+    name: String(s?.name ?? ""),
+    routes: (Array.isArray(s?.routes) ? s.routes : []).flatMap((r: Json) =>
+      typeof r?.to === "string"
+        ? [{
+          to: r.to,
+          departsAt: typeof r.next_departure_at === "string" ? r.next_departure_at : null,
+          arrivesAt: typeof r.arrives_at === "string" ? r.arrives_at : null,
+          frequencyMinutes: typeof r.frequency_minutes === "number" ? r.frequency_minutes : null,
+        }]
+        : []
+    ),
+  }));
+  return { stops };
+}
+
 export function createParkyData(deps: ParkyDataDeps) {
   const now = deps.now ?? (() => Date.now() / 1000);
   const cache = new Map<string, { at: number; value: unknown }>();
@@ -287,6 +312,21 @@ export function createParkyData(deps: ParkyDataDeps) {
     });
   }
 
+  async function busHotels() {
+    return await cached("bus-hotels", 24 * 3600, async () => {
+      const body = await deps.get(`/v1/resorts/walt-disney-world/buses/stops`);
+      return body ? shapeBusHotels(body) : undefined;
+    });
+  }
+
+  /** Next buses from a Disney resort hotel (Parky accepts the hotel's name), cached 45 s */
+  async function buses(hotel: string) {
+    return await cached(`buses:${hotel}`, 45, async () => {
+      const body = await deps.get(`/v1/resorts/walt-disney-world/buses?stop=${encodeURIComponent(hotel)}`);
+      return body && Array.isArray(body.stops) ? shapeBuses(body) : undefined;
+    });
+  }
+
   async function handle(url: URL): Promise<Response> {
     const parkId = url.searchParams.get("parkId") ?? "";
     const validPark = /^[A-Za-z0-9-]{8,80}$/.test(parkId);
@@ -311,6 +351,15 @@ export function createParkyData(deps: ParkyDataDeps) {
         const date = url.searchParams.get("date") ?? "";
         if (!PASS_PRICE_PARKS.has(park) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "bad query" }, 400);
         body = await passPrices(park, date);
+        break;
+      }
+      case "/v1/parky/bus-hotels":
+        body = await busHotels();
+        break;
+      case "/v1/parky/buses": {
+        const hotel = url.searchParams.get("hotel") ?? "";
+        if (hotel.length < 3 || hotel.length > 120) return json({ error: "bad hotel" }, 400);
+        body = await buses(hotel);
         break;
       }
       case "/v1/parky/events": {
