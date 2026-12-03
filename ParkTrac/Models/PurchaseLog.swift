@@ -8,8 +8,12 @@ import SwiftData
     var resort: String = ""
     var note: String = ""
     var isAPEligible: Bool = true  // counts toward AP discount savings calculation
+    /// Whose pass got the discount ("" = you — `PassHolders`)
+    var passHolder: String = ""
 
-    init(amount: Double, category: String, resort: String, note: String = "", isAPEligible: Bool = true) {
+    init(amount: Double, category: String, resort: String, note: String = "", isAPEligible: Bool = true,
+         passHolder: String = PassHolders.me) {
+        self.passHolder = PassHolders.store(passHolder)
         self.amount = amount
         self.category = category
         self.date = .now

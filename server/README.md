@@ -62,6 +62,7 @@ The server stores only a random ID for each install, the push token, the phone's
    | `APNS_KEY_ID` | The Key ID from step 1 |
    | `APNS_TEAM_ID` | `X796Z5UW4P` |
    | `APNS_TOPIC` | `com.mattgottfried.parktrac` |
+   | `PARKY_KEY` | Optional. A free key from parkypass.com/developers/keys — raises Parky's limits for the Epic Universe availability watcher (works without one) |
 
 6. Open `https://thrilltrack-alerts.mattgottfried.deno.net/health`. It should return `{"ok":true,...}`.
 

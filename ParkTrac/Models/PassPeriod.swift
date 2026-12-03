@@ -13,8 +13,11 @@ final class PassPeriod {
     var cost: Double = 0
     var startDate: Date = Date()
     var endDate: Date = Date()
+    /// Whose pass this was ("" = you — `PassHolders`)
+    var holder: String = ""
 
-    init(resort: String, tier: String, cost: Double, startDate: Date, endDate: Date) {
+    init(resort: String, tier: String, cost: Double, startDate: Date, endDate: Date, holder: String = PassHolders.me) {
+        self.holder = PassHolders.store(holder)
         self.resort = resort
         self.tier = tier
         self.cost = cost
