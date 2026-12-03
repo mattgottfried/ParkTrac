@@ -458,3 +458,27 @@ export function evaluateEpic(watch: EpicWatch, status: EpicStatus, state: WatchS
     },
   };
 }
+
+// MARK: - Lightning heads-up (Parky conditions)
+
+/** Once per park per day, to phones watching something there, when lightning risk turns high. */
+export function lightningPush(parkName: string, parkId: string): Push {
+  return {
+    title: "Lightning Nearby",
+    body: `Lightning risk is high at ${parkName || "the park"}. Outdoor coasters often pause until it passes — ` +
+      `indoor rides and shows are a safer bet for now. ${PARKY.attribution}`,
+    threadId: `lightning-${parkId}`,
+    collapseId: `lightning-${parkId}`,
+    info: { [KEYS.deepLink]: "thrilltrack://waittimes" },
+  };
+}
+
+/** Park-local calendar day, for once-a-day keys */
+export function localDay(epochSeconds: number, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+      .format(new Date(epochSeconds * 1000));
+  } catch {
+    return new Date(epochSeconds * 1000).toISOString().slice(0, 10);
+  }
+}

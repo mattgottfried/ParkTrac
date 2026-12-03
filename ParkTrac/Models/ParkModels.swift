@@ -180,6 +180,8 @@ struct QueueData: Codable {
     let RETURN_TIME: ReturnTimeQueue?
     /// Lightning Lane Single Pass (Disney) — next return window plus price
     let PAID_RETURN_TIME: ReturnTimeQueue?
+    /// Single rider line (Universal) — from Parky via the alerts server when it's running
+    let SINGLE_RIDER: StandbyQueue?
 }
 
 struct StandbyQueue: Codable {
@@ -392,6 +394,8 @@ struct DisplayRide: Identifiable {
     let multiPass: LightningLaneInfo?
     /// Lightning Lane Single Pass next return + price
     let singlePass: LightningLaneInfo?
+    /// Single rider line's posted wait (nil when it isn't running or isn't reported)
+    let singleRiderWait: Int?
 
     var statusDisplay: String {
         switch status {
@@ -423,6 +427,7 @@ struct DisplayRide: Identifiable {
         self.parkId = parkId
         self.multiPass = LightningLaneInfo(live.queue?.RETURN_TIME)
         self.singlePass = LightningLaneInfo(live.queue?.PAID_RETURN_TIME)
+        self.singleRiderWait = live.queue?.SINGLE_RIDER?.waitTime
     }
 
     /// A ride known from the daily catalog but absent from live data
@@ -439,5 +444,6 @@ struct DisplayRide: Identifiable {
         self.parkId = parkId
         self.multiPass = nil
         self.singlePass = nil
+        self.singleRiderWait = nil
     }
 }

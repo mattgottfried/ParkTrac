@@ -495,7 +495,9 @@ final class ItineraryService {
         live = it.aiOrder.isEmpty
             ? DayPlanBuilder.build(rides: planRides, fixed: fixed, start: now, end: close, from: location,
                                    wetHours: RainForecastService.shared.wetHours(for: resort)
-                                       .union(HeatForecastService.shared.hotHours(for: resort)))
+                                       .union(HeatForecastService.shared.hotHours(for: resort))
+                                       .union(ParkyStore.shared.avoidOutdoorNow(parkIds: Array(ParkyStore.shared.conditions.keys))
+                                              ? [Calendar.current.component(.hour, from: .now)] : []))
             : DayPlanBuilder.build(ordered: planRides, fixed: fixed, start: now, end: close, from: location)
         liveUpdatedAt = now
 

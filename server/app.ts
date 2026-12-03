@@ -6,8 +6,10 @@ import {
   evaluate,
   evaluateEpic,
   type Evaluation,
+  lightningPush,
   LIMITS,
   type LiveEntry,
+  localDay,
   PARKY,
   parkyWindows,
   parseParkyAvailability,
@@ -35,6 +37,8 @@ export interface Deps {
   fetchLive: (parkId: string) => Promise<LiveEntry[] | undefined>;
   /** Parky park-availability for Universal Orlando, Epic Universe only (optional — no Epic watches without it) */
   fetchEpic?: (start: string, days: number) => Promise<EpicTable | undefined>;
+  /** Parky lightning risk now for a themeparks.wiki park id ("none" | "low" | "moderate" | "high") */
+  lightningRisk?: (parkId: string) => Promise<string | undefined>;
   now?: () => number;
 }
 
@@ -255,6 +259,25 @@ export function createApp(deps: Deps) {
           lastError = sent === "badToken"
             ? "Apple rejected this phone's push token (build/environment mismatch). Reopen ThrillTrack to re-register."
             : "Couldn't reach Apple's push service — will retry.";
+        }
+      }
+
+      // Lightning heads-up: once per park per day while this phone watches something there
+      if (!unregistered && deps.lightningRisk) {
+        const parks = new Map<string, string>();
+        for (const w of active) if (w.kind !== "epic") parks.set(w.parkId, w.parkName);
+        for (const [parkId, parkName] of parks) {
+          if ((await deps.lightningRisk(parkId)) !== "high") continue;
+          const key = ["lightning", id, parkId, localDay(t, device.timeZone)];
+          if ((await kv.get(key)).value) continue;
+          const sent = await deps.send(device.token, device.environment, lightningPush(parkName, parkId));
+          if (sent === "sent") {
+            await kv.set(key, true, { expireIn: 36 * 3600 * 1000 });
+            pushes++;
+            lastPushAt = t;
+          } else if (sent === "unregistered") {
+            unregistered = true;
+          }
         }
       }
 

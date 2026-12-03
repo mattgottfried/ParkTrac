@@ -18,6 +18,12 @@ Pass Savings for more than one person: add Heather under Pass Holders (or she's 
 
 Faster wait times: Walt Disney World and Universal Orlando waits, ride status and Lightning Lane returns now come through your alerts server with Parky's data (about a minute fresher), and wait-drop / Lightning Lane alerts use it too. A small "Live data from parkypass.com" link shows on the map panel and ride pages when it's in use. Japan stays as before; if the server is unreachable the app falls back automatically.
 
+More from Parky:
+- Single rider waits at Universal on ride cards and pages ("Single Rider 10m").
+- Ride reliability on ride pages ("Up 94% · about 3 outages a week · usually back in ~25 min") and "usually back in…" on Down Right Now.
+- Lightning / storm heads-up on the map panel; high lightning risk routes the live plan indoors, and a "Lightning Nearby" push arrives once per park per day while you're watching something there.
+- Log a Visit fills in the real gate price for that date and park (2027 included).
+
 What to check:
 - Add Heather as Silver with Epic, add a reservation for both of you on a March 20, 2027 date — it should warn only for Heather.
 - Add two reservations for one person, then try a third — it should warn they already hold two.

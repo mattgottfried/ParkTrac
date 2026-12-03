@@ -43,6 +43,8 @@ export interface ParkyRide {
   name: string;
   status?: string;
   wait_minutes?: number | null;
+  single_rider_available?: boolean | null;
+  single_rider_wait_minutes?: number | null;
   lightning_lane?: {
     type?: string;
     state?: string | null;
@@ -69,6 +71,10 @@ export function mergeLive(entries: LiveEntry[], parky: ParkyRide[]): { entries: 
     // deno-lint-ignore no-explicit-any -- themeparks.wiki queue keys pass through untouched
     const queue: any = { ...(e.queue ?? {}) };
     queue.STANDBY = { ...(queue.STANDBY ?? {}), waitTime: p.status === "OPERATING" ? (p.wait_minutes ?? null) : null };
+    // Single rider line (Universal): its own wait, when the park is running it
+    if (p.status === "OPERATING" && p.single_rider_available === true) {
+      queue.SINGLE_RIDER = { waitTime: p.single_rider_wait_minutes ?? null };
+    }
     const ll = p.lightning_lane;
     if (ll) {
       const key = ll.type === "single_pass" ? "PAID_RETURN_TIME" : "RETURN_TIME";

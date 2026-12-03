@@ -186,3 +186,44 @@ Deno.test("poll: epic watch pushes when Parky shows the day open, fetches Parky 
   assertEquals(sent.length, 1, "no repeat while it stays open");
   kv.close();
 });
+
+Deno.test("poll: lightning heads-up once per park per day to phones watching there", async () => {
+  const kv = await Deno.openKv(":memory:");
+  const sent: Push[] = [];
+  const app = createApp({
+    kv,
+    now: () => T,
+    fetchLive: () => Promise.resolve([{ id: "r1", status: "OPERATING", queue: { STANDBY: { waitTime: 50 } } }]),
+    lightningRisk: () => Promise.resolve("high"),
+    send: (_t, _e, push) => {
+      sent.push(push);
+      return Promise.resolve("sent");
+    },
+  });
+  const res = await app.handler(
+    new Request("http://x/v1/sync", {
+      method: "POST",
+      body: JSON.stringify({
+        deviceId: "dev-1",
+        token,
+        environment: "production",
+        timeZone: "America/New_York",
+        watches: [{
+          id: "w1",
+          kind: "reopen",
+          rideId: "r9",
+          rideName: "X",
+          parkId: "p1",
+          parkName: "Epic",
+          resort: "Universal Orlando",
+          expiresAt: T + 3600,
+        }],
+      }),
+    }),
+  );
+  await res.body?.cancel();
+  await app.poll();
+  await app.poll();
+  assertEquals(sent.filter((p) => p.title === "Lightning Nearby").length, 1);
+  kv.close();
+});

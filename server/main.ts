@@ -9,6 +9,7 @@
 import { ApnsClient } from "./apns.ts";
 import { createApp, fetchLiveFromThemeParks, fetchParkyAvailability } from "./app.ts";
 import { createFastLive, fetchParkyWaitsLive, fetchThemeParksBody } from "./fastlive.ts";
+import { createParkyData, parkyGet } from "./parkydata.ts";
 import { createHistory, fetchDestinationsFromThemeParks } from "./history.ts";
 import { createParking } from "./parking.ts";
 
@@ -20,10 +21,14 @@ if (!apns) console.warn("APNS_* env vars missing — polling runs but no pushes 
 // checks and served to the app as GET /v1/live
 const fastLive = createFastLive({ fetchThemeParks: fetchThemeParksBody, fetchParkyWaits: fetchParkyWaitsLive });
 
+// Reliability, conditions (lightning), ticket prices… translated to the app's ids (parkydata.ts)
+const parkyData = createParkyData({ get: parkyGet, themeParks: (parkId) => fastLive.live(parkId) });
+
 const app = createApp({
   kv,
   fetchLive: async (parkId) => (await fastLive.live(parkId))?.liveData,
   fetchEpic: fetchParkyAvailability,
+  lightningRisk: async (parkId) => (await parkyData.conditions(parkId))?.weather?.lightningRisk,
   send: (token, environment, push) => apns ? apns.send(token, environment, push) : Promise.resolve("failed"),
 });
 
@@ -49,6 +54,7 @@ const parking = createParking({ kv });
 Deno.serve((req) => {
   const url = new URL(req.url);
   if (req.method === "GET" && url.pathname === "/v1/live") return fastLive.handle(url);
+  if (req.method === "GET" && url.pathname.startsWith("/v1/parky/")) return parkyData.handle(url);
   if (req.method === "GET" && url.pathname === "/v1/history") return history.handle(url);
   if (req.method === "GET" && url.pathname === "/v1/days") return history.handleDays(url);
   if (req.method === "POST" && url.pathname === "/v1/parking/sample") return parking.add(req);

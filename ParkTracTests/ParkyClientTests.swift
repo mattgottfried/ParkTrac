@@ -1,0 +1,38 @@
+import XCTest
+@testable import ParkTrac
+
+final class ParkyClientTests: XCTestCase {
+    func testReliabilitySummary() {
+        let r = RideReliability(rideId: "x", uptimePct: 89.07, outagesPerDay: 0.47, averageOutageMinutes: 23,
+                                longestOutageMinutes: 90, daysObserved: 30)
+        XCTAssertEqual(r.summary, "Up 89% · about 3 outages a week · usually back in ~25 min")
+        let solid = RideReliability(rideId: "y", uptimePct: 99.6, outagesPerDay: 0, averageOutageMinutes: nil,
+                                    longestOutageMinutes: nil, daysObserved: 30)
+        XCTAssertEqual(solid.summary, "Up 100% · no outages lately")
+        let flaky = RideReliability(rideId: "z", uptimePct: 80, outagesPerDay: 2.1, averageOutageMinutes: 115.6,
+                                    longestOutageMinutes: 300, daysObserved: 30)
+        XCTAssertEqual(flaky.backText, "usually back in ~1.9 hr")
+    }
+
+    func testConditionsHeadsUp() {
+        func c(_ risk: String, storm: Bool = false) -> ParkConditions {
+            ParkConditions(weather: .init(summary: nil, temperatureF: nil, feelsLikeF: nil, precipitationChance: nil,
+                                          lightningRisk: risk, thunderstormAlert: storm, severeAlert: false, alerts: []))
+        }
+        XCTAssertNil(c("low").headsUp)
+        XCTAssertFalse(c("moderate").avoidOutdoorNow)
+        XCTAssertTrue(c("high").avoidOutdoorNow)
+        XCTAssertEqual(c("none", storm: true).headsUp, "Thunderstorm alert")
+        XCTAssertNil(ParkConditions(weather: nil).headsUp)
+    }
+
+    func testTicketPricesByPark() {
+        let p = TicketPrices(date: "2027-03-06", prices: ["epic-universe": 184.99, "universal-studios-florida": 164.99,
+                                                          "magic-kingdom": 209], parkToPark: 219.99)
+        XCTAssertEqual(p.price(for: UniversalPark.epicUniverse), 184.99)
+        XCTAssertEqual(p.price(for: UniversalPark.studiosOrIOA), 164.99)
+        XCTAssertEqual(p.price(for: UniversalPark.parkToPark), 219.99)
+        XCTAssertNil(p.price(for: UniversalPark.volcanoBay))
+        XCTAssertEqual(p.price(for: DisneyPark.magicKingdom), 209)
+    }
+}

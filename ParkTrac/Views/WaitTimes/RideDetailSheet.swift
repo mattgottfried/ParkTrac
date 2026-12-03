@@ -141,8 +141,14 @@ struct RideDetailSheet: View {
             VStack(spacing: 16) {
                 header
                 actionRow
-                if viewModel.parkyParkIds.contains(ride.parkId) {
-                    Link("Live data from parkypass.com", destination: URL(string: "https://parkypass.com/")!)
+                if let rel = ParkyStore.shared.reliability[ride.id] {
+                    Label(rel.summary, systemImage: "wrench.and.screwdriver")
+                        .font(.caption)
+                        .foregroundStyle(rel.uptimePct < 90 ? .orange : .secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if viewModel.parkyParkIds.contains(ride.parkId) || ParkyStore.shared.reliability[ride.id] != nil {
+                    Link(ParkyCredit.text, destination: ParkyCredit.url)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -499,7 +505,9 @@ struct RideDetailSheet: View {
                         color: info.lightningLane ? .yellow : .secondary
                     )
                 }
-                if RideMetadata.hasSingleRider(name: ride.name, resort: parkGroup) {
+                if let sr = ride.singleRiderWait, ride.isOperating {
+                    infoChip(label: "Single Rider \(sr) min", systemImage: "person.fill", color: .blue)
+                } else if RideMetadata.hasSingleRider(name: ride.name, resort: parkGroup) {
                     infoChip(label: "Single Rider", systemImage: "person.fill", color: .blue)
                 }
                 ForEach(RideSensory.flags(for: ride.name).labels, id: \.self) { label in
