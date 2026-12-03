@@ -39,3 +39,4 @@ What to check:
 - Smart Planner for a day next week — times should look realistic.
 - Crowd Calendar days in the next few weeks show "Forecast N of 10".
 - Pick your hotel and check the bus times against the My Disney Experience app.
+- Settings → Show Japan Resorts is off: the resort picker shows only Orlando; turn it on and Tokyo/USJ return with your history.
