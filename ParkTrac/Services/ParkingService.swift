@@ -77,7 +77,7 @@ struct ParkingDetails: Equatable {
 
     var isEmpty: Bool { normalized == .empty }
 
-    /// "Zurg · Row 112", "Lime Garage · Level 3", "King Kong · 410"
+    /// "Zurg · Row 112", "Lime Garage · Level 3", "Shrek 3 · 310"
     var locationText: String {
         let d = normalized
         var parts: [String] = []
@@ -110,7 +110,7 @@ struct ParkingLot: Identifiable, Equatable {
     var groups: [Group]
     /// Garages with numbered levels (Disney Springs)
     var levels: ClosedRange<Int>? = nil
-    /// "Row" on Disney lots; empty where the sign shows a bare number (Universal "King Kong 410")
+    /// "Row" on Disney lots; empty where the sign shows a bare number (Universal "Shrek 3 · 310")
     var rowLabel: String = "Row"
     var rowPrompt: String = "e.g. 112"
     /// Rows for lots without sections (Blizzard Beach, Typhoon Lagoon)
@@ -183,10 +183,15 @@ enum ParkingLots {
         // Sections in walking order, the first nearest the central security hub
         ParkingLot(name: "CityWalk Garages", groups: [
             .init(name: nil, sections: [s("Valet", [])]),
+            // North Garage (Dec 2026 signs): one character per floor, each with that floor's
+            // full row range. Named with the level so "E.T. 2" doesn't collide with the South
+            // Garage's E.T. section.
             .init(name: "North Garage", sections: [
-                s("Jurassic Park", r(100...106, 200...205, 300...306, 400...406, 500...506)),
-                s("King Kong", r(107...112, 206...211, 307...312, 407...412, 507...512)),
-                s("Jaws", r(113...118, 212...217, 313...318, 414...418, 514...518)),
+                s("Trolls 1", r(100...118)),
+                s("E.T. 2", r(200...217)),
+                s("Shrek 3", r(300...318)),
+                s("Minions 4", r(400...418)),
+                s("Transformers 5", r(500...518)),
             ]),
             .init(name: "South Garage", sections: [
                 s("Spider-Man", r(150...156, 250...255, 350...356, 450...456, 550...556, 650...656)),

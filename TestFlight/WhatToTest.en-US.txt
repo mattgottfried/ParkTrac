@@ -12,6 +12,8 @@ Epic Universe reservations (Settings → Annual Passes → Epic Universe Reserva
 - Siri: "Log an Epic Universe reservation in ThrillTrack" (asks for the day; say who, or it uses everyone with Epic) and "When is our next Epic Universe day in ThrillTrack".
 - A reminder at 7 PM the night before, and a purple "Epic Universe reservation today" line in My Day at Universal.
 
+Car locator: CityWalk's North Garage now matches the new signs — one character per floor (Trolls 1, E.T. 2, Shrek 3, Minions 4, Transformers 5) with that floor's full row numbers.
+
 What to check:
 - Add Heather as Silver with Epic, add a reservation for both of you on a March 20, 2027 date — it should warn only for Heather.
 - Add two reservations for one person, then try a third — it should warn they already hold two.
