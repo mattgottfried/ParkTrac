@@ -288,14 +288,30 @@ final class WaitTimesViewModel {
     func loadParksIfNeeded(for group: ParkGroup) async {
         // An empty list counts as "not loaded" so a failed lookup retries next time
         guard parksByGroup[group]?.isEmpty ?? true else { return }
+        // Launch speed: use last launch's park list right away and refresh it in the
+        // background — the list of parks almost never changes.
+        if let cached = ParkListCache.load(for: group) {
+            parksByGroup[group] = cached
+            Task { await self.refreshParkList(for: group) }
+            return
+        }
         isLoadingParks = true
+        await refreshParkList(for: group)
+        isLoadingParks = false
+    }
+
+    @MainActor
+    private func refreshParkList(for group: ParkGroup) async {
         do {
             let parks = try await ParkAPIService.shared.fetchParks(for: group)
-            parksByGroup[group] = parks
+            guard !parks.isEmpty else { return }
+            if parksByGroup[group] != parks { parksByGroup[group] = parks }
+            ParkListCache.save(parks, for: group)
         } catch {
-            errorMessage = "Could not load parks: \(error.localizedDescription)"
+            if parksByGroup[group]?.isEmpty ?? true {
+                errorMessage = "Could not load parks: \(error.localizedDescription)"
+            }
         }
-        isLoadingParks = false
     }
 
     /// Loads live ride data for every park in the current group in parallel.
@@ -325,6 +341,8 @@ final class WaitTimesViewModel {
             }
             for await succeeded in group where succeeded {
                 successCount += 1
+                // Show each park as soon as it loads instead of waiting for the slowest one
+                rebuildAllRides()
             }
         }
         // Keep stale data visible on failure; only surface an error when nothing loaded.
@@ -354,7 +372,17 @@ final class WaitTimesViewModel {
 
     @MainActor
     private func loadRidesForPark(_ park: ParkEntity) async -> Bool {
-        await refreshCatalogIfNeeded(for: park)
+        // A catalog from an earlier day is still a good roster: refresh it alongside the live
+        // fetch instead of in front of it. Only a park with no catalog at all has to wait.
+        if loadCatalog(for: park.id) == nil {
+            await refreshCatalogIfNeeded(for: park)
+        } else {
+            Task { await self.refreshCatalogIfNeeded(for: park) }
+        }
+        // Hours load at the same time as live data rather than after it (once per session)
+        let scheduleTask: Task<[ParkScheduleDay]?, Never>? = schedulesByPark[park.id] == nil
+            ? Task { try? await ParkAPIService.shared.fetchSchedule(parkId: park.id) }
+            : nil
         let catalog = loadCatalog(for: park.id) ?? []
         for entry in catalog {
             if let lat = entry.latitude, let lon = entry.longitude {
@@ -365,6 +393,9 @@ final class WaitTimesViewModel {
         let liveResult = try? await ParkAPIService.shared.fetchLiveData(for: park.id)
         if await ParkAPIService.shared.parkyParkIds.contains(park.id) { parkyParkIds.insert(park.id) }
         else { parkyParkIds.remove(park.id) }
+        if let scheduleTask, let schedule = await scheduleTask.value, schedulesByPark[park.id] == nil {
+            schedulesByPark[park.id] = schedule
+        }
         guard let liveEntries = liveResult else {
             // No live data at all (no signal / park closed overnight on some endpoints): show
             // the roster with no wait/status rather than either an empty list or a stale,
@@ -405,13 +436,6 @@ final class WaitTimesViewModel {
             .map { DisplayShow(live: $0, parkId: park.id) }
         showsByPark[park.id] = newShows
 
-        // Fetch schedule once per day (only if stale or missing)
-        let scheduleKey = park.id
-        if schedulesByPark[scheduleKey] == nil {
-            if let schedule = try? await ParkAPIService.shared.fetchSchedule(parkId: park.id) {
-                schedulesByPark[scheduleKey] = schedule
-            }
-        }
         return true
     }
 
@@ -502,5 +526,26 @@ enum RideSort: String, CaseIterable, Identifiable {
         case .shortestWait: return "Shortest Wait"
         case .name:         return "Name (A–Z)"
         }
+    }
+}
+
+// MARK: - Park list cache
+
+/// Each resort's park list from the last successful lookup (UserDefaults), so launch doesn't
+/// wait on `/entity/{destination}/children` before loading waits. Refreshed every launch in
+/// the background. Park ids only — never wait times (those must stay live).
+enum ParkListCache {
+    static func key(for group: ParkGroup) -> String { "parkList_\(group.rawValue)" }
+
+    static func load(for group: ParkGroup, defaults: UserDefaults = .standard) -> [ParkEntity]? {
+        guard let data = defaults.data(forKey: key(for: group)),
+              let parks = try? JSONDecoder().decode([ParkEntity].self, from: data),
+              !parks.isEmpty else { return nil }
+        return parks
+    }
+
+    static func save(_ parks: [ParkEntity], for group: ParkGroup, defaults: UserDefaults = .standard) {
+        guard !parks.isEmpty, let data = try? JSONEncoder().encode(parks) else { return }
+        defaults.set(data, forKey: key(for: group))
     }
 }

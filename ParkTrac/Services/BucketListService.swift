@@ -22,10 +22,34 @@ actor BucketListService {
     // Skips entries that already exist (matched by name + park).
     @MainActor
     func seedIfNeeded(context: ModelContext) async {
+        // Launch speed: these walk every restaurant/hotel/character row on the main thread, so
+        // only run them when the bundled seed lists (or the closed list) changed since last time.
+        let signature = Self.seedSignature()
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: Self.seedSignatureKey) != signature else { return }
         await markClosedRestaurants(context: context)
         await seedRestaurants(context: context)
         await seedHotels(context: context)
         await seedCharacters(context: context)
+        defaults.set(signature, forKey: Self.seedSignatureKey)
+    }
+
+    static let seedSignatureKey = "bucketSeedSignature"
+
+    /// A stable fingerprint (FNV-1a — not `hashValue`, which changes every launch) of every
+    /// seeded name and the closed list, so a renamed, added or closed entry reseeds.
+    static func seedSignature() -> String {
+        var parts: [String] = []
+        parts += allSeedRestaurants.map { "r:\($0.name)|\($0.park)" }
+        parts += allSeedHotels.map { "h:\($0.name)" }
+        parts += allCharacterAppearances.map { "c:\($0.character)|\($0.park)" }
+        parts += closedRestaurantKeys.sorted().map { "x:\($0)" }
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in parts.joined(separator: "\n").utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return "\(parts.count)-\(String(hash, radix: 16))"
     }
 
     @MainActor
