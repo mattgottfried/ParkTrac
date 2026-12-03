@@ -1,5 +1,6 @@
 // HTTP API + the every-minute poll, with storage/network injected so tests can fake them.
 
+import { parkyFetch } from "./fastlive.ts";
 import {
   epicCombined,
   type EpicTable,
@@ -72,11 +73,7 @@ export async function fetchLiveFromThemeParks(parkId: string): Promise<LiveEntry
 export async function fetchParkyAvailability(start: string, days: number): Promise<EpicTable | undefined> {
   try {
     const url = `${PARKY.endpoint}?date=${encodeURIComponent(start)}&days=${days}`;
-    const key = Deno.env.get("PARKY_KEY");
-    const res = await fetch(url, {
-      headers: { "user-agent": "ThrillTrack-alerts/1.0", ...(key ? { "X-Parky-Key": key } : {}) },
-      signal: AbortSignal.timeout(15_000),
-    });
+    const res = await parkyFetch(url);
     if (!res.ok) {
       await res.body?.cancel();
       return undefined;
