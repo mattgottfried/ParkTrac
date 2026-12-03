@@ -40,7 +40,22 @@ export interface DownWatch extends WatchBase {
   kind: "down";
 }
 
-export type Watch = LLWatch | WaitWatch | ReopenWatch | DownWatch;
+/**
+ * Epic Universe Pass Member reservations open on a watched day for everyone going. Checked against
+ * Parky's copy of Universal's calendar (api.parkypass.com), not themeparks.wiki — the poll handles
+ * it separately. rideId/parkId are fixed placeholders so the shared fields still validate.
+ */
+export interface EpicWatch extends WatchBase {
+  kind: "epic";
+  /** "YYYY-MM-DD", Orlando */
+  day: string;
+  /** Parky segments ("ap_silver_pass_usf_ioa_epic"); the day counts as open only when all are */
+  segments: string[];
+  /** "Matt & Heather" */
+  names: string;
+}
+
+export type Watch = LLWatch | WaitWatch | ReopenWatch | DownWatch | EpicWatch;
 
 /** What the server remembers per watch between polls (returned to the app on sync). */
 export interface WatchState {
@@ -50,6 +65,8 @@ export interface WatchState {
   fired?: boolean;
   /** down: the ride is down and we've said so — the next "operating" sends "back up" */
   isDown?: boolean;
+  /** epic: the day was open at the last check (alert again only after it fills and reopens) */
+  epicOpen?: boolean;
 }
 
 /** One ride from themeparks.wiki GET /entity/{parkId}/live */
@@ -149,6 +166,8 @@ export function evaluate(
   if (!entry) return { state };
 
   switch (watch.kind) {
+    case "epic":
+      return { state }; // evaluated by evaluateEpic against Parky's calendar
     case "ll": {
       const start = llAlertStart(watch, entry, state);
       if (start === undefined) return { state };
@@ -319,6 +338,10 @@ function validWatch(w: any): w is Watch {
     case "reopen":
     case "down":
       return true;
+    case "epic":
+      return typeof w.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.day) && str(w.names) &&
+        Array.isArray(w.segments) && w.segments.length > 0 && w.segments.length <= 10 &&
+        w.segments.every((s: unknown) => str(s, 80) && /^ap_[a-z0-9_]+$/.test(s as string));
     default:
       return false;
   }
@@ -338,4 +361,100 @@ export function parseSync(body: unknown, now: number): SyncRequest | string {
     .filter((w: Watch) => w.expiresAt > now)
     .slice(0, LIMITS.watchesPerDevice);
   return { deviceId: b.deviceId, token: b.token.toLowerCase(), environment: b.environment, timeZone, watches };
+}
+
+// MARK: - Epic Universe availability (Parky API) — mirrors EpicAvailability in the app
+
+export type EpicStatus = "open" | "full" | "blocked" | "unknown";
+/** day → segment → status, Epic Universe only */
+export type EpicTable = Record<string, Record<string, EpicStatus>>;
+
+export const PARKY = {
+  endpoint: "https://api.parkypass.com/v1/resorts/universal-orlando/park-availability",
+  /** Parky's Cache-Control is 5 minutes; never ask more often */
+  minIntervalSeconds: 300,
+  attribution: "Live data from parkypass.com",
+} as const;
+
+/** Parse GET /v1/resorts/universal-orlando/park-availability. */
+// deno-lint-ignore no-explicit-any -- third-party JSON, checked field by field
+export function parseParkyAvailability(body: any): EpicTable {
+  const out: EpicTable = {};
+  for (const day of Array.isArray(body?.days) ? body.days : []) {
+    if (typeof day?.date !== "string") continue;
+    for (const park of Array.isArray(day.parks) ? day.parks : []) {
+      if (park?.park_key !== "epic-universe") continue;
+      for (const s of Array.isArray(park.segments) ? park.segments : []) {
+        if (typeof s?.segment !== "string") continue;
+        const status: EpicStatus = s.blocked === true
+          ? "blocked"
+          : s.available === true
+          ? "open"
+          : s.fully_booked === true || s.available === false
+          ? "full"
+          : "unknown";
+        (out[day.date] ??= {})[s.segment] = status;
+      }
+    }
+  }
+  return out;
+}
+
+/** Open only when every member's pass is open that day. */
+export function epicCombined(day: string, segments: string[], table: EpicTable): EpicStatus {
+  if (segments.length === 0) return "unknown";
+  const each = segments.map((s) => table[day]?.[s] ?? "unknown");
+  if (each.includes("unknown")) return "unknown";
+  if (each.includes("blocked")) return "blocked";
+  if (each.every((s) => s === "open")) return "open";
+  return "full";
+}
+
+const dayMs = 86_400_000;
+const dayNumber = (d: string) => Date.parse(`${d}T12:00:00Z`) / dayMs;
+
+/** Request windows (≤ 31 days each, Parky's limit) covering the watched days. */
+export function parkyWindows(days: string[]): { start: string; count: number }[] {
+  const sorted = [...new Set(days)].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const out: { start: string; count: number }[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    const start = dayNumber(sorted[i]);
+    let last = start;
+    let j = i;
+    while (j < sorted.length && dayNumber(sorted[j]) - start <= 30) last = dayNumber(sorted[j++]);
+    out.push({ start: sorted[i], count: Math.round(last - start) + 1 });
+    i = j;
+  }
+  return out;
+}
+
+/** "Saturday, March 6" */
+export function epicSpokenDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(y, m - 1, d, 12)));
+}
+
+/** Same text as the app's EpicAvailability.alertBody. */
+export function epicAlertBody(day: string, names: string): string {
+  return `Pass Member reservations are open on ${epicSpokenDay(day)} for ${names}. ` +
+    `Book it in the Universal app, then tap Got It in ThrillTrack. ${PARKY.attribution}`;
+}
+
+/** Push once when the day turns open; an unknown check changes nothing. */
+export function evaluateEpic(watch: EpicWatch, status: EpicStatus, state: WatchState): Evaluation {
+  if (status === "unknown") return { state };
+  if (status !== "open") return { state: { ...state, epicOpen: false } };
+  if (state.epicOpen) return { state };
+  return {
+    state: { ...state, epicOpen: true },
+    push: {
+      title: "Epic Universe Is Open",
+      body: epicAlertBody(watch.day, watch.names),
+      threadId: "epic-universe",
+      collapseId: watch.id,
+      info: { [KEYS.deepLink]: "thrilltrack://settings" },
+    },
+  };
 }

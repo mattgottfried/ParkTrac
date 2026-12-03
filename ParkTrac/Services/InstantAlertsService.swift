@@ -219,7 +219,7 @@ final class MustDoDownService {
 
 /// One watch as the alert server (server/logic.ts) expects it. Field names must match.
 struct ServerWatch: Codable, Equatable {
-    enum Kind: String, Codable { case ll, wait, reopen, down }
+    enum Kind: String, Codable { case ll, wait, reopen, down, epic }
 
     var id: String
     var kind: Kind
@@ -238,6 +238,19 @@ struct ServerWatch: Codable, Equatable {
     // wait
     var threshold: Int?
     var accessPass: String?
+    // epic — Epic Universe watched day (server checks Parky's Pass Member calendar)
+    var day: String?
+    var segments: [String]?
+    var names: String?
+}
+
+/// A watched Epic Universe day, ready for the server (segments from `EpicAvailability.segment`).
+struct EpicWatchSnapshot {
+    var wishId: UUID
+    var day: String
+    var segments: [String]
+    var names: [String]
+    var watchId: String { "epic-\(wishId.uuidString)" }
 }
 
 /// What the app knows about a wait alert (a plain copy of `RideAlert`, so building the payload is pure).
@@ -268,6 +281,7 @@ enum InstantAlertsPayload {
 
     static func watches(ll: [LightningLaneWatch], alerts: [WaitAlertSnapshot], reopen: [ReopenWatch],
                         mustDo: [MustDoRide] = [],
+                        epic: [EpicWatchSnapshot] = [],
                         accessPass: (ParkGroup) -> AccessPass?, now: Date = .now,
                         calendar: Calendar = .current) -> [ServerWatch] {
         var out: [ServerWatch] = []
@@ -300,6 +314,15 @@ enum InstantAlertsPayload {
                 id: m.watchId, kind: .down, rideId: m.rideId, rideName: m.rideName, parkId: m.parkId,
                 parkName: m.parkName, resort: m.resortRaw,
                 expiresAt: now.addingTimeInterval(waitAlertLifetime).timeIntervalSince1970))
+        }
+        for e in epic where !e.segments.isEmpty {
+            // Until the end of the watched day (Orlando)
+            guard let noon = EpicDay.date(e.day), noon.addingTimeInterval(12 * 3600) > now else { continue }
+            out.append(ServerWatch(
+                id: e.watchId, kind: .epic, rideId: "epic-universe", rideName: "Epic Universe",
+                parkId: "parky:universal-orlando", parkName: "Universal Epic Universe",
+                resort: ParkGroup.universal.rawValue, expiresAt: noon.addingTimeInterval(12 * 3600).timeIntervalSince1970,
+                day: e.day, segments: e.segments, names: NameList.format(e.names)))
         }
         return out
     }
@@ -487,6 +510,11 @@ final class InstantAlertsService {
             alerts: alerts.map(\.snapshot),
             reopen: ReopenWatchService.shared.watches,
             mustDo: MustDoDownService.isEnabled ? MustDoDownService.shared.rides : [],
+            epic: EpicReservationService.shared.activeWishes.map {
+                EpicWatchSnapshot(wishId: $0.id, day: $0.day,
+                                  segments: EpicAvailabilityService.shared.segments(for: $0.memberKeys),
+                                  names: $0.memberNames)
+            },
             accessPass: AccessPass.held(at:))
         let body = InstantAlertsSyncRequest(deviceId: deviceId, token: token, environment: Self.environment,
                                             timeZone: TimeZone.current.identifier, watches: watches)

@@ -1,12 +1,13 @@
 // ThrillTrack alert server — Deno Deploy entry point.
 //
 // Every minute: fetch live data for parks that have active watches (themeparks.wiki),
-// evaluate each phone's watches, and send Apple push notifications.
+// evaluate each phone's watches, and send Apple push notifications. Epic Universe watches are
+// checked against Parky's copy of Universal's Pass Member calendar, at most every 5 minutes.
 // Every 10 minutes: record every ride's wait for the community history (history.ts).
 // See server/README.md for setup.
 
 import { ApnsClient } from "./apns.ts";
-import { createApp, fetchLiveFromThemeParks } from "./app.ts";
+import { createApp, fetchLiveFromThemeParks, fetchParkyAvailability } from "./app.ts";
 import { createHistory, fetchDestinationsFromThemeParks } from "./history.ts";
 import { createParking } from "./parking.ts";
 
@@ -17,6 +18,7 @@ if (!apns) console.warn("APNS_* env vars missing — polling runs but no pushes 
 const app = createApp({
   kv,
   fetchLive: fetchLiveFromThemeParks,
+  fetchEpic: fetchParkyAvailability,
   send: (token, environment, push) => apns ? apns.send(token, environment, push) : Promise.resolve("failed"),
 });
 

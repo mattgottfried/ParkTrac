@@ -122,3 +122,67 @@ Deno.test("payload puts custom keys at the top level", () => {
   assertEquals(p.rideId, "r1");
   assertEquals((p.aps as Record<string, unknown>).category, "C");
 });
+
+Deno.test("poll: epic watch pushes when Parky shows the day open, fetches Parky at most every 5 minutes", async () => {
+  const kv = await Deno.openKv(":memory:");
+  const sent: Push[] = [];
+  let calls = 0;
+  let open = false;
+  let t = T;
+  const app = createApp({
+    kv,
+    now: () => t,
+    fetchLive: () => Promise.resolve([]),
+    fetchEpic: () => {
+      calls++;
+      return Promise.resolve({ "2027-03-06": { ap_silver_pass_usf_ioa_epic: open ? "open" : "full" } });
+    },
+    send: (_t, _e, push) => {
+      sent.push(push);
+      return Promise.resolve("sent");
+    },
+  });
+  const res = await app.handler(
+    new Request("http://x/v1/sync", {
+      method: "POST",
+      body: JSON.stringify({
+        deviceId: "dev-1",
+        token,
+        environment: "production",
+        timeZone: "America/New_York",
+        watches: [{
+          id: "epic-w1",
+          kind: "epic",
+          rideId: "epic-universe",
+          rideName: "Epic Universe",
+          parkId: "parky:universal-orlando",
+          parkName: "Universal Epic Universe",
+          resort: "Universal Orlando",
+          expiresAt: T + 86_400,
+          day: "2027-03-06",
+          segments: ["ap_silver_pass_usf_ioa_epic"],
+          names: "Heather",
+        }],
+      }),
+    }),
+  );
+  assertEquals(res.status, 200);
+  await res.body?.cancel();
+
+  await app.poll();
+  assertEquals(sent.length, 0, "full: no push");
+  open = true;
+  t += 60;
+  await app.poll();
+  assertEquals(calls, 1, "cached for 5 minutes");
+  assertEquals(sent.length, 0);
+  t += 300;
+  await app.poll();
+  assertEquals(calls, 2);
+  assertEquals(sent.length, 1);
+  assertEquals(sent[0].title, "Epic Universe Is Open");
+  t += 300;
+  await app.poll();
+  assertEquals(sent.length, 1, "no repeat while it stays open");
+  kv.close();
+});

@@ -1,6 +1,21 @@
 // HTTP API + the every-minute poll, with storage/network injected so tests can fake them.
 
-import { evaluate, LIMITS, type LiveEntry, parseSync, type Push, type Watch, type WatchState } from "./logic.ts";
+import {
+  epicCombined,
+  type EpicTable,
+  evaluate,
+  evaluateEpic,
+  type Evaluation,
+  LIMITS,
+  type LiveEntry,
+  PARKY,
+  parkyWindows,
+  parseParkyAvailability,
+  parseSync,
+  type Push,
+  type Watch,
+  type WatchState,
+} from "./logic.ts";
 import type { SendResult } from "./apns.ts";
 
 export interface Device {
@@ -18,6 +33,8 @@ export interface Deps {
   kv: Deno.Kv;
   send: (token: string, environment: "sandbox" | "production", push: Push) => Promise<SendResult>;
   fetchLive: (parkId: string) => Promise<LiveEntry[] | undefined>;
+  /** Parky park-availability for Universal Orlando, Epic Universe only (optional — no Epic watches without it) */
+  fetchEpic?: (start: string, days: number) => Promise<EpicTable | undefined>;
   now?: () => number;
 }
 
@@ -43,6 +60,27 @@ export async function fetchLiveFromThemeParks(parkId: string): Promise<LiveEntry
     return undefined;
   }
 }
+
+/** Parky's copy of Universal's Pass Member calendar. Free; PARKY_KEY (optional) raises the limits. */
+export async function fetchParkyAvailability(start: string, days: number): Promise<EpicTable | undefined> {
+  try {
+    const url = `${PARKY.endpoint}?date=${encodeURIComponent(start)}&days=${days}`;
+    const key = Deno.env.get("PARKY_KEY");
+    const res = await fetch(url, {
+      headers: { "user-agent": "ThrillTrack-alerts/1.0", ...(key ? { "X-Parky-Key": key } : {}) },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      return undefined;
+    }
+    return parseParkyAvailability(await res.json());
+  } catch {
+    return undefined;
+  }
+}
+
+const epicCacheKey = ["parky", "universal-orlando"];
 
 export function createApp(deps: Deps) {
   const now = deps.now ?? (() => Date.now() / 1000);
@@ -128,6 +166,30 @@ export function createApp(deps: Deps) {
     return json({ error: "not found" }, 404);
   }
 
+  /**
+   * Parky's calendar for the watched days, fetched at most every 5 minutes (its Cache-Control) and
+   * kept in KV so every device and every isolate shares one copy. A failed fetch keeps the old copy.
+   */
+  async function epicAvailability(days: string[], t: number): Promise<EpicTable | undefined> {
+    if (!deps.fetchEpic) return undefined;
+    const cached = (await kv.get<{ fetchedAt: number; days: string[]; table: EpicTable }>(epicCacheKey)).value;
+    const wanted = [...new Set(days)].sort();
+    const covers = cached && wanted.every((d) => cached.days.includes(d));
+    if (cached && covers && t - cached.fetchedAt < PARKY.minIntervalSeconds) return cached.table;
+    const table: EpicTable = {};
+    let any = false;
+    for (const w of parkyWindows(wanted)) {
+      const part = await deps.fetchEpic(w.start, w.count);
+      if (part) {
+        any = true;
+        Object.assign(table, part);
+      }
+    }
+    if (!any) return cached?.table;
+    await kv.set(epicCacheKey, { fetchedAt: t, days: wanted, table });
+    return table;
+  }
+
   /** One pass: fetch each watched park once, evaluate every watch, push, save state. */
   async function poll(): Promise<{ parks: number; pushes: number }> {
     const t = now();
@@ -137,9 +199,15 @@ export function createApp(deps: Deps) {
     }
 
     const parkIds = new Set<string>();
+    const epicDays: string[] = [];
     for (const { device } of devices) {
-      for (const w of device.watches) if (w.expiresAt > t) parkIds.add(w.parkId);
+      for (const w of device.watches) {
+        if (w.expiresAt <= t) continue;
+        if (w.kind === "epic") epicDays.push(w.day);
+        else parkIds.add(w.parkId);
+      }
     }
+    const epicTable = epicDays.length ? await epicAvailability(epicDays, t) : undefined;
     const live = new Map<string, Map<string, LiveEntry>>();
     await Promise.all([...parkIds].map(async (parkId) => {
       const entries = await deps.fetchLive(parkId);
@@ -154,12 +222,24 @@ export function createApp(deps: Deps) {
       let unregistered = false;
 
       for (const watch of active) {
-        const entry = live.get(watch.parkId)?.get(watch.rideId);
-        if (!entry) continue;
         const key = stateKey(id, watch.id);
-        const state = (await kv.get<WatchState>(key)).value ?? {};
-        const result = evaluate(watch, entry, state, t, device.timeZone);
-        if (!result.push) continue;
+        let result: Evaluation;
+        if (watch.kind === "epic") {
+          if (!epicTable) continue;
+          const state = (await kv.get<WatchState>(key)).value ?? {};
+          result = evaluateEpic(watch, epicCombined(watch.day, watch.segments, epicTable), state);
+          if (!result.push) {
+            // Remember that it filled again, so a reopening alerts once more
+            if (result.state.epicOpen !== state.epicOpen) await kv.set(key, result.state);
+            continue;
+          }
+        } else {
+          const entry = live.get(watch.parkId)?.get(watch.rideId);
+          if (!entry) continue;
+          const state = (await kv.get<WatchState>(key)).value ?? {};
+          result = evaluate(watch, entry, state, t, device.timeZone);
+          if (!result.push) continue;
+        }
 
         const sent = await deps.send(device.token, device.environment, result.push);
         if (sent === "sent") {

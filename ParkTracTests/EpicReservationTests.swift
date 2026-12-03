@@ -148,4 +148,20 @@ final class EpicReservationTests: XCTestCase {
         XCTAssertFalse(EpicAvailability.shouldAlert(previous: .open, now: .open))
         XCTAssertFalse(EpicAvailability.shouldAlert(previous: .open, now: .full))
     }
+
+    func testEpicWatchesGoToTheServerUntilTheDayEnds() {
+        let wish = EpicWatchSnapshot(wishId: UUID(), day: "2027-03-06", segments: ["ap_silver_pass_usf_ioa_epic"],
+                                     names: ["Matt", "Heather"])
+        let before = EpicDay.date("2027-03-01")!
+        let watches = InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], epic: [wish],
+                                                   accessPass: { _ in nil }, now: before)
+        XCTAssertEqual(watches.count, 1)
+        XCTAssertEqual(watches.first?.kind, .epic)
+        XCTAssertEqual(watches.first?.id, wish.watchId)
+        XCTAssertEqual(watches.first?.day, "2027-03-06")
+        XCTAssertEqual(watches.first?.names, "Matt & Heather")
+        let after = EpicDay.date("2027-03-07")!
+        XCTAssertTrue(InstantAlertsPayload.watches(ll: [], alerts: [], reopen: [], epic: [wish],
+                                                   accessPass: { _ in nil }, now: after).isEmpty)
+    }
 }

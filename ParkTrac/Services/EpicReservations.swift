@@ -311,6 +311,7 @@ final class EpicReservationService {
                 self.wishes = Self.decodeWishes(data)
                 self.defaults.set(data, forKey: Self.wishKey)
                 self.rescheduleWishReminder()
+                Task { @MainActor in InstantAlertsService.shared.watchesChanged() }
             }
         }
     }
@@ -388,6 +389,7 @@ final class EpicReservationService {
             defaults.set(data, forKey: Self.wishKey)
         }
         rescheduleWishReminder()
+        Task { @MainActor in InstantAlertsService.shared.watchesChanged() }   // the server watches these
     }
 
     /// Earlier builds scheduled a daily 8 AM "go check" nudge; the availability watcher replaces it.
@@ -540,8 +542,9 @@ enum EpicAvailability {
     /// Notify once when a watched day becomes bookable.
     static func shouldAlert(previous: Status?, now: Status) -> Bool { now == .open && previous != .open }
 
+    /// Same text as `epicAlertBody` in server/logic.ts (with Parky's required credit).
     static func alertBody(day: String, names: [String]) -> String {
-        "Pass Member reservations are open on \(EpicDay.spoken(day)) for \(NameList.format(names)). Book it in the Universal app, then tap Got It in ThrillTrack."
+        "Pass Member reservations are open on \(EpicDay.spoken(day)) for \(NameList.format(names)). Book it in the Universal app, then tap Got It in ThrillTrack. \(attributionText)"
     }
 }
 
@@ -594,7 +597,9 @@ final class EpicAvailabilityService {
         for w in wishes {
             let now = status(for: w)
             let previous = last[w.id.uuidString].flatMap(EpicAvailability.Status.init(rawValue:))
-            if EpicAvailability.shouldAlert(previous: previous, now: now) { notify(w) }
+            // The alerts server pushes for this day within ~5 min; only alert here when it isn't covering
+            if EpicAvailability.shouldAlert(previous: previous, now: now),
+               !InstantAlertsService.shared.covers("epic-\(w.id.uuidString)") { notify(w) }
             last[w.id.uuidString] = now.rawValue
         }
         let live = Set(wishes.map(\.id.uuidString))
