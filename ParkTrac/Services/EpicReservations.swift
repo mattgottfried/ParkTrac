@@ -59,8 +59,8 @@ struct EpicReservation: Codable, Identifiable, Equatable {
 
 /// Epic Universe blockout dates by pass tier, inclusive day ranges. Silver and Bronze are read from
 /// Universal's official blockout calendar (… Pass USF/IOA/EPIC → Universal Epic Universe, checked
-/// Dec 3, 2026, through Dec 2027). Platinum and Gold: no Epic blockouts. No pass visits before
-/// Jan 4, 2027 for anyone.
+/// Dec 3, 2026, through Dec 2027). Platinum and Gold: no Epic blockouts (Gold checked on the same
+/// calendar). No pass visits before Jan 4, 2027 for anyone.
 /// The app warns rather than refuses — Universal can change dates.
 enum EpicBlockouts {
     struct Range: Equatable {
@@ -94,7 +94,7 @@ enum EpicBlockouts {
     }
 
     /// Whether a tier's dates were checked against Universal's own calendar.
-    static func isConfirmed(_ tier: UniversalPassTier) -> Bool { tier == .power || tier == .seasonal }
+    static func isConfirmed(_ tier: UniversalPassTier) -> Bool { tier != .select && tier != .none }
 
     static func isBlocked(_ day: String, tier: UniversalPassTier) -> Bool {
         day < firstPassDay || ranges(for: tier).contains { $0.contains(day) }
