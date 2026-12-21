@@ -14,12 +14,15 @@ struct NextUpCard: View {
         if let plan = itineraries.active(for: resort) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Next Up", systemImage: "sparkles")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.tint)
+                    Label("NEXT UP", systemImage: "sparkles")
+                        .font(.caption.weight(.heavy))
+                        .tracking(2)
+                        .foregroundStyle(Theme.accent)
                     Spacer()
                     Text("\(plan.doneIds.count) of \(plan.rides.count) done")
-                        .font(.caption)
+                        .font(Theme.figure(13, weight: .semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                         .foregroundStyle(.secondary)
                 }
 
@@ -33,7 +36,7 @@ struct NextUpCard: View {
                 if let stop = itineraries.nextStop {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(stop.title)
-                            .font(.title3.weight(.bold))
+                            .font(Theme.display(22))
                             .lineLimit(2)
                         Text(detail(for: stop))
                             .font(.subheadline)
@@ -51,7 +54,7 @@ struct NextUpCard: View {
                                     .font(.subheadline.weight(.semibold))
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.green)
+                            .tint(Theme.gain)
 
                             Button {
                                 itineraries.skip(rideId)
@@ -113,9 +116,8 @@ struct NextUpCard: View {
                     }
                 }
             }
-            .padding(14)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.accentColor.opacity(0.35), lineWidth: 1))
+            .cardStyle(padding: 16)
+            .flowingBorder(Theme.accent, radius: Theme.Radius.card)
         }
     }
 

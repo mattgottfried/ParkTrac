@@ -11,11 +11,15 @@ struct WeatherCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Weather", systemImage: "cloud.sun.fill")
-                .font(.headline).foregroundStyle(.blue)
+            HStack(spacing: 10) {
+                IconBadge(symbol: "cloud.sun.fill", tint: Theme.upcoming, size: 30)
+                Text("Weather").font(Theme.display(20))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
             if isLoading {
-                ProgressView().frame(maxWidth: .infinity)
+                ThinkingOrb(size: 20).frame(maxWidth: .infinity)
             } else if let w = weather {
                 HStack(spacing: 20) {
                     VStack(spacing: 4) {
@@ -45,9 +49,7 @@ struct WeatherCardView: View {
                 Text("Weather unavailable").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding()
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .cardStyle()
         .task { await loadWeather() }
         .onChange(of: resort) { _, _ in Task { await loadWeather() } }
     }

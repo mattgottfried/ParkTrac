@@ -71,10 +71,7 @@ struct WaitAccuracyCard: View {
                     }
                 }
             }
-            .padding()
-            .background(appState.selectedResort.theme.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: .black.opacity(appState.selectedResort.theme.cardShadowOpacity), radius: 6, x: 0, y: 2)
+            .cardStyle()
         }
     }
 

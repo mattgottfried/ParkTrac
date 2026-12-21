@@ -45,10 +45,42 @@ struct SettingsView: View {
         }
     }
 
+    private var syncShort: String {
+        switch PersistenceController.storageMode {
+        case .cloud: return "iCloud"
+        case .localOnly: return "Local"
+        case .inMemory: return "Temporary"
+        }
+    }
+
+    /// Navy hero: where you are, how your data syncs, and the quickest way to switch resorts.
+    private var settingsHero: some View {
+        HeroCard(
+            eyebrow: "ThrillTrack",
+            title: appState.selectedResort.shortName,
+            pills: [
+                HeroPill(value: "\(allRideLogs.count)", label: "Rides Logged"),
+                HeroPill(value: syncShort, label: "Sync"),
+                HeroPill(value: appVersion, label: "Version"),
+            ]
+        ) {
+            Button { appState.showResortPicker = true } label: {
+                HeroButtonLabel(title: "Switch Resort", systemImage: "arrow.left.arrow.right")
+            }
+            .buttonStyle(.jelly(ripple: .white, radius: 14))
+        }
+    }
+
     var body: some View {
         @Bindable var state = appState
         NavigationStack {
             Form {
+                Section {
+                    settingsHero
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
                 // MARK: Resort
                 Section {
                     HStack {
@@ -294,8 +326,8 @@ struct SettingsView: View {
                     }
                 }
             }
+            .canvasBackground()
             .navigationTitle("Settings")
-            .toolbarBackground(.visible, for: .navigationBar)
         }
     }
 

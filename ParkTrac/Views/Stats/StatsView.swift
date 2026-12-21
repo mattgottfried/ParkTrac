@@ -96,29 +96,20 @@ struct StatsView: View {
             ScrollView {
                 VStack(spacing: 16) {
 
-                    // My Dining link (moved from tab bar)
-                    NavigationLink(destination: MyDiningView()) {
-                        Label("My Dining Log", systemImage: "fork.knife")
-                            .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 4)
-                    }
-                    .padding(.horizontal)
+                    statsHero
 
-                    // Trip countdown + checklist + yen converter
-                    NavigationLink(destination: TripPlannerView()) {
-                        HStack {
-                            Label("Trip Planner", systemImage: "airplane")
-                            Spacer()
-                            if let text = TripService.shared.countdownText {
-                                Text(text).font(.caption).foregroundStyle(.secondary)
-                            }
+                    // My Dining log (moved from tab bar) + trip countdown / checklist / yen converter
+                    HStack(spacing: 12) {
+                        NavigationLink(destination: MyDiningView()) {
+                            linkCard(title: "My Dining Log", detail: "Reservations & meals",
+                                     systemImage: "fork.knife", tint: .orange)
                         }
-                        .font(.subheadline.weight(.medium))
-                        .padding(.vertical, 4)
+                        NavigationLink(destination: TripPlannerView()) {
+                            linkCard(title: "Trip Planner", detail: TripService.shared.countdownText ?? "Dates & checklist",
+                                     systemImage: "airplane", tint: Theme.upcoming)
+                        }
                     }
-                    .padding(.horizontal)
-                    .padding(.bottom, 4)
+                    .buttonStyle(.jelly(ripple: Theme.accent, radius: Theme.Radius.medium + 2))
 
                     // Restaurants card
                     statsCard(title: "Restaurants", systemImage: "fork.knife", color: .orange) {
@@ -215,9 +206,11 @@ struct StatsView: View {
 
                     // Wait Accuracy card
                     WaitAccuracyCard()
+                        .riseIn()
 
                     // Weather card
                     WeatherCardView(resort: appState.selectedResort)
+                        .riseIn()
 
                     // Spending card
                     spendingCard
@@ -229,15 +222,17 @@ struct StatsView: View {
 
                         // Crowd Calendar card
                         CrowdCalendarCard(resort: appState.selectedResort)
+                            .riseIn()
                     }
 
                     // Badges teaser
                     badgesTeaser
                 }
-                .padding(.horizontal)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
+                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.top, 8)
+                .padding(.bottom, Theme.Space.section)
             }
+            .background(Theme.canvas.ignoresSafeArea())
             .navigationTitle("Stats")
             // Opened by thrilltrack://dining (e.g. the dining Live Activity)
             .navigationDestination(isPresented: Binding(
@@ -247,11 +242,48 @@ struct StatsView: View {
                 MyDiningView()
             }
             .navigationBarTitleDisplayMode(.large)
-            .toolbarBackground(.visible, for: .navigationBar)
         }
     }
 
     // MARK: - Sub-views
+
+    /// Navy hero: lifetime rides at this resort, a way into the Ride Counter, and the year at a glance.
+    private var statsHero: some View {
+        HeroCard(
+            eyebrow: appState.selectedResort.shortName,
+            title: "Your Park Story",
+            figure: "\(resortRideLogs.count)",
+            figureCaption: resortRideLogs.count == 1 ? "ride logged" : "rides logged",
+            pills: [
+                HeroPill(value: "\(rideLogsThisYear.count)", label: "This Year"),
+                HeroPill(value: "\(visitDays.count)", label: "Visits"),
+                HeroPill(value: "\(earnedBadges.count)/\(allBadges.count)", label: "Badges"),
+            ]
+        ) {
+            NavigationLink { RideCounterView() } label: {
+                HeroButtonLabel(title: "Ride Counter", systemImage: "figure.jumprope")
+            }
+            .buttonStyle(.jelly(ripple: .white, radius: 14))
+        }
+    }
+
+    private func linkCard(title: String, detail: String, systemImage: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            IconBadge(symbol: systemImage, tint: tint, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(Theme.display(17))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .cardStyle(padding: 14, radius: Theme.Radius.medium + 2)
+    }
 
     private func statsCard<Content: View>(
         title: String,
@@ -260,15 +292,16 @@ struct StatsView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(title, systemImage: systemImage)
-                .font(.headline)
-                .foregroundStyle(color)
+            HStack(spacing: 10) {
+                IconBadge(symbol: systemImage, tint: color, size: 30)
+                Text(title).font(Theme.display(20))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             content()
         }
-        .padding()
-        .background(appState.selectedResort.theme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(appState.selectedResort.theme.cardShadowOpacity), radius: 6, x: 0, y: 2)
+        .cardStyle()
+        .riseIn()
     }
 
     private func categoryRow(restaurants: [BucketRestaurant]) -> some View {
@@ -334,12 +367,16 @@ struct StatsView: View {
 
     private func rideStatChip(value: String, label: String, color: Color) -> some View {
         VStack(spacing: 3) {
-            Text(value).font(.title3.weight(.bold)).foregroundStyle(color)
+            Text(value)
+                .font(Theme.figure(22))
+                .foregroundStyle(color)
+                .monospacedDigit()
+                .contentTransition(.numericText())
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
     }
 
     private var spendingCard: some View {
@@ -390,9 +427,10 @@ struct StatsView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background(Color.mint, in: RoundedRectangle(cornerRadius: 10))
+                    .background(LinearGradient(colors: [Color.mint, Theme.teal], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.jelly(ripple: .white, radius: 14))
             }
         }
     }
@@ -400,13 +438,14 @@ struct StatsView: View {
     @ViewBuilder
     private var badgesTeaser: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Badges", systemImage: "trophy.fill")
-                    .font(.headline)
-                    .foregroundStyle(.yellow)
+            HStack(spacing: 10) {
+                IconBadge(symbol: "trophy.fill", tint: Theme.accent, size: 30)
+                Text("Badges").font(Theme.display(20))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 NavigationLink("See All") { BadgesView() }
-                    .font(.subheadline)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
             }
 
             Text("\(earnedBadges.count) of \(allBadges.count) earned")
@@ -436,15 +475,14 @@ struct StatsView: View {
                                     .multilineTextAlignment(.center)
                                     .frame(width: 64)
                             }
+                            .carousel3D()
                         }
                     }
                     .padding(.horizontal, 2)
                 }
             }
         }
-        .padding()
-        .background(appState.selectedResort.theme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(appState.selectedResort.theme.cardShadowOpacity), radius: 6, x: 0, y: 2)
+        .cardStyle()
+        .riseIn()
     }
 }

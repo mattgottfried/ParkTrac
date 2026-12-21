@@ -1,44 +1,13 @@
-New since the last build
-
-The illustrated park map is gone — the Wait Times map is back to Standard and Satellite.
-
-Epic Universe reservations (Settings → Annual Passes → Epic Universe Reservations):
-- Pass Members: your pass plus anyone you add (e.g. Heather) with their own tier and an "Includes Epic Universe" switch.
-- Reservations Held: each person's "N of 2 held".
-- Add Reservation (+): warns if someone's blocked out, already holds two, or has no Epic — warnings only.
-- Blockout dates per person, matching Universal's calendar (Silver: Mar 15 – 27 and Dec 18 – 31, 2027; Bronze's longer list).
-- Watching for a Spot: dates you want but couldn't get, with live Open/Full/Blocked status per person (via parkypass.com); a push within ~5 minutes when one opens for everyone going. "Got It" turns it into a reservation.
-- Siri: "Log an Epic Universe reservation in ThrillTrack" and "When is our next Epic Universe day in ThrillTrack".
-- A 7 PM reminder the night before, and an "Epic Universe reservation today" line in My Day.
-
-Car locator: CityWalk's North Garage matches the new signs — Trolls 1, E.T. 2, Shrek 3, Minions 4, Transformers 5, each with that floor's rows.
-
-Pass Savings for more than one person: add Heather under Pass Holders, set her passes, and switch with "Whose Pass". Logging a visit asks whose passes were used (each gets the ticket value) and whose pass parked (default you). Purchases ask whose pass got the discount. Older entries count as yours.
-
-Faster wait times: Disney World and Universal Orlando waits, status and Lightning Lane returns now come through your alerts server with Parky's data (about a minute fresher); alerts use it too. A "Live data from parkypass.com" link shows where it's used. Japan unchanged; falls back automatically if the server is down.
-
-More from Parky:
-- Single rider waits at Universal ("Single Rider 10m").
-- Ride reliability on ride pages ("Up 94% · about 3 outages a week · usually back in ~25 min").
-- Lightning/storm heads-up on the map panel; high risk routes the live plan indoors, plus a "Lightning Nearby" push once per park per day.
-- Log a Visit fills in the real gate price for that date and park.
-- Predicted waits by hour for today and future days now drive the Wait Forecast, Tip Board, Smart Planner and live plan.
-- Crowd Calendar: the next 30 days use Parky's forecast (tap a day for each park's level and notes like party nights).
-- Crowd Calendar → Party & Event Nights: on-sale/sold-out nights; tap the bell on a sold-out night for a push if tickets come back.
-- Tip Board: today's Lightning Lane Multi/Premier Pass or Express price per park. Trip Planner → Lightning Lane & Express Prices: each trip day, per park.
-- Settings → My Disney Resort Hotel: then My Day at Disney shows the next bus to each park (live from Disney's bus tracking), and Siri: "When's the next bus in ThrillTrack".
-- Bucket List hotel pages: Availability for 7 nights from any date up to ~4 months out — sold out or the lowest rate.
-- Smart Planner and the live plan move rides that break down a lot earlier in the day.
-
-Japan resorts are hidden: the resort picker shows only Walt Disney World and Universal Orlando. Settings → Show Japan Resorts brings them back with everything you logged.
-
-Faster launch: waits appear park by park as each loads, and no longer stall on Wi-Fi that blocks the alerts server.
+NEW LOOK — ThrillTrack has a new design: warm gold accents, deep navy headers, serif titles and softer cards, in light and dark mode.
 
 What to check:
-- Heather as Silver with Epic on a March 20, 2027 reservation — it should warn only for her.
-- A third reservation for one person warns they hold two.
-- Smart Planner for a day next week — times should look realistic.
-- Crowd Calendar days in the next few weeks show "Forecast N of 10".
-- Pick your hotel and check the bus times against the My Disney Experience app.
-- Settings → Show Japan Resorts is off: the resort picker shows only Orlando; turn it on and Tokyo/USJ return with your history.
-- Cold-launch the app: rides should appear within a couple of seconds, park by park.
+• Stats: a navy header at the top shows your total rides at this resort, a gold "Ride Counter" button, and This Year / Visits / Badges pills. My Dining Log and Trip Planner are now two cards side by side. The cards rise into place as you scroll and squish slightly when tapped.
+• My Day: a navy header with today's date, rides logged today, a gold "Smart Planner" button, and Planned / Return Passes / In Party pills. Section titles use the new serif type.
+• Bucket List: a navy header with the percent of this resort's list checked off, plus Dining / Hotels / Characters counts.
+• Settings: a navy header with your resort, a gold "Switch Resort" button, and Rides Logged / Sync / Version pills.
+• Next Up (live plan, on Wait Times and My Day): now a card with a gold light that travels around its border.
+• Loading wait times, the weather card and Apple Intelligence planning now show a glowing orb instead of the spinner.
+• The app's tint is now gold at every resort (it used to follow the resort's colours).
+• Ride cards and stats cards use the new card colour.
+
+Please look at both a Disney resort (light) and a Universal resort (dark), and tell me anything that looks off: text hard to read, cramped headers on a small phone, or a button that stopped working. With Reduce Motion on, the animations should stand still.

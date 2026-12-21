@@ -92,6 +92,8 @@
 		AA00000000000000000001C9 /* HistoricalWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001CA /* HistoricalWeather.swift */; };
 		AA00000000000000000001B6 /* DayRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001B7 /* DayRecapView.swift */; };
 		AA0000000000000000000137 /* HeightCheckerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000136 /* HeightCheckerView.swift */; };
+		AA00000000000000000001DD /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001DE /* Theme.swift */; };
+		AA00000000000000000001DF /* Effects.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001E0 /* Effects.swift */; };
 		AA00000000000000000001C3 /* TipCalculatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001C4 /* TipCalculatorView.swift */; };
 		AA0000000000000000000139 /* TodayBlockOutBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000138 /* TodayBlockOutBanner.swift */; };
 		AA000000000000000000013C /* AnnualPassView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000013B /* AnnualPassView.swift */; };
@@ -253,6 +255,8 @@
 		AA00000000000000000001C8 /* VacationCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VacationCalendarView.swift; sourceTree = "<group>"; };
 		AA00000000000000000001B7 /* DayRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayRecapView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000136 /* HeightCheckerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeightCheckerView.swift; sourceTree = "<group>"; };
+		AA00000000000000000001DE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		AA00000000000000000001E0 /* Effects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Effects.swift; sourceTree = "<group>"; };
 		AA00000000000000000001C4 /* TipCalculatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipCalculatorView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000138 /* TodayBlockOutBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayBlockOutBanner.swift; sourceTree = "<group>"; };
 		AA000000000000000000013B /* AnnualPassView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnualPassView.swift; sourceTree = "<group>"; };
@@ -465,6 +469,7 @@
 				AA000000000000000000013A /* Planner */,
 				AA0000000000000000000150 /* Home */,
 				AA0000000000000000000176 /* Onboarding */,
+				AA00000000000000000001E1 /* Design */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -560,6 +565,15 @@
 				AA00000000000000000001C6 /* RopeDropPlanView.swift */,
 			);
 			path = Planner;
+			sourceTree = "<group>";
+		};
+		AA00000000000000000001E1 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				AA00000000000000000001DE /* Theme.swift */,
+				AA00000000000000000001E0 /* Effects.swift */,
+			);
+			path = Design;
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000150 /* Home */ = {
@@ -828,6 +842,8 @@
 				AA00000000000000000001C7 /* VacationCalendarView.swift in Sources */,
 				AA00000000000000000001B6 /* DayRecapView.swift in Sources */,
 				AA0000000000000000000137 /* HeightCheckerView.swift in Sources */,
+				AA00000000000000000001DD /* Theme.swift in Sources */,
+				AA00000000000000000001DF /* Effects.swift in Sources */,
 				AA00000000000000000001C3 /* TipCalculatorView.swift in Sources */,
 				AA0000000000000000000139 /* TodayBlockOutBanner.swift in Sources */,
 				AA000000000000000000013C /* AnnualPassView.swift in Sources */,
