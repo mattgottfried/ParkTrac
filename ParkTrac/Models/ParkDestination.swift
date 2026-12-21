@@ -135,8 +135,8 @@ enum ParkGroup: String, CaseIterable, Identifiable {
                 primaryColor: Color(red: 0/255, green: 60/255, blue: 113/255),
                 accentColor: Color(red: 253/255, green: 185/255, blue: 19/255),
                 annotationTextColor: .white,
-                cardBackground: Color(.systemBackground),
-                cardShadowOpacity: 0.08,
+                cardBackground: Theme.card,
+                cardShadowOpacity: 0.06,
                 preferredColorScheme: .light,
                 tabBarTint: Color(red: 0/255, green: 60/255, blue: 113/255)
             )
@@ -145,7 +145,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
                 primaryColor: Color(red: 20/255, green: 20/255, blue: 20/255),
                 accentColor: Color(red: 252/255, green: 190/255, blue: 17/255),
                 annotationTextColor: .white,
-                cardBackground: Color(.secondarySystemGroupedBackground),
+                cardBackground: Theme.card,
                 cardShadowOpacity: 0.0,
                 preferredColorScheme: .dark,
                 tabBarTint: Color(red: 252/255, green: 190/255, blue: 17/255)
@@ -156,8 +156,8 @@ enum ParkGroup: String, CaseIterable, Identifiable {
                 primaryColor: Color(red: 0/255, green: 112/255, blue: 187/255),
                 accentColor: Color(red: 236/255, green: 112/255, blue: 160/255),
                 annotationTextColor: .white,
-                cardBackground: Color(.systemBackground),
-                cardShadowOpacity: 0.08,
+                cardBackground: Theme.card,
+                cardShadowOpacity: 0.06,
                 preferredColorScheme: .light,
                 tabBarTint: Color(red: 0/255, green: 112/255, blue: 187/255)
             )
@@ -167,7 +167,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
                 primaryColor: Color(red: 0/255, green: 56/255, blue: 147/255),
                 accentColor: Color(red: 252/255, green: 190/255, blue: 17/255),
                 annotationTextColor: .white,
-                cardBackground: Color(.secondarySystemGroupedBackground),
+                cardBackground: Theme.card,
                 cardShadowOpacity: 0.0,
                 preferredColorScheme: .dark,
                 tabBarTint: Color(red: 252/255, green: 190/255, blue: 17/255)

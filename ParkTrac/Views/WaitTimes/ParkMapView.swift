@@ -496,7 +496,7 @@ struct ParkMapView: View {
                 .padding(.horizontal)
 
                 if viewModel.isLoadingParks {
-                    ProgressView().padding(.vertical, 4)
+                    ThinkingOrb(size: 12).padding(.vertical, 4)
                 } else if !viewModel.currentParks.isEmpty {
                     HStack(spacing: 8) {
                         // Park: follows the map as you zoom; pick one to fly there
@@ -1047,7 +1047,7 @@ struct ParkMapView: View {
                 }
             }
             Spacer()
-            if viewModel.isLoading { ProgressView() }
+            if viewModel.isLoading { ThinkingOrb(size: 12) }
         }
         .padding(.horizontal).padding(.bottom, 6)
     }
@@ -1461,7 +1461,13 @@ struct ParkMapView: View {
                               resort: viewModel.selectedGroup,
                               parkName: { id in viewModel.currentParks.first { $0.id == id }?.name ?? "" })
             } else if viewModel.isLoadingParks || (viewModel.isLoading && viewModel.allRides.isEmpty) {
-                ProgressView("Loading…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 14) {
+                    ThinkingOrb(size: 24)
+                    Text("Loading wait times…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let errorMsg = viewModel.errorMessage, viewModel.allRides.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)

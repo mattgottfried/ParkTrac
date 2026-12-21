@@ -58,9 +58,7 @@ struct CrowdCalendarCard: View {
                 }
             }
         }
-        .padding()
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .cardStyle()
         .task { await CrowdHistoryService.shared.refreshIfNeeded(resort: resort) }
     }
 }

@@ -209,7 +209,10 @@ struct SmartPlannerView: View {
             // Rides
             if viewModel.isLoading {
                 Section("Rides") {
-                    ProgressView("Loading wait times…")
+                    HStack(spacing: 10) {
+                        ThinkingOrb(size: 12)
+                        Text("Loading wait times…").foregroundStyle(.secondary)
+                    }
                 }
             } else if !availableRides.isEmpty {
                 Section {
@@ -326,8 +329,8 @@ struct SmartPlannerView: View {
     // MARK: - Generating phase
 
     private var generatingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
+        VStack(spacing: 18) {
+            ThinkingOrb(size: 28)
             Text(PlannerAI.isAvailable ? "Apple Intelligence is planning your day…" : "Building your schedule…")
                 .font(.subheadline).foregroundStyle(.secondary)
         }
@@ -715,7 +718,7 @@ struct SmartPlannerView: View {
                         .submitLabel(.send)
                         .onSubmit { Task { await refine() } }
                     if isRefining {
-                        ProgressView()
+                        ThinkingOrb(size: 12)
                     } else {
                         Button {
                             Task { await refine() }

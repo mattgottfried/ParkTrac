@@ -73,7 +73,7 @@ struct ContentView: View {
                     .tag(AppTab.settings)
             }
             .preferredColorScheme(appState.selectedResort.theme.preferredColorScheme)
-            .tint(appState.selectedResort.theme.tabBarTint)
+            .tint(Theme.accent)
         }
         .overlay(alignment: .bottom) {
             // Sits just above the tab bar
@@ -371,7 +371,7 @@ private struct LaunchResortView: View {
                 Spacer()
 
                 HStack(spacing: 8) {
-                    if isLoading { ProgressView().tint(.white) }
+                    if isLoading { ThinkingOrb(size: 12) }
                     Text(isLoading ? "Loading wait times…" : "Wait times ready")
                         .font(.footnote.weight(.medium))
                 }

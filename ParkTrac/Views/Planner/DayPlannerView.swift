@@ -248,8 +248,34 @@ struct DayPlannerView: View {
         }
     }
 
+    /// Navy hero: today's date, rides logged so far, the Smart Planner and the day at a glance.
+    private var dayHero: some View {
+        let partySize = 1 + appState.namedPartyMembers.count + appState.todayGuestNames.count
+        return HeroCard(
+            eyebrow: "\(appState.selectedResort.shortName) · Today",
+            title: Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()),
+            figure: "\(todaysTimedRides.count)",
+            figureCaption: todaysTimedRides.count == 1 ? "ride today" : "rides today",
+            pills: [
+                HeroPill(value: "\(planItems.count)", label: "Planned"),
+                HeroPill(value: "\(llPasses.count)", label: "Return Passes"),
+                HeroPill(value: "\(partySize)", label: "In Party"),
+            ]
+        ) {
+            Button { showSmartPlanner = true } label: {
+                HeroButtonLabel(title: "Smart Planner", systemImage: "wand.and.stars")
+            }
+            .buttonStyle(.jelly(ripple: .white, radius: 14))
+        }
+    }
+
     private var content: some View {
         List {
+            Section {
+                dayHero
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
             if appState.selectedResort == .universal, let epic = EpicReservationService.shared.reservation(on: EpicDay.key(.now)) {
                 Section {
                     Label("Epic Universe reservation today · \(NameList.format(epic.memberNames))", systemImage: "ticket.fill")
@@ -479,7 +505,7 @@ struct DayPlannerView: View {
                     }
                 }
             } header: {
-                Text("Who's Coming?")
+                ListSectionHeader(title: "Who's Coming?")
             }
 
             // Car locator (sheet lives in ContentView)
@@ -501,7 +527,7 @@ struct DayPlannerView: View {
                     }
                 }
             } header: {
-                Text("Parking")
+                ListSectionHeader(title: "Parking")
             }
 
             if appState.selectedResort == .disney, !busHotel.isEmpty {
@@ -520,7 +546,7 @@ struct DayPlannerView: View {
                         .buttonStyle(.bordered)
                 }
             } else if !planItems.isEmpty {
-                Section("Today's Plan") {
+                Section {
                     ForEach(planItems) { item in
                         PlanItemRow(item: item, liveWait: liveWait(for: item))
                             .swipeActions(edge: .trailing) {
@@ -530,6 +556,8 @@ struct DayPlannerView: View {
                             }
                     }
                     .onMove { from, to in movePlanItems(planItems, from: from, to: to) }
+                } header: {
+                    ListSectionHeader(title: "Today's Plan", count: planItems.count)
                 }
             }
 
@@ -537,6 +565,7 @@ struct DayPlannerView: View {
         }
         // A pass leaves the list when marked Done (swipe or button)
         .sensoryFeedback(.success, trigger: llPasses.count) { old, new in new < old }
+        .canvasBackground()
         .navigationTitle("My Day")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
