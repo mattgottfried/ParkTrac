@@ -251,7 +251,36 @@ let allSeedRestaurants: [SeedRestaurant] = [
     SeedRestaurant(name: "VIVO Italian Kitchen", park: "CityWalk", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Whakawaiwai Eats", park: "Volcano Bay", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Wimpy's", park: "Islands of Adventure", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
-    SeedRestaurant(name: "Wine Riffs", park: "Hard Rock Hotel", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0)
+    SeedRestaurant(name: "Wine Riffs", park: "Hard Rock Hotel", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
+
+    // MARK: - Universal Orlando – Epic Universe
+    // Names from the park's live dining list (Dec 2026). Pickup windows, Starbucks and the
+    // popcorn/Butterbeer/drink carts are left out on purpose.
+    SeedRestaurant(name: "Atlantic", park: "Epic Universe", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Bar Moonshine™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Bar Zenith", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Café L'Air De La Sirène™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "CelesTiki", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Comet Dogs", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Das Stakehaus", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "De Lacey's Cottage", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Frosty Moon", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Hooligan's Grog & Gruel", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Le Gobelet Noir™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Mead Hall", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Meteor Astropub", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Pizza Moon", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Satellite Shakes", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Spit Fyre Grill", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Star Sui Bao", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "The Blue Dragon Pan-Asian Restaurant", park: "Epic Universe", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "The Bubbly Barrel", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "The Burning Blade Tavern", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "The Oak & Star Tavern", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "The Plastered Owl", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Toadstool Cafe™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Turbo-Boost Treats", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "Yoshi's Snack Island™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0)
 ]
 
 

@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct HotelListView: View {
+    @Binding var selectedTab: BucketTab
     @Environment(AppState.self) private var appState
     @Query(sort: \HotelStay.hotelName) private var allHotels: [HotelStay]
     @State private var selectedHotel: HotelStay?
@@ -50,19 +51,12 @@ struct HotelListView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            BucketProgressView(
-                visited: resortHotels.filter(\.isVisited).count,
-                total: resortHotels.count,
-                label: "Hotels Stayed",
-                color: .purple
-            )
-            .padding(.horizontal)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+        List {
+            BucketListHeader(selectedTab: $selectedTab)
 
             hotelStatsStrip
                 .padding(.bottom, 8)
+                .bucketHeaderRow()
 
             if resortHotels.isEmpty {
                 ContentUnavailableView {
@@ -73,7 +67,8 @@ struct HotelListView: View {
                     Button("Add Hotel") { showAddSheet = true }
                         .buttonStyle(.borderedProminent)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .bucketHeaderRow()
             } else if filtered.isEmpty {
                 ContentUnavailableView {
                     Label("No Matches", systemImage: "line.3.horizontal.decrease.circle")
@@ -86,18 +81,19 @@ struct HotelListView: View {
                     }
                     .buttonStyle(.bordered)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .bucketHeaderRow()
             } else {
-                List {
-                    ForEach(filtered) { hotel in
-                        HotelRow(hotel: hotel)
-                            .contentShape(Rectangle())
-                            .onTapGesture { selectedHotel = hotel }
-                    }
+                ForEach(filtered) { hotel in
+                    HotelRow(hotel: hotel)
+                        .contentShape(Rectangle())
+                        .onTapGesture { selectedHotel = hotel }
+                        .listRowBackground(Color.clear)
                 }
-                .listStyle(.plain)
             }
         }
+        .listStyle(.plain)
+        .canvasBackground()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
