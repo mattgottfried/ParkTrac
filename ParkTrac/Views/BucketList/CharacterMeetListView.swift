@@ -6,6 +6,7 @@ import PhotosUI
 /// `allCharacterAppearances` (`CharacterData.swift`) the same way restaurants and hotels are
 /// seeded — insert-only, keyed by character + park, so custom entries always survive.
 struct CharacterMeetListView: View {
+    @Binding var selectedTab: BucketTab
     @Environment(AppState.self) private var appState
     @Query(sort: \CharacterMeet.character) private var allCharacters: [CharacterMeet]
     @State private var searchText: String = ""
@@ -32,55 +33,48 @@ struct CharacterMeetListView: View {
     private var hasActiveFilters: Bool { metFilter != .all }
 
     var body: some View {
-        VStack(spacing: 0) {
-            BucketProgressView(
-                visited: resortCharacters.filter(\.isMet).count,
-                total: resortCharacters.count,
-                label: "Characters Met",
-                color: .purple
-            )
-            .padding(.horizontal)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+        List {
+            BucketListHeader(selectedTab: $selectedTab)
 
-            Group {
-                if !searchText.isEmpty && filtered.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if resortCharacters.isEmpty {
-                    // Nothing at this resort yet (the seeded list is Orlando-only)
-                    ContentUnavailableView {
-                        Label("No Characters Yet", systemImage: "star.circle")
-                    } description: {
-                        Text("Add the characters you want to meet at \(appState.selectedResort.shortName).")
-                    } actions: {
-                        Button("Add Character") { showAddSheet = true }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if filtered.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Matches", systemImage: "line.3.horizontal.decrease.circle")
-                    } description: {
-                        Text("No characters match the current filter.")
-                    } actions: {
-                        Button("Clear Filters") { metFilter = .all }
-                            .buttonStyle(.bordered)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List {
-                        ForEach(filtered) { character in
-                            CharacterMeetRow(character: character)
-                                .contentShape(Rectangle())
-                                .onTapGesture { selected = character }
-                        }
-                    }
-                    .listStyle(.plain)
+            if !searchText.isEmpty && filtered.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+                    .frame(maxWidth: .infinity, minHeight: 280)
+                    .bucketHeaderRow()
+            } else if resortCharacters.isEmpty {
+                // Nothing at this resort yet (the seeded list is Orlando-only)
+                ContentUnavailableView {
+                    Label("No Characters Yet", systemImage: "star.circle")
+                } description: {
+                    Text("Add the characters you want to meet at \(appState.selectedResort.shortName).")
+                } actions: {
+                    Button("Add Character") { showAddSheet = true }
+                        .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .bucketHeaderRow()
+            } else if filtered.isEmpty {
+                ContentUnavailableView {
+                    Label("No Matches", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("No characters match the current filter.")
+                } actions: {
+                    Button("Clear Filters") { metFilter = .all }
+                        .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .bucketHeaderRow()
+            } else {
+                ForEach(filtered) { character in
+                    CharacterMeetRow(character: character)
+                        .contentShape(Rectangle())
+                        .onTapGesture { selected = character }
+                        .listRowBackground(Color.clear)
                 }
             }
-            .searchable(text: $searchText, prompt: "Search characters")
         }
+        .listStyle(.plain)
+        .canvasBackground()
+        .searchable(text: $searchText, prompt: "Search characters")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

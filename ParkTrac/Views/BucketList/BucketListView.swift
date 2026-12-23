@@ -21,16 +21,40 @@ enum BucketSortOrder: String, CaseIterable {
 }
 
 struct BucketListView: View {
-    @Environment(AppState.self) private var appState
     @State private var selectedTab: BucketTab = .restaurants
+
+    var body: some View {
+        NavigationStack {
+            // Each list draws `BucketListHeader` as its first row, so the header scrolls away
+            // with the content and the list gets the whole screen.
+            Group {
+                switch selectedTab {
+                case .restaurants:
+                    BucketRestaurantListView(selectedTab: $selectedTab)
+                case .hotels:
+                    HotelListView(selectedTab: $selectedTab)
+                case .characters:
+                    CharacterMeetListView(selectedTab: $selectedTab)
+                }
+            }
+            .navigationTitle("Bucket List")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+/// First row of every Bucket List checklist: a compact navy hero (how much of this resort's
+/// list is checked off, per category) and the category picker.
+struct BucketListHeader: View {
+    @Binding var selectedTab: BucketTab
+    @Environment(AppState.self) private var appState
     @Query private var restaurants: [BucketRestaurant]
     @Query private var hotels: [HotelStay]
     @Query private var characters: [CharacterMeet]
 
     private var resort: String { appState.selectedResort.rawValue }
 
-    /// Navy hero: how much of this resort's bucket list is checked off, per category.
-    private var bucketHero: some View {
+    private var hero: some View {
         let r = restaurants.filter { $0.resort == resort }
         let h = hotels.filter { $0.resort == resort }
         let c = characters.filter { $0.resort == resort }
@@ -39,9 +63,7 @@ struct BucketListView: View {
         let percent = total == 0 ? 0 : Int((Double(done) / Double(total) * 100).rounded())
         return HeroCard(
             eyebrow: appState.selectedResort.shortName,
-            title: "Bucket List",
-            figure: "\(percent)%",
-            figureCaption: "checked off",
+            title: "\(percent)% checked off",
             pills: [
                 HeroPill(value: "\(r.filter(\.isVisited).count)/\(r.count)", label: "Dining"),
                 HeroPill(value: "\(h.filter(\.isVisited).count)/\(h.count)", label: "Hotels"),
@@ -51,33 +73,27 @@ struct BucketListView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                bucketHero
-                    .padding(.horizontal, Theme.Space.gutter)
-                    .padding(.top, 4)
-
-                Picker("Category", selection: $selectedTab) {
-                    ForEach(BucketTab.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.vertical, 12)
-
-                switch selectedTab {
-                case .restaurants:
-                    BucketRestaurantListView()
-                case .hotels:
-                    HotelListView()
-                case .characters:
-                    CharacterMeetListView()
+        VStack(spacing: 12) {
+            hero
+            Picker("Category", selection: $selectedTab) {
+                ForEach(BucketTab.allCases, id: \.self) { tab in
+                    Text(tab.rawValue).tag(tab)
                 }
             }
-            .background(Theme.canvas.ignoresSafeArea())
-            .navigationTitle("Bucket List")
-            .navigationBarTitleDisplayMode(.inline)
+            .pickerStyle(.segmented)
         }
+        .padding(.horizontal, Theme.Space.gutter)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+        .bucketHeaderRow()
+    }
+}
+
+extension View {
+    /// A full-width list row with no separator or background, for headers and empty states.
+    func bucketHeaderRow() -> some View {
+        listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
     }
 }

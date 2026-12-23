@@ -22,4 +22,12 @@ final class SeedDataTests: XCTestCase {
         let keys = allSeedRestaurants.map { "\($0.name)|\($0.park)" }
         XCTAssertEqual(keys.count, Set(keys).count, "duplicate name+park in allSeedRestaurants")
     }
+
+    func testEpicUniverseRestaurantsAreSeeded() {
+        let epic = allSeedRestaurants.filter { $0.park == "Epic Universe" }
+        XCTAssertEqual(epic.count, 25)
+        XCTAssertTrue(epic.allSatisfy { $0.resort == ParkGroup.universal.rawValue })
+        XCTAssertEqual(Set(epic.filter { $0.category == "Table Service" }.map(\.name)),
+                       ["Atlantic", "The Blue Dragon Pan-Asian Restaurant"])
+    }
 }

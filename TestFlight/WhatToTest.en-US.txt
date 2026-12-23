@@ -3,7 +3,8 @@ NEW LOOK — ThrillTrack has a new design: warm gold accents, deep navy headers,
 What to check:
 • Stats: a navy header at the top shows your total rides at this resort, a gold "Ride Counter" button, and This Year / Visits / Badges pills. My Dining Log and Trip Planner are now two cards side by side. The cards rise into place as you scroll and squish slightly when tapped.
 • My Day: a navy header with today's date, rides logged today, a gold "Smart Planner" button, and Planned / Return Passes / In Party pills. Section titles use the new serif type.
-• Bucket List: a navy header with the percent of this resort's list checked off, plus Dining / Hotels / Characters counts.
+• Bucket List: a compact navy header with the percent of this resort's list checked off, plus Dining / Hotels / Characters counts. The header now scrolls away with the list, so the list fills the whole screen instead of being stuck at the bottom. Check all three categories, search, filters and the + button.
+• Bucket List at Universal: 25 Epic Universe restaurants and bars added (Atlantic, The Blue Dragon, Mead Hall, Toadstool Cafe and more). Search "Epic" to see them all; search now matches park names too. Your existing ratings and visits should be unchanged.
 • Settings: a navy header with your resort, a gold "Switch Resort" button, and Rides Logged / Sync / Version pills.
 • Next Up (live plan, on Wait Times and My Day): now a card with a gold light that travels around its border.
 • Loading wait times, the weather card and Apple Intelligence planning now show a glowing orb instead of the spinner.

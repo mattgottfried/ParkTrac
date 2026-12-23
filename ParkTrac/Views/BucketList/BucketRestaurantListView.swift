@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct BucketRestaurantListView: View {
+    @Binding var selectedTab: BucketTab
     @Environment(AppState.self) private var appState
     @Query(sort: \BucketRestaurant.name) private var allRestaurants: [BucketRestaurant]
     @State private var searchText: String = ""
@@ -19,7 +20,11 @@ struct BucketRestaurantListView: View {
 
     private var filtered: [BucketRestaurant] {
         resortRestaurants
-            .filter { searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) }
+            .filter {
+                searchText.isEmpty
+                    || $0.name.localizedCaseInsensitiveContains(searchText)
+                    || $0.park.localizedCaseInsensitiveContains(searchText)
+            }
             .filter {
                 switch visitedFilter {
                 case .all: return true
@@ -45,61 +50,55 @@ struct BucketRestaurantListView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            BucketProgressView(
-                visited: resortRestaurants.filter(\.isVisited).count,
-                total: resortRestaurants.count,
-                label: "Restaurants Visited",
-                color: .orange
-            )
-            .padding(.horizontal)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+        List {
+            BucketListHeader(selectedTab: $selectedTab)
 
             statsStrip
                 .padding(.bottom, 8)
+                .bucketHeaderRow()
 
-            Group {
-                if !searchText.isEmpty && filtered.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if resortRestaurants.isEmpty {
-                    // Nothing at this resort yet (e.g. Japan — the seeded list is Orlando-only)
-                    ContentUnavailableView {
-                        Label("No Restaurants Yet", systemImage: "fork.knife")
-                    } description: {
-                        Text("Add the places you want to try at \(appState.selectedResort.shortName).")
-                    } actions: {
-                        Button("Add Restaurant") { showAddSheet = true }
-                            .buttonStyle(.borderedProminent)
+            if !searchText.isEmpty && filtered.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+                    .frame(maxWidth: .infinity, minHeight: 280)
+                    .bucketHeaderRow()
+            } else if resortRestaurants.isEmpty {
+                // Nothing at this resort yet (e.g. Japan — the seeded list is Orlando-only)
+                ContentUnavailableView {
+                    Label("No Restaurants Yet", systemImage: "fork.knife")
+                } description: {
+                    Text("Add the places you want to try at \(appState.selectedResort.shortName).")
+                } actions: {
+                    Button("Add Restaurant") { showAddSheet = true }
+                        .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .bucketHeaderRow()
+            } else if filtered.isEmpty {
+                ContentUnavailableView {
+                    Label("No Matches", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("No restaurants match the current filters.")
+                } actions: {
+                    Button("Clear Filters") {
+                        visitedFilter = .all
+                        categoryFilter = nil
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if filtered.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Matches", systemImage: "line.3.horizontal.decrease.circle")
-                    } description: {
-                        Text("No restaurants match the current filters.")
-                    } actions: {
-                        Button("Clear Filters") {
-                            visitedFilter = .all
-                            categoryFilter = nil
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List {
-                        ForEach(filtered) { restaurant in
-                            BucketRestaurantRow(restaurant: restaurant)
-                                .contentShape(Rectangle())
-                                .onTapGesture { selectedRestaurant = restaurant }
-                        }
-                    }
-                    .listStyle(.plain)
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .bucketHeaderRow()
+            } else {
+                ForEach(filtered) { restaurant in
+                    BucketRestaurantRow(restaurant: restaurant)
+                        .contentShape(Rectangle())
+                        .onTapGesture { selectedRestaurant = restaurant }
+                        .listRowBackground(Color.clear)
                 }
             }
-            .searchable(text: $searchText, prompt: "Search restaurants")
         }
+        .listStyle(.plain)
+        .canvasBackground()
+        .searchable(text: $searchText, prompt: "Search restaurants or parks")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

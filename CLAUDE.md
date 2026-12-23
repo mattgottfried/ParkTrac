@@ -57,7 +57,7 @@ Every push to `claude/vigilant-lamport-6DitA` triggers an Xcode Cloud archive + 
 ### Five-Tab Structure (`ContentView.swift`)
 1. **Wait Times** — `ParkMapView` — full-screen MapKit map with live ride wait time pins + a bottom panel listing rides/shows
 2. **My Day** — `DayPlannerView` — today's plan (rides, dining, Lightning Lane windows, guests)
-3. **Bucket List** — `BucketListView` — restaurants/hotels checklists with filters, sort, custom entries, and photos
+3. **Bucket List** — `BucketListView` — restaurants/hotels/characters checklists with filters, sort, custom entries, and photos. Each list is one full-screen `List` whose first row is `BucketListHeader` (hero + category picker), so the header scrolls away — don't pin content above the list
 4. **Stats** — `StatsView` — hub linking dining log (`MyDiningView`), ride counter, spending, crowd calendar, badges, etc.
 5. **Settings** — `SettingsView` — prefs, resort switch, passes, tools, storage/sync status
 
