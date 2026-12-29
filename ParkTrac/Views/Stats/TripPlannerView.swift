@@ -56,6 +56,18 @@ struct TripPlannerView: View {
             TextField("Trip name", text: binding(\.name, trip))
             DatePicker("Starts", selection: binding(\.startDate, trip), displayedComponents: .date)
             DatePicker("Ends", selection: binding(\.endDate, trip), in: trip.startDate..., displayedComponents: .date)
+            DisclosureGroup("Resorts: \(NameList.format(trip.resorts.map(\.shortName)))") {
+                ForEach(ParkGroup.allCases.filter { ParkGroup.visible().contains($0) || trip.resorts.contains($0) }) { resort in
+                    Toggle(isOn: Binding(
+                        get: { trip.resorts.contains(resort) },
+                        set: { on in trips.update { $0.setResort(resort, included: on) } }
+                    )) {
+                        Label(resort.shortName, systemImage: resort.systemImage)
+                    }
+                    // A trip always has at least one resort
+                    .disabled(trip.resorts == [resort])
+                }
+            }
             NavigationLink {
                 VacationCalendarView(trip: trip)
             } label: {
@@ -138,7 +150,7 @@ struct TripPlannerView: View {
         let start = Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: .now)) ?? .now
         let end = Calendar.current.date(byAdding: .day, value: 4, to: start) ?? start
         trips.save(Trip(name: "Orlando", startDate: start, endDate: end,
-                        resortsRaw: ParkGroup.orlando.map(\.rawValue), checklist: []))
+                        resortsRaw: ParkGroup.passResorts.map(\.rawValue), checklist: []))
     }
 
     private func startJapanTrip() {

@@ -42,6 +42,8 @@ struct WaitTimePredictionService {
             return "Best times: Be at the gate well before opening — lines build early — or the last 2 hours"
         case .universalJapan:
             return "Best times: Before opening or the last hour; Super Nintendo World may need an area timed-entry ticket"
+        case .seaworld:
+            return "Best times: The first hour after open, or the last hour before close"
         }
     }
 

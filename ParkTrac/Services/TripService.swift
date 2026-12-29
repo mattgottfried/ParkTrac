@@ -15,6 +15,15 @@ struct Trip: Codable, Equatable {
     var resorts: [ParkGroup] { resortsRaw.compactMap(ParkGroup.init(rawValue:)) }
     var isJapan: Bool { resorts.contains { !$0.isOrlando } }
 
+    /// Add or remove a resort; the last one can't be removed.
+    mutating func setResort(_ resort: ParkGroup, included: Bool) {
+        if included {
+            if !resortsRaw.contains(resort.rawValue) { resortsRaw.append(resort.rawValue) }
+        } else if resorts != [resort] {
+            resortsRaw.removeAll { $0 == resort.rawValue }
+        }
+    }
+
     struct ChecklistItem: Codable, Equatable, Identifiable {
         var id = UUID()
         var title: String

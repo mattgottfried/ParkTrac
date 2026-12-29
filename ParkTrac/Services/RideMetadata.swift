@@ -135,12 +135,14 @@ enum HeightFormat {
 // MARK: - Lookup
 
 enum RideMetadata {
-    /// The metadata table for a resort. Orlando shares one table (both resorts' names are unique).
+    /// The metadata table for a resort. Disney World and Universal
+    /// Orlando share one table (their names are unique).
     static func catalog(for resort: ParkGroup) -> [String: RideInfo] {
         switch resort {
         case .disney, .universal: return rideMetadata
         case .tokyoDisney:        return tokyoDisneyRideMetadata
         case .universalJapan:     return universalJapanRideMetadata
+        case .seaworld:           return seaWorldRideMetadata
         }
     }
 
@@ -197,6 +199,8 @@ enum RideMetadata {
         .tokyoDisney: Set(["Space Mountain", "Big Thunder Mountain"].map { RideMetadata.normalize($0) }),
         .universalJapan: Set(["Hollywood Dream – The Ride", "Space Fantasy – The Ride", "Flying Dinosaur"]
             .map { RideMetadata.normalize($0) }),
+        .seaworld: Set(["Mako", "Manta", "Kraken", "Pipeline: The Surf Coaster", "Ice Breaker", "Penguin Trek"]
+            .map { RideMetadata.normalize($0) }),
     ]
 
     /// True once every one of a resort's named coasters has been ridden at least once.
@@ -207,7 +211,8 @@ enum RideMetadata {
     }
 
     static func hasSingleRider(name: String, resort: ParkGroup) -> Bool {
-        guard resort != .disney, resort != .tokyoDisney else { return false }   // Disney parks don't run single rider
+        // Disney parks don't run single rider; SeaWorld doesn't publish any
+        guard resort.brand == .universal else { return false }
         let key = normalize(name)
         return singleRiderRides.contains(key) || singleRiderRides.contains(where: { $0.count >= 10 && key.contains($0) })
     }
@@ -569,4 +574,43 @@ let universalJapanRideMetadata: [String: RideInfo] = [
     "Jurassic Park - The Ride": RideInfo(heightCm: 107, thrill: .moderate, type: .water),
     "Despicable Me Minion Mayhem": RideInfo(heightCm: 102, thrill: .moderate, type: .simulator),
     "Jaws":                    RideInfo(heightCm: nil, thrill: .family,    type: .water),
+]
+
+// MARK: - SeaWorld Orlando & Aquatica
+
+/// Minimum heights from seaworld.com / aquatica.com ride pages and accessibility guides (Dec 2026);
+/// Penguin Trek, KareKare Curl, Taumata Racer, Ray Rush and Walhalla Wave partly from guide sites.
+/// The number is the shortest guest who can ride at all, with a companion (14+) if the ride
+/// allows one. nil = no minimum with a companion. Slides whose height couldn't be confirmed
+/// (Whanau Way, Walkabout Waters, Turi's Kid Cove) are left out rather than shown as "No req".
+/// `lightningLane` = takes SeaWorld's Quick Queue.
+let seaWorldRideMetadata: [String: RideInfo] = [
+    // SeaWorld Orlando
+    "Mako":                    RideInfo(heightInches: 54, thrill: .extreme,    type: .coaster,   lightningLane: true),
+    "Manta":                   RideInfo(heightInches: 54, thrill: .extreme,    type: .coaster,   lightningLane: true),
+    "Kraken":                  RideInfo(heightInches: 54, thrill: .extreme,    type: .coaster,   lightningLane: true),
+    "Pipeline: The Surf Coaster": RideInfo(heightInches: 54, thrill: .extreme, type: .coaster,   lightningLane: true),
+    "Ice Breaker":             RideInfo(heightInches: 48, thrill: .thrilling,  type: .coaster,   lightningLane: true),
+    "Penguin Trek":            RideInfo(heightInches: 42, thrill: .moderate,   type: .coaster,   lightningLane: true),
+    "Infinity Falls":          RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: true),
+    "Journey to Atlantis":     RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: true),
+    "Expedition Odyssey Fire & Ice": RideInfo(heightInches: 39, thrill: .family, type: .simulator, lightningLane: true),
+    "Super Grover's Box Car Derby": RideInfo(heightInches: 38, thrill: .family, type: .coaster,  lightningLane: false),
+    "Abby's Flower Tower":     RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
+    "Cookie Drop":             RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
+    "Slimey's Slider":         RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
+    "Elmo's Choo Choo Train":  RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
+
+    // Aquatica Orlando
+    "Ihu's Breakaway Falls":   RideInfo(heightInches: 48, thrill: .extreme,    type: .water,     lightningLane: false),
+    "KareKare Curl":           RideInfo(heightInches: 48, thrill: .thrilling,  type: .water,     lightningLane: false),
+    "Riptide Race":            RideInfo(heightInches: 42, thrill: .thrilling,  type: .water,     lightningLane: false),
+    "Omaka Rocka":             RideInfo(heightInches: 42, thrill: .thrilling,  type: .water,     lightningLane: false),
+    "Ray Rush":                RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
+    "Reef Plunge":             RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
+    "Taumata Racer":           RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
+    "Walhalla Wave":           RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
+    "Tassie's Underwater Twist": RideInfo(heightInches: nil, thrill: .moderate, type: .water,    lightningLane: false),
+    "Roa's Rapids":            RideInfo(heightInches: nil, thrill: .family,    type: .water,     lightningLane: false),
+    "Loggerhead Lane":         RideInfo(heightInches: nil, thrill: .family,    type: .water,     lightningLane: false),
 ]

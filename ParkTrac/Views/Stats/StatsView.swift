@@ -215,12 +215,13 @@ struct StatsView: View {
                     // Spending card
                     spendingCard
 
-                    // Annual-pass savings and the US-holiday crowd calendar are Orlando-only
-                    if appState.selectedResort.isOrlando {
-                        // Pass Savings card
+                    // Annual-pass savings: Disney World and Universal Orlando
+                    if appState.selectedResort.hasPassTools {
                         passSavingsCard
+                    }
 
-                        // Crowd Calendar card
+                    // The US-holiday crowd calendar is Orlando-only
+                    if appState.selectedResort.isOrlando {
                         CrowdCalendarCard(resort: appState.selectedResort)
                             .riseIn()
                     }

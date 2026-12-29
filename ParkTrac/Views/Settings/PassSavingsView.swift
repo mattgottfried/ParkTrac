@@ -1050,7 +1050,7 @@ struct AddVisitSavingSheet: View {
         switch selectedResort {
         case .disney:
             return TicketPriceService.disneyPrice(for: date, park: disneyPark)
-        case .tokyoDisney, .universalJapan:
+        case .tokyoDisney, .universalJapan, .seaworld:
             return nil
         case .universal:
             if let p = TicketPriceService.universalPrice(for: date, park: universalPark) {
@@ -1065,7 +1065,7 @@ struct AddVisitSavingSheet: View {
     private var priceFooter: String {
         if parkyPrice != nil { return "Disney's / Universal's current gate price for this date. Edit if needed." }
         switch selectedResort {
-        case .tokyoDisney, .universalJapan:
+        case .tokyoDisney, .universalJapan, .seaworld:
             return "Enter the ticket value manually."
         case .disney:
             if lookupPrice != nil {
@@ -1097,7 +1097,7 @@ struct AddVisitSavingSheet: View {
             Form {
                 Section("Resort") {
                     Picker("Resort", selection: $selectedResort) {
-                        ForEach(ParkGroup.orlando) { group in
+                        ForEach(ParkGroup.passResorts) { group in
                             Text(group.rawValue).tag(group)
                         }
                     }
@@ -1232,7 +1232,7 @@ struct AddVisitSavingSheet: View {
                 }
             }
             .onAppear {
-                selectedResort = appState.selectedResort
+                selectedResort = appState.selectedResort.hasPassTools ? appState.selectedResort : .disney
                 applyPrice()
                 selectedHolders = Set(eligibleHolders.map(\.key))
             }

@@ -41,7 +41,7 @@ Deno.cron("poll watched parks", "* * * * *", async () => {
   if (pushes > 0) console.log(`poll: ${parks} parks, ${pushes} pushes`);
 });
 
-// Community wait history: every ride at the four resorts, every 10 minutes
+// Community wait history: every ride at the five resorts, every 10 minutes
 const history = createHistory({
   kv,
   fetchLive: fetchLiveFromThemeParks,

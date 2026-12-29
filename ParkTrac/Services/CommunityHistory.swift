@@ -1,7 +1,7 @@
 import Foundation
 
 /// Typical waits by hour from the ThrillTrack server's community history (`server/history.ts`):
-/// every ride at the four resorts is recorded every 10 minutes, all day, whether or not anyone
+/// every ride at every resort the app covers is recorded every 10 minutes, all day, whether or not anyone
 /// has the app open. `RideProfile.waitsByHour` uses it for hours this phone has no history of
 /// its own, so the Wait Forecast, Smart Planner and Tip Board get real per-ride curves.
 struct CommunityHistorySummary: Codable, Equatable {

@@ -30,6 +30,10 @@ private struct ResortPalette {
             top = Color(red: 0.06, green: 0.05, blue: 0.06)
             bottom = Color(red: 0.50, green: 0.06, blue: 0.10)
             accent = Color(red: 1.0, green: 0.75, blue: 0.25)
+        case "SeaWorld Orlando":
+            top = Color(red: 0.02, green: 0.12, blue: 0.24)
+            bottom = Color(red: 0.0, green: 0.40, blue: 0.50)
+            accent = Color(red: 1.0, green: 0.62, blue: 0.45)
         default:
             top = .black
             bottom = Color(white: 0.12)

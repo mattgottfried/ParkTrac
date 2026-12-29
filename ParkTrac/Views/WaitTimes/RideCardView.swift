@@ -109,6 +109,7 @@ struct RideCardView: View {
         }
         if isDown { return (text: "Temporarily down", icon: "wrench.and.screwdriver", color: .orange) }
         if ride.status == "UNKNOWN" { return (text: "No signal — wait time unknown", icon: "wifi.slash", color: .secondary) }
+        if ride.isUnposted { return (text: "This park doesn't post ride waits", icon: "clock.badge.questionmark", color: .secondary) }
         if !ride.isOperating { return (text: ride.statusDisplay, icon: "moon.zzz", color: .secondary) }
         if let delta = usualDelta {
             let sign = delta > 0 ? "+" : ""
@@ -214,7 +215,7 @@ struct WaitTile: View {
 
     var color: Color {
         if isDown { return .orange }
-        if isUnknown { return .gray }
+        if isUnknown || ride.isUnposted { return .gray }
         if !ride.isOperating { return .red }
         guard ride.waitMinutes != nil else { return .gray }
         return waitTimeColor(minutes: ride.waitMinutes, isOperating: ride.isOperating, status: ride.status)
@@ -239,6 +240,11 @@ struct WaitTile: View {
                 Image(systemName: "wifi.slash")
                     .font(.system(size: numberSize * 0.8))
                 Text("No Signal")
+                    .font(.caption2.weight(.bold))
+            } else if ride.isUnposted {
+                Image(systemName: "clock.badge.questionmark")
+                    .font(.system(size: numberSize * 0.8))
+                Text("No Info")
                     .font(.caption2.weight(.bold))
             } else if !ride.isOperating {
                 Image(systemName: "xmark")

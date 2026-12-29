@@ -10,6 +10,7 @@ final class ResortTests: XCTestCase {
         XCTAssertEqual(ParkGroup.universal.rawValue, "Universal Orlando")
         XCTAssertEqual(ParkGroup.tokyoDisney.rawValue, "Tokyo Disney Resort")
         XCTAssertEqual(ParkGroup.universalJapan.rawValue, "Universal Studios Japan")
+        XCTAssertEqual(ParkGroup.seaworld.rawValue, "SeaWorld Orlando")
     }
 
     func testBrandAndRegion() {
@@ -17,7 +18,8 @@ final class ResortTests: XCTestCase {
         XCTAssertEqual(ParkGroup.universalJapan.brand, .universal)
         XCTAssertTrue(ParkGroup.disney.isOrlando)
         XCTAssertFalse(ParkGroup.tokyoDisney.isOrlando)
-        XCTAssertEqual(ParkGroup.orlando, [.disney, .universal])
+        XCTAssertEqual(ParkGroup.orlando, [.disney, .universal, .seaworld])
+        XCTAssertEqual(ParkGroup.passResorts, [.disney, .universal])
     }
 
     func testTimeZoneAndCurrency() {
@@ -30,6 +32,7 @@ final class ResortTests: XCTestCase {
     func testOnlyOrlandoHasHardcodedDestinationIds() {
         XCTAssertNotNil(ParkGroup.disney.destinationId)
         XCTAssertNotNil(ParkGroup.universal.destinationId)
+        XCTAssertNotNil(ParkGroup.seaworld.destinationId)
         XCTAssertNil(ParkGroup.tokyoDisney.destinationId)
         XCTAssertNil(ParkGroup.universalJapan.destinationId)
     }

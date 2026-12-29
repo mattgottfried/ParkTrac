@@ -63,6 +63,8 @@ struct BookReturnTimeSheet: View {
             return [.priorityPass, .premierAccess]
         case .universalJapan:
             return [.expressPass]
+        case .seaworld:
+            return []   // Quick Queue has no return times (the Return button is hidden too)
         }
     }
 

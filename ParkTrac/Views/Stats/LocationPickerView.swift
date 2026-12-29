@@ -87,6 +87,8 @@ struct LocationPickerView: View {
     @State private var searchText = ""
 
     private var isDisney: Bool { resort == ParkGroup.disney.rawValue }
+    /// SeaWorld has a restaurant list but no shop list, and no AP discounts here
+    private var isSeaWorld: Bool { resort == ParkGroup.seaworld.rawValue }
     /// Japan resorts get a plain park list — the curated shop/restaurant lists are Orlando's
     private var japanParks: [String]? {
         switch ParkGroup(rawValue: resort) {
@@ -103,6 +105,8 @@ struct LocationPickerView: View {
         if category == "Food" {
             let restaurants = allSeedRestaurants.filter { $0.resort == resort }
             return Array(Set(restaurants.map(\.park))).sorted()
+        } else if isSeaWorld {
+            return ["SeaWorld Orlando", "Aquatica Orlando", "Discovery Cove Orlando"]
         } else if category == "Merchandise" {
             let dict = isDisney ? disneyMerchLocations : universalMerchLocations
             return Array(dict.keys).sorted()
@@ -126,7 +130,7 @@ struct LocationPickerView: View {
                 .map(\.name)
                 .sorted()
             return ["Outdoor Cart / Quick Grab"] + base
-        } else if category == "Merchandise" {
+        } else if category == "Merchandise" && !isSeaWorld {
             let dict = isDisney ? disneyMerchLocations : universalMerchLocations
             return dict[park] ?? []
         } else {
@@ -161,10 +165,10 @@ struct LocationPickerView: View {
     private var parkList: some View {
         List(parks, id: \.self) { park in
             Button {
-                if category == "Food" || category == "Merchandise" {
+                if !locations(for: park).isEmpty {
                     drillPark = park
                 } else {
-                    // For other categories, just set the park and close
+                    // No list of places to pick from: just set the park and close
                     selectedPark = park
                     selectedLocation = park
                     dismiss()
@@ -174,7 +178,7 @@ struct LocationPickerView: View {
                     Text(park)
                         .foregroundStyle(.primary)
                     Spacer()
-                    if category == "Food" || category == "Merchandise" {
+                    if !locations(for: park).isEmpty {
                         Image(systemName: "chevron.right")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -207,7 +211,9 @@ struct LocationPickerView: View {
                         }
                     }
                     Spacer()
-                    if eligible {
+                    if isSeaWorld {
+                        EmptyView()
+                    } else if eligible {
                         Label("AP eligible", systemImage: "checkmark.circle.fill")
                             .font(.caption2)
                             .foregroundStyle(.green)
@@ -228,7 +234,7 @@ struct LocationPickerView: View {
     // Disney food: only table-service and character dining qualify.
     // Disney merchandise: all curated store locations qualify.
     private func isEligible(location: String, park: String) -> Bool {
-        if location == "Outdoor Cart / Quick Grab" { return false }
+        if isSeaWorld || location == "Outdoor Cart / Quick Grab" { return false }
 
         if resort == ParkGroup.universal.rawValue {
             return true  // all Universal owned/operated locations are AP eligible

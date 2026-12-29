@@ -1306,7 +1306,7 @@ struct ParkMapView: View {
     private var displayedRides: [DisplayRide] {
         viewModel.filteredRides.filter { ride in
             if showMustDoOnly && !appState.wishList.contains(ride.id) { return false }
-            if hideClosed && !ride.isOperating { return false }
+            if hideClosed && !ride.isOperating && !ride.isUnposted { return false }
             if maxWait > 0 {
                 guard ride.isOperating else { return false }
                 if let m = ride.waitMinutes, m > maxWait { return false }

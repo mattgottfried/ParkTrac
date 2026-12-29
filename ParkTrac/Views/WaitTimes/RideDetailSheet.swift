@@ -322,6 +322,7 @@ struct RideDetailSheet: View {
             return (text: "Good time to ride · \(goodTime.shortText)", icon: "arrow.down.circle.fill", color: .green)
         }
         if ride.status == "DOWN" { return (text: "Temporarily down", icon: "wrench.and.screwdriver", color: .orange) }
+        if ride.isUnposted { return (text: "This park doesn't post ride waits", icon: "clock.badge.questionmark", color: .secondary) }
         if !ride.isOperating { return (text: ride.statusDisplay, icon: "moon.zzz", color: .secondary) }
         return nil
     }
@@ -341,8 +342,11 @@ struct RideDetailSheet: View {
                          icon: activeAlert == nil ? "bell.badge" : "bell.fill", tint: .blue) {
                 showAlertSheet = true
             }
-            actionButton("Return", icon: "clock.badge.checkmark", tint: .teal) {
-                showBookReturnSheet = true
+            // SeaWorld has no return times to log
+            if parkGroup != .seaworld {
+                actionButton("Return", icon: "clock.badge.checkmark", tint: .teal) {
+                    showBookReturnSheet = true
+                }
             }
         }
     }
@@ -383,7 +387,7 @@ struct RideDetailSheet: View {
     private var alertsSection: some View {
         VStack(spacing: 10) {
             // Down or closed: offer a one-shot "tell me when it's back up"
-            if !ride.isOperating || ReopenWatchService.shared.watch(for: ride.id) != nil {
+            if (!ride.isOperating && !ride.isUnposted) || ReopenWatchService.shared.watch(for: ride.id) != nil {
                 reopenWatchRow
             }
             if let alert = activeAlert {
@@ -497,8 +501,10 @@ struct RideDetailSheet: View {
                     systemImage: info.type.systemImage,
                     color: .indigo
                 )
-                // Japan's return passes come from live data (shown above), not this table
-                if parkGroup.isOrlando {
+                // Japan's return passes come from live data (shown above), not this table. At
+                // SeaWorld only the rides known to take Quick Queue get a chip — Aquatica sells
+                // its own, so "Standby Only" would be a guess.
+                if parkGroup.isOrlando && (parkGroup != .seaworld || info.lightningLane) {
                     infoChip(
                         label: info.lightningLane ? parkGroup.returnPassNames.section : "Standby Only",
                         systemImage: info.lightningLane ? "bolt.fill" : "person.2.fill",

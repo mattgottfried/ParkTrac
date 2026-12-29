@@ -9,24 +9,30 @@ enum ParkGroup: String, CaseIterable, Identifiable {
     case universal = "Universal Orlando"
     case tokyoDisney = "Tokyo Disney Resort"
     case universalJapan = "Universal Studios Japan"
+    /// SeaWorld Orlando, Aquatica and Discovery Cove
+    case seaworld = "SeaWorld Orlando"
 
     var id: String { rawValue }
 
-    enum Brand { case disney, universal }
+    enum Brand { case disney, universal, seaworld }
 
     var brand: Brand {
         switch self {
         case .disney, .tokyoDisney:        return .disney
         case .universal, .universalJapan:  return .universal
+        case .seaworld:                    return .seaworld
         }
     }
 
     var isDisneyBrand: Bool { brand == .disney }
-    /// Orlando-only features: ticket prices, annual passes / blockouts, US crowd calendar,
-    /// seeded restaurants & hotels, AP discounts, Lightning Lane / DAS / AAP.
-    var isOrlando: Bool { self == .disney || self == .universal }
+    /// In Orlando: Eastern time, dollars, inches, US crowd calendar, always visible.
+    var isOrlando: Bool { Self.orlando.contains(self) }
+    /// Ticket prices, annual passes / blockouts and AP discounts — Disney World and Universal
+    /// Orlando only (SeaWorld's passes aren't modelled).
+    var hasPassTools: Bool { Self.passResorts.contains(self) }
 
-    static let orlando: [ParkGroup] = [.disney, .universal]
+    static let orlando: [ParkGroup] = [.disney, .universal, .seaworld]
+    static let passResorts: [ParkGroup] = [.disney, .universal]
 
     /// Settings → "Show Japan Resorts" (off by default). Hidden resorts keep all their data —
     /// they just drop out of pickers and background loading until turned back on.
@@ -49,6 +55,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
         case .universal:      return "Universal Orlando"
         case .tokyoDisney:    return "Tokyo Disney"
         case .universalJapan: return "Universal Japan"
+        case .seaworld:       return "SeaWorld"
         }
     }
 
@@ -57,6 +64,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
         case .disney, .tokyoDisney:  return "crown.fill"
         case .universal:             return "globe.americas.fill"
         case .universalJapan:        return "globe.asia.australia.fill"
+        case .seaworld:              return "fish.fill"
         }
     }
 
@@ -72,6 +80,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
         switch self {
         case .disney:    return "e957da41-3552-4cf6-b636-5babc5cbc4e5"
         case .universal: return "89db5d43-c434-4097-b71f-f6869f495a22"
+        case .seaworld:  return "643e837e-b244-4663-8d3a-148c26ecba9c"
         case .tokyoDisney, .universalJapan: return nil
         }
     }
@@ -83,6 +92,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
         case .universal:      return "universalorlando"
         case .tokyoDisney:    return "tokyodisneyresort"
         case .universalJapan: return "universalstudiosjapan"
+        case .seaworld:       return "seaworldorlandoresort"
         }
     }
 
@@ -93,6 +103,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
         case .universal:      return ["universal orlando"]
         case .tokyoDisney:    return ["tokyo disney"]
         case .universalJapan: return ["universal studios japan", "universal japan", "usj"]
+        case .seaworld:       return ["seaworld parks and resorts orlando", "seaworld orlando"]
         }
     }
 
@@ -111,6 +122,9 @@ enum ParkGroup: String, CaseIterable, Identifiable {
             // "Single Pass" are Disney-only branding. Express has no free/paid split the way
             // Disney's Multi vs. Single Pass does, so both sides read the same here.
             return ("Express Pass", "Express Pass", "Express Pass", "EX")
+        case .seaworld:
+            // A paid front-of-line pass with no return times (see ReturnTimeAvailability)
+            return ("Quick Queue", "Quick Queue", "Quick Queue", "QQ")
         }
     }
 
@@ -121,6 +135,8 @@ enum ParkGroup: String, CaseIterable, Identifiable {
         // Between Tokyo Disneyland and Tokyo DisneySea
         case .tokyoDisney:    return CLLocationCoordinate2D(latitude: 35.6300, longitude: 139.8830)
         case .universalJapan: return CLLocationCoordinate2D(latitude: 34.6654, longitude: 135.4323)
+        // SeaWorld; Aquatica and Discovery Cove are within a kilometre
+        case .seaworld:       return CLLocationCoordinate2D(latitude: 28.4110, longitude: -81.4610)
         }
     }
 
@@ -171,6 +187,17 @@ enum ParkGroup: String, CaseIterable, Identifiable {
                 cardShadowOpacity: 0.0,
                 preferredColorScheme: .dark,
                 tabBarTint: Color(red: 252/255, green: 190/255, blue: 17/255)
+            )
+        case .seaworld:
+            // Ocean teal + coral
+            return ParkTheme(
+                primaryColor: Color(red: 0/255, green: 94/255, blue: 125/255),
+                accentColor: Color(red: 255/255, green: 127/255, blue: 80/255),
+                annotationTextColor: .white,
+                cardBackground: Theme.card,
+                cardShadowOpacity: 0.06,
+                preferredColorScheme: .light,
+                tabBarTint: Color(red: 0/255, green: 94/255, blue: 125/255)
             )
         }
     }

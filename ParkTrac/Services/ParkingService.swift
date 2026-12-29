@@ -207,12 +207,12 @@ enum ParkingLots {
         ]),
     ]
 
-    /// Japan has no lot menus yet — the note covers it.
+    /// Japan and SeaWorld have no lot menus yet — the note covers it.
     static func lots(for resort: ParkGroup) -> [ParkingLot] {
         switch resort {
         case .disney:    return disney
         case .universal: return universal
-        case .tokyoDisney, .universalJapan: return []
+        case .tokyoDisney, .universalJapan, .seaworld: return []
         }
     }
 

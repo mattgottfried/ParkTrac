@@ -1,3 +1,14 @@
+NEW RESORT: SeaWorld Orlando, with Aquatica and Discovery Cove. Pick it on the launch screen or with Switch Resort.
+
+What to check:
+• Wait Times at SeaWorld: live waits for Mako, Manta, Pipeline and the rest, showtimes, park hours, map pins and height requirements.
+• Aquatica and Discovery Cove don't post ride waits, so while they're open their rides say "No Info" instead of Closed. Hours still show.
+• The launch screen and Switch Resort now fit three Orlando resorts side by side. Check they aren't cramped on a small phone.
+• Bucket List at SeaWorld: 44 restaurants and bars. Your existing lists should be unchanged.
+• Trip Planner: a new "Resorts" row lets you add SeaWorld to your trip (or take a resort out).
+• Settings > Height Checker: pick Disney & Universal or SeaWorld.
+• SeaWorld annual passes, ticket prices and parking lot names aren't included.
+
 NEW LOOK — ThrillTrack has a new design: warm gold accents, deep navy headers, serif titles and softer cards, in light and dark mode.
 
 What to check:

@@ -66,9 +66,13 @@ enum LifetimeChallengeRules {
         }
     }
 
-    /// At least one logged ride at every resort, lifetime.
+    /// The badge's four resorts — fixed, so adding a resort never makes it harder to earn
+    /// (or takes it back from someone who has it).
+    static let worldTravelerResorts: Set<ParkGroup> = [.disney, .universal, .tokyoDisney, .universalJapan]
+
+    /// At least one logged ride at each of those resorts, lifetime.
     static func isWorldTraveler(resorts: [String]) -> Bool {
-        Set(resorts.compactMap { ParkGroup(rawValue: $0) }).count >= ParkGroup.allCases.count
+        worldTravelerResorts.isSubset(of: Set(resorts.compactMap { ParkGroup(rawValue: $0) }))
     }
 
     /// Every park of a resort visited within a single trip (gap-inferred the same way
@@ -95,6 +99,7 @@ enum ParkCompletionist {
         case "Universal Orlando":      return ["Universal Studios", "Islands of Adventure", "Epic Universe", "Volcano Bay"]
         case "Tokyo Disney Resort":    return ["Tokyo Disneyland", "Tokyo DisneySea"]
         case "Universal Studios Japan": return ["Universal Studios Japan"]
+        case "SeaWorld Orlando":       return ["SeaWorld", "Aquatica", "Discovery Cove"]
         default: return nil
         }
     }
@@ -435,7 +440,7 @@ let allBadges: [BadgeDefinition] = [
     BadgeDefinition(
         id: "world_traveler",
         title: "World Traveler",
-        description: "Logged a ride at all 4 resorts.",
+        description: "Logged a ride at both Disney and both Universal resorts, in Orlando and Japan.",
         howToEarn: "Log at least one ride at Walt Disney World, Universal Orlando, Tokyo Disney Resort, and Universal Studios Japan.",
         systemImage: "globe",
         color: .blue,

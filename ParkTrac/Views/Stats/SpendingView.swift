@@ -302,6 +302,8 @@ struct AddPurchaseView: View {
         let returnPass = ParkGroup(rawValue: resort)?.returnPassNames.section ?? "Lightning Lane"
         return ["Food", "Merchandise", "Tickets", returnPass, "Other"]
     }
+    /// SeaWorld's pass discounts aren't tracked, so don't offer the switch there
+    private var hasAPDiscount: Bool { resort != ParkGroup.seaworld.rawValue }
     /// Japan resorts are logged in yen
     private var isYen: Bool { ParkGroup(rawValue: resort)?.currencyCode == "JPY" }
 
@@ -344,7 +346,7 @@ struct AddPurchaseView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        Toggle("AP Discount Eligible", isOn: $isAPEligible)
+                        if hasAPDiscount { Toggle("AP Discount Eligible", isOn: $isAPEligible) }
                         if isAPEligible && passHolders.count > 1 {
                             Picker("Whose Pass", selection: $passHolder) {
                                 ForEach(passHolders, id: \.key) { Text($0.name).tag($0.key) }
@@ -353,8 +355,10 @@ struct AddPurchaseView: View {
                     } header: {
                         Text("Location")
                     } footer: {
-                        Text("AP discount only applies at select locations.")
-                            .font(.caption)
+                        if hasAPDiscount {
+                            Text("AP discount only applies at select locations.")
+                                .font(.caption)
+                        }
                     }
                 } else {
                     Section("Note (optional)") {

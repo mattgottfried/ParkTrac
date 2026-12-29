@@ -56,9 +56,14 @@ enum UniversalExpressType: String, CaseIterable {
 /// Plain Universal Express Pass has no return time to book, watch, or log — you just walk up to
 /// the Express entrance whenever. Only Express Now (a per-ride app purchase) behaves like
 /// Disney's Lightning Lane. Disney and Tokyo's return passes are always reservation-based.
+/// SeaWorld's Quick Queue is like plain Express Pass: no return time, ever.
 enum ReturnTimeAvailability {
     static func showsReturnTime(resort: ParkGroup, expressType: UniversalExpressType) -> Bool {
-        resort != .universal || expressType == .expressNow
+        switch resort {
+        case .universal: return expressType == .expressNow
+        case .seaworld:  return false
+        case .disney, .tokyoDisney, .universalJapan: return true
+        }
     }
 }
 

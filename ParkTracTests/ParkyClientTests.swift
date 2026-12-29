@@ -99,8 +99,8 @@ final class ParkyClientTests: XCTestCase {
     }
 
     func testJapanHiddenByDefaultFallsBackToDisney() {
-        XCTAssertEqual(ParkGroup.visible(showJapan: false), [.disney, .universal])
-        XCTAssertEqual(ParkGroup.visible(showJapan: true).count, 4)
+        XCTAssertEqual(ParkGroup.visible(showJapan: false), [.disney, .universal, .seaworld])
+        XCTAssertEqual(ParkGroup.visible(showJapan: true).count, 5)
         XCTAssertEqual(ParkGroup.visibleOrFallback(.tokyoDisney, showJapan: false), .disney)
         XCTAssertEqual(ParkGroup.visibleOrFallback(.universal, showJapan: false), .universal)
         XCTAssertEqual(ParkGroup.visibleOrFallback(.universalJapan, showJapan: true), .universalJapan)

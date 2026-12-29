@@ -105,7 +105,7 @@ extension ParkGroup {
         switch self {
         case .disney:    return (lat: 28.3772, lon: -81.5707)
         case .universal: return (lat: 28.4793, lon: -81.4643)
-        case .tokyoDisney, .universalJapan:
+        case .tokyoDisney, .universalJapan, .seaworld:
             return (lat: defaultCoordinate.latitude, lon: defaultCoordinate.longitude)
         }
     }

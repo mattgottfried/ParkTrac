@@ -25,6 +25,7 @@ export const PARKING = {
     universalorlando: [28.40, -81.50, 28.50, -81.40],
     tokyodisneyresort: [35.60, 139.85, 35.66, 139.91],
     universalstudiosjapan: [34.64, 135.40, 34.69, 135.46],
+    seaworldorlandoresort: [28.39, -81.48, 28.43, -81.44],
   } as Record<string, [number, number, number, number]>,
 };
 

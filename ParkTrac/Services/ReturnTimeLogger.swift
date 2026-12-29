@@ -11,7 +11,7 @@ import UIKit
 /// ("Open Disney App" / "Open Universal App") when enabled in Settings → Booking Apps —
 /// an "Open App" shortcut always works — and otherwise open the website.
 enum BookingApp: String {
-    case disney, universal, tokyoDisney, universalJapan
+    case disney, universal, tokyoDisney, universalJapan, seaworld
 
     static func `for`(_ resort: ParkGroup) -> BookingApp {
         switch resort {
@@ -19,6 +19,7 @@ enum BookingApp: String {
         case .universal:      return .universal
         case .tokyoDisney:    return .tokyoDisney
         case .universalJapan: return .universalJapan
+        case .seaworld:       return .seaworld
         }
     }
 
@@ -28,6 +29,7 @@ enum BookingApp: String {
         case .universal:      return "Universal Orlando"
         case .tokyoDisney:    return "Tokyo Disney Resort App"
         case .universalJapan: return "Universal Studios Japan App"
+        case .seaworld:       return "SeaWorld App"
         }
     }
     /// Button label, e.g. "Book in Disney App"
@@ -37,6 +39,7 @@ enum BookingApp: String {
         case .universal:      return "Universal App"
         case .tokyoDisney:    return "Tokyo Disney App"
         case .universalJapan: return "USJ App"
+        case .seaworld:       return "SeaWorld App"
         }
     }
     var shortcutName: String { "Open \(shortLabel)" }
@@ -49,6 +52,7 @@ enum BookingApp: String {
         case .universal:      return URL(string: "https://www.universalorlando.com/")!
         case .tokyoDisney:    return URL(string: "https://www.tokyodisneyresort.jp/en/")!
         case .universalJapan: return URL(string: "https://www.usj.co.jp/web/en/us")!
+        case .seaworld:       return URL(string: "https://seaworld.com/orlando/")!
         }
     }
 
@@ -88,8 +92,8 @@ enum AccessPass {
         switch resort {
         case .disney:    return ud.bool(forKey: "hasDAS") ? .das : nil
         case .universal: return ud.bool(forKey: "hasAAP") ? .aap : nil
-        // Japan's access programs work differently (not modelled yet)
-        case .tokyoDisney, .universalJapan: return nil
+        // Japan's and SeaWorld's access programs work differently (not modelled yet)
+        case .tokyoDisney, .universalJapan, .seaworld: return nil
         }
     }
 
