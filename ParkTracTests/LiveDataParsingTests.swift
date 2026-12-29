@@ -103,7 +103,7 @@ final class LiveDataParsingTests: XCTestCase {
     }
 }
 
-/// Ride GPS decoding must survive odd entries (Japan parks showed rides but no pins).
+/// Ride GPS decoding must survive odd entries (bad ones once hid every pin).
 final class AttractionDecodingTests: XCTestCase {
 
     func testOneBadAttractionDoesNotDropTheRest() throws {

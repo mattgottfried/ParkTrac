@@ -1,7 +1,7 @@
 // Pure alert rules — mirror the app's Swift logic so a push says exactly what a local alert would.
 // No I/O here; everything is unit tested in logic_test.ts.
 
-export type Resort = "Walt Disney World" | "Universal Orlando" | "Tokyo Disney Resort" | "Universal Studios Japan";
+export type Resort = "Walt Disney World" | "Universal Orlando" | "SeaWorld Orlando";
 
 interface WatchBase {
   id: string;
@@ -23,11 +23,14 @@ export interface LLWatch extends WatchBase {
   windowEnd: number;
 }
 
+/** Disney DAS, Universal AAP, SeaWorld RAP */
+export type AccessPassKind = "DAS" | "AAP" | "RAP";
+
 /** Posted standby wait drops to the threshold (one-shot). DAS/AAP holders get booking buttons. */
 export interface WaitWatch extends WatchBase {
   kind: "wait";
   threshold: number;
-  accessPass?: "DAS" | "AAP" | null;
+  accessPass?: AccessPassKind | null;
 }
 
 /** A ride that's down / closed starts operating again (one-shot). */
@@ -127,6 +130,7 @@ export const KEYS = {
 export const CATEGORIES = {
   aapWait: "WAIT_DROP_AAP",
   dasWait: "WAIT_DROP_DAS",
+  rapWait: "WAIT_DROP_RAP",
   llWatch: "LL_WATCH_OPENING",
 } as const;
 
@@ -149,8 +153,8 @@ export function formatTime(epochSeconds: number, timeZone: string): string {
   }
 }
 
-/** Same as AccessPass.returnDelayMinutes: AAP < 30 → 0, else wait − 15; DAS = wait. */
-export function accessReturnDelay(pass: "DAS" | "AAP", postedWait: number): number {
+/** Same as AccessPass.returnDelayMinutes: AAP < 30 → 0, else wait − 15; DAS and RAP = wait. */
+export function accessReturnDelay(pass: AccessPassKind, postedWait: number): number {
   const wait = Math.max(0, postedWait);
   if (pass === "AAP") return wait < 30 ? 0 : wait - 15;
   return wait;
@@ -229,8 +233,11 @@ export function evaluate(
       if (watch.accessPass) {
         const delay = accessReturnDelay(watch.accessPass, wait);
         const phrase = delay === 0 ? "right away" : `around ${formatTime(now + delay * 60, timeZone)}`;
-        body += ` Book your ${watch.accessPass} now to return ${phrase}.`;
-        category = watch.accessPass === "AAP" ? CATEGORIES.aapWait : CATEGORIES.dasWait;
+        // Same as AccessPass.alertSentence: RAP times come from the ride entrance, not an app
+        body += watch.accessPass === "RAP"
+          ? ` Take your RAP sheet to the ride entrance now to return ${phrase}.`
+          : ` Book your ${watch.accessPass} now to return ${phrase}.`;
+        category = { AAP: CATEGORIES.aapWait, DAS: CATEGORIES.dasWait, RAP: CATEGORIES.rapWait }[watch.accessPass];
       }
       return {
         state: { ...state, fired: true },
@@ -350,7 +357,7 @@ function validWatch(w: any): w is Watch {
     case "ll":
       return str(w.passLabel, 60) && str(w.bookingAppName, 80) && num(w.windowStart) && num(w.windowEnd);
     case "wait":
-      return num(w.threshold) && (w.accessPass == null || w.accessPass === "DAS" || w.accessPass === "AAP");
+      return num(w.threshold) && (w.accessPass == null || ["DAS", "AAP", "RAP"].includes(w.accessPass));
     case "reopen":
     case "down":
       return true;

@@ -15,7 +15,6 @@ struct DayPlannerView: View {
     @State private var showRopeDrop = false
     @State private var showGuestPicker = false
     @State private var showSmartPlanner = false
-    @State private var showAreaEntry = false
     @State private var showTipBoard = false
     @State private var restReminderDismissed = false
     @State private var showEndPlan = false
@@ -420,17 +419,6 @@ struct DayPlannerView: View {
                 }
             }
 
-            // USJ: Super Nintendo World needs an Area Timed Entry ticket from the USJ app
-            if AreaEntry.isOffered(at: appState.selectedResort) {
-                Section {
-                    Button { showAreaEntry = true } label: {
-                        Label("Log Area Timed Entry", systemImage: "ticket.fill")
-                    }
-                } footer: {
-                    Text("Booked a Super Nintendo World entry time in the USJ app? Log it here for a reminder when it opens.")
-                }
-            }
-
             // Lightning Lane watches (notify-only; set from a ride's detail sheet)
             let watches = LightningLaneWatchService.shared.watches.filter(\.isToday)
             if !watches.isEmpty {
@@ -638,16 +626,10 @@ struct DayPlannerView: View {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }
-        .sheet(isPresented: $showAreaEntry) {
-            AreaEntrySheet(resort: appState.selectedResort)
-        }
     }
 
     private var passSectionTitle: String {
-        switch appState.selectedResort {
-        case .disney, .universal, .tokyoDisney, .seaworld: return appState.selectedResort.returnPassNames.section
-        case .universalJapan: return "Express Pass & Timed Entry"
-        }
+        appState.selectedResort.returnPassNames.section
     }
 
     /// Text recap of today at this resort (rides, plan progress, spending)

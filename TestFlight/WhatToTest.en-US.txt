@@ -5,9 +5,14 @@ What to check:
 • Aquatica and Discovery Cove don't post ride waits, so while they're open their rides say "No Info" instead of Closed. Hours still show.
 • The launch screen and Switch Resort now fit three Orlando resorts side by side. Check they aren't cramped on a small phone.
 • Bucket List at SeaWorld: 44 restaurants and bars. Your existing lists should be unchanged.
-• Trip Planner: a new "Resorts" row lets you add SeaWorld to your trip (or take a resort out).
-• Settings > Height Checker: pick Disney & Universal or SeaWorld.
-• SeaWorld annual passes, ticket prices and parking lot names aren't included.
+• Trip Planner: a new "Resorts" row adds SeaWorld to your trip.
+• Settings > Annual Passes: SeaWorld pass (Bronze to Platinum), expiry, renewal reminder and Bronze blockout dates on the calendars.
+• Pass Savings: enter what you paid, log a SeaWorld or Aquatica visit with Standard, Preferred or VIP parking, then try I Renewed, I Upgraded and a second person's pass. Ticket value fills in the gate price; change it to what you'd really pay.
+• AP Offers, Spending and shop lists cover SeaWorld.
+• RAP (SeaWorld's ride access program): turn it on in Annual Passes, open a ride and tap I Got a Time.
+• Also new: 20 hotels, Sesame Street characters, parking types for Find My Car.
+
+JAPAN PARKS REMOVED: Tokyo Disney and Universal Studios Japan are gone from every screen. Old Japan logs stay saved but don't show. The World Traveler badge now needs Disney World, Universal and SeaWorld.
 
 NEW LOOK — ThrillTrack has a new design: warm gold accents, deep navy headers, serif titles and softer cards, in light and dark mode.
 

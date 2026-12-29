@@ -398,5 +398,27 @@ let allSeedHotels: [SeedHotel] = [
     SeedHotel(name: "Universal Helios Grand Hotel", resort: "Universal Orlando", tier: "Premier"),
     SeedHotel(name: "Universal Stella Nova Resort", resort: "Universal Orlando", tier: "Standard"),
     SeedHotel(name: "Universal Terra Luna Resort", resort: "Universal Orlando", tier: "Standard"),
+
+    // SeaWorld — its own "Official Hotel" and "Hotel Partner" lists (seaworld.com, Dec 2026); none on site
+    SeedHotel(name: "Aloft Orlando International Drive", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Element Orlando International Drive", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Fairfield Inn & Suites Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Hampton Inn & Suites Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Hilton Garden Inn Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Hilton Grand Vacations at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Holiday Inn Express & Suites Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Renaissance Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Residence Inn Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "SpringHill Suites Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "Staybridge Suites Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "TownePlace Suites Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Official Hotel"),
+    SeedHotel(name: "DoubleTree by Hilton Orlando at SeaWorld", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
+    SeedHotel(name: "Hilton Orlando", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
+    SeedHotel(name: "Hyatt Regency Orlando", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
+    SeedHotel(name: "JW Marriott Orlando Grande Lakes", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
+    SeedHotel(name: "La Quinta Inn & Suites Orlando International Drive", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
+    SeedHotel(name: "Orlando World Center Marriott", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
+    SeedHotel(name: "The Ritz-Carlton Orlando Grande Lakes", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
+    SeedHotel(name: "TRYP by Wyndham Orlando", resort: "SeaWorld Orlando", tier: "Hotel Partner"),
 ]
 

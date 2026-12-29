@@ -1335,7 +1335,7 @@ struct ParkMapView: View {
                     Text("Any Wait").tag(0)
                     ForEach([15, 30, 45, 60], id: \.self) { Text("≤ \($0) min").tag($0) }
                 }
-                if viewModel.selectedGroup == .universal || viewModel.selectedGroup == .universalJapan {
+                if viewModel.selectedGroup == .universal {
                     Toggle("Single Rider Only", isOn: $singleRiderOnly)
                 }
             }

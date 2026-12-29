@@ -4,7 +4,6 @@ import SwiftData
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @AppStorage(BusTimes.hotelKey) private var busHotel = ""
-    @AppStorage(ParkGroup.showJapanKey) private var showJapanResorts = false
     @State private var busHotels: [String] = []
     @Environment(\.modelContext) private var context
     @State private var showResetDiningConfirm = false
@@ -22,8 +21,6 @@ struct SettingsView: View {
     @AppStorage(LaunchResort.askKey) private var askResortOnLaunch = true
     @AppStorage(BookingApp.disney.useShortcutKey) private var disneyViaShortcut = false
     @AppStorage(BookingApp.universal.useShortcutKey) private var universalViaShortcut = false
-    @AppStorage(BookingApp.tokyoDisney.useShortcutKey) private var tokyoDisneyViaShortcut = false
-    @AppStorage(BookingApp.universalJapan.useShortcutKey) private var universalJapanViaShortcut = false
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -97,17 +94,10 @@ struct SettingsView: View {
                     Toggle(isOn: $askResortOnLaunch) {
                         Label("Choose Resort at Launch", systemImage: "sparkles")
                     }
-                    Toggle(isOn: $showJapanResorts) {
-                        Label("Show Japan Resorts", systemImage: "globe.asia.australia")
-                    }
-                    .onChange(of: showJapanResorts) { _, show in
-                        let fallback = ParkGroup.visibleOrFallback(appState.selectedResort, showJapan: show)
-                        if fallback != appState.selectedResort { appState.selectedResort = fallback }
-                    }
                 } header: {
                     Text("Resort")
                 } footer: {
-                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens straight to your last resort. Show Japan Resorts adds Tokyo Disney Resort and Universal Studios Japan; turning it off hides them but keeps everything you logged there.")
+                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens straight to your last resort.")
                 }
 
                 // MARK: Annual Passes
@@ -220,12 +210,6 @@ struct SettingsView: View {
                     }
                     Toggle(isOn: $universalViaShortcut) {
                         Label("Use \"\(BookingApp.universal.shortcutName)\" Shortcut", systemImage: "wand.and.stars")
-                    }
-                    Toggle(isOn: $tokyoDisneyViaShortcut) {
-                        Label("Use \"\(BookingApp.tokyoDisney.shortcutName)\" Shortcut", systemImage: "wand.and.stars")
-                    }
-                    Toggle(isOn: $universalJapanViaShortcut) {
-                        Label("Use \"\(BookingApp.universalJapan.shortcutName)\" Shortcut", systemImage: "wand.and.stars")
                     }
                     Button {
                         if let url = URL(string: "shortcuts://create-shortcut") { UIApplication.shared.open(url) }
@@ -399,7 +383,7 @@ private struct InstantAlertsSection: View {
         } header: {
             Text("Instant Alerts")
         } footer: {
-            Text("Lightning Lane watches, wait alerts (with DAS/AAP buttons) and \"back up\" alerts arrive within about a minute, even when ThrillTrack is closed. Your ThrillTrack alert server checks wait times every minute and sends the notification; it only stores this phone's watches and a push address. When it can't be reached, the app falls back to its own checks.\n\nAlerts are Time Sensitive, so they get through Focus modes like Sleep or Driving — turn that off in iOS Settings → Notifications → ThrillTrack.")
+            Text("Lightning Lane watches, wait alerts (with DAS/AAP/RAP buttons) and \"back up\" alerts arrive within about a minute, even when ThrillTrack is closed. Your ThrillTrack alert server checks wait times every minute and sends the notification; it only stores this phone's watches and a push address. When it can't be reached, the app falls back to its own checks.\n\nAlerts are Time Sensitive, so they get through Focus modes like Sleep or Driving — turn that off in iOS Settings → Notifications → ThrillTrack.")
         }
     }
 }

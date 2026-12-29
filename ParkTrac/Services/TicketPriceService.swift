@@ -20,6 +20,13 @@ enum DisneyPark: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Parks a SeaWorld annual pass can cover (Discovery Cove is a separate booking)
+enum SeaWorldPark: String, CaseIterable, Identifiable {
+    case seaworld = "SeaWorld Orlando"
+    case aquatica = "Aquatica Orlando"
+    var id: String { rawValue }
+}
+
 // MARK: - Service
 
 struct TicketPriceService {
@@ -73,7 +80,22 @@ struct TicketPriceService {
         }
     }
 
+    // MARK: - SeaWorld (one flat gate price, no date pricing published)
+
+    /// Front-gate single-day price from seaworld.com / aquatica.com pricing guides (Dec 2026).
+    /// Online tickets are usually far cheaper, so the sheet says to enter what you'd really pay.
+    static func seaworldGatePrice(park: SeaWorldPark) -> Double {
+        switch park {
+        case .seaworld: return 151.99
+        case .aquatica: return 114.99
+        }
+    }
+
     // MARK: - Deep links
+
+    static var seaworldTicketURL: URL {
+        URL(string: "https://seaworld.com/orlando/tickets/")!
+    }
 
     static var disneyTicketURL: URL {
         URL(string: "https://disneyworld.disney.go.com/admission/tickets/")!

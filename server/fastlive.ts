@@ -2,7 +2,7 @@
 // with each ride's status, standby wait and Lightning Lane return swapped for Parky's
 // (api.parkypass.com — Disney's and Universal's own feeds, typically ~1 minute ahead) when the
 // park is one of Parky's 10 US parks and the ride matches by name. Anything Parky doesn't have
-// (Japan, water parks, unmatched rides, Parky down) passes through unchanged.
+// (SeaWorld, water parks, unmatched rides, Parky down) passes through unchanged.
 //
 // Parky's terms: free with a visible "Live data from parkypass.com" link wherever the data shows
 // (the app adds it when `parky` is in the response), cache ≥ Cache-Control (5 s), no reselling.

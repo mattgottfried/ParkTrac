@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// Trip countdown, pre-trip checklist and the yen ↔ dollar rate. Reached from Stats and
+/// Trip countdown and pre-trip checklist. Reached from Stats and
 /// from the countdown card in My Day. Syncs to both phones through iCloud.
 struct TripPlannerView: View {
     @State private var trips = TripService.shared
-    @State private var currency = CurrencyConverter.shared
 
     @State private var newItem = ""
-    @State private var manualRate = ""
     @State private var showDeleteConfirm = false
     @FocusState private var addFocused: Bool
 
@@ -23,18 +21,10 @@ struct TripPlannerView: View {
                 } actions: {
                     Button("Plan Orlando Trip") { startOrlandoTrip() }
                         .buttonStyle(.borderedProminent)
-                    if ParkGroup.visible().contains(.tokyoDisney) {
-                        Button("Plan Japan Trip") { startJapanTrip() }
-                    }
                 }
-            }
-
-            if ParkGroup.visible().contains(.tokyoDisney) || trips.trip?.isJapan == true {
-                currencySection
             }
         }
         .navigationTitle("Trip Planner")
-        .task { await currency.refresh() }
         .confirmationDialog("Delete this trip?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("Delete Trip", role: .destructive) { trips.save(nil) }
         } message: {
@@ -57,7 +47,7 @@ struct TripPlannerView: View {
             DatePicker("Starts", selection: binding(\.startDate, trip), displayedComponents: .date)
             DatePicker("Ends", selection: binding(\.endDate, trip), in: trip.startDate..., displayedComponents: .date)
             DisclosureGroup("Resorts: \(NameList.format(trip.resorts.map(\.shortName)))") {
-                ForEach(ParkGroup.allCases.filter { ParkGroup.visible().contains($0) || trip.resorts.contains($0) }) { resort in
+                ForEach(ParkGroup.allCases) { resort in
                     Toggle(isOn: Binding(
                         get: { trip.resorts.contains(resort) },
                         set: { on in trips.update { $0.setResort(resort, included: on) } }
@@ -150,49 +140,7 @@ struct TripPlannerView: View {
         let start = Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: .now)) ?? .now
         let end = Calendar.current.date(byAdding: .day, value: 4, to: start) ?? start
         trips.save(Trip(name: "Orlando", startDate: start, endDate: end,
-                        resortsRaw: ParkGroup.passResorts.map(\.rawValue), checklist: []))
-    }
-
-    private func startJapanTrip() {
-        // Placeholder dates in November — adjust them above
-        let cal = Calendar.current
-        let year = cal.component(.year, from: .now) + (cal.component(.month, from: .now) > 11 ? 1 : 0)
-        let start = cal.date(from: DateComponents(year: year, month: 11, day: 1)) ?? .now
-        let end = cal.date(byAdding: .day, value: 7, to: start) ?? start
-        trips.save(.japan(start: start, end: end))
-    }
-
-    // MARK: Currency
-
-    private var currencySection: some View {
-        Section {
-            LabeledContent("$1 =", value: "¥\(Int(currency.yenPerDollar.rounded()))")
-            LabeledContent("¥1,000 ≈", value: currency.dollarsText(yen: 1000).replacingOccurrences(of: "≈ ", with: ""))
-            HStack {
-                TextField("Set rate (¥ per $1)", text: $manualRate)
-                    .keyboardType(.decimalPad)
-                Button("Set") {
-                    if let rate = Double(manualRate.replacingOccurrences(of: ",", with: ".")) {
-                        currency.setManual(rate)
-                        manualRate = ""
-                    }
-                }
-                .disabled(Double(manualRate.replacingOccurrences(of: ",", with: ".")) == nil)
-            }
-            if currency.isManual {
-                Button("Use Live Rate") { Task { await currency.useLiveRate() } }
-            }
-        } header: {
-            Text("Yen ↔ Dollar")
-        } footer: {
-            if currency.isManual {
-                Text("Using your rate. Spending at the Japan resorts shows ≈ dollars with it.")
-            } else if let updated = currency.updatedAt {
-                Text("Live rate, updated \(updated.formatted(.relative(presentation: .named))). Spending at the Japan resorts shows ≈ dollars beside yen.")
-            } else {
-                Text("Using ¥\(Int(CurrencyConverter.defaultYenPerDollar)) per $1 until a live rate loads.")
-            }
-        }
+                        resortsRaw: Trip.defaultResorts.map(\.rawValue), checklist: []))
     }
 }
 

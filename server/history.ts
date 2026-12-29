@@ -12,8 +12,6 @@ import type { LiveEntry } from "./logic.ts";
 export const RESORTS: { slug: string; timeZone: string }[] = [
   { slug: "waltdisneyworldresort", timeZone: "America/New_York" },
   { slug: "universalorlando", timeZone: "America/New_York" },
-  { slug: "tokyodisneyresort", timeZone: "Asia/Tokyo" },
-  { slug: "universalstudiosjapan", timeZone: "Asia/Tokyo" },
   { slug: "seaworldorlandoresort", timeZone: "America/New_York" },
 ];
 

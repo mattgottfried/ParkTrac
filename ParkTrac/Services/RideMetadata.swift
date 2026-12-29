@@ -59,40 +59,17 @@ extension RideInfo {
 }
 
 struct RideInfo {
-    let heightInches: Int?     // nil = no requirement (Orlando rides are published in inches)
-    let heightCm: Int?         // Japan rides are published in centimetres
-    let maxHeightCm: Int?      // a few Japan coasters also have a maximum
+    let heightInches: Int?     // nil = no requirement
     let thrill: ThrillLevel
     let type: RideType
-    let lightningLane: Bool    // true = Lightning Lane / Express Pass / Priority Pass
+    let lightningLane: Bool    // true = Lightning Lane / Express Pass / Quick Queue
 
-    init(heightInches: Int?, thrill: ThrillLevel, type: RideType, lightningLane: Bool) {
-        self.heightInches = heightInches
-        self.heightCm = nil
-        self.maxHeightCm = nil
-        self.thrill = thrill
-        self.type = type
-        self.lightningLane = lightningLane
-    }
-
-    init(heightCm: Int?, maxCm: Int? = nil, thrill: ThrillLevel, type: RideType) {
-        self.heightInches = nil
-        self.heightCm = heightCm
-        self.maxHeightCm = maxCm
-        self.thrill = thrill
-        self.type = type
-        self.lightningLane = false   // Japan's return passes come from live data, not this table
-    }
-
-    /// Minimum height in centimetres, whichever unit it was published in.
-    var minimumCm: Double? {
-        if let heightCm { return Double(heightCm) }
-        return heightInches.map { Double($0) * 2.54 }
-    }
+    /// Minimum height in centimetres (the Height Checker can show either unit)
+    var minimumCm: Double? { heightInches.map { Double($0) * 2.54 } }
 
     var hasHeightRequirement: Bool { minimumCm != nil }
 
-    /// Can a guest of this height ride? (Ignores the maximum — the checker is for kids.)
+    /// Can a guest of this height ride?
     func allows(heightCm guest: Double) -> Bool {
         guard let min = minimumCm else { return true }
         return guest + 0.01 >= min
@@ -101,17 +78,12 @@ struct RideInfo {
 
 // MARK: - Height formatting
 
-/// Shows each ride's height in the unit the user wants, converting from the unit it was published in.
-/// Published values are shown as-is (102 cm stays 102 cm); conversions are rounded.
+/// Shows each ride's height in inches (as published) or centimetres (converted, rounded).
 enum HeightFormat {
-    static func inches(_ info: RideInfo) -> Int? {
-        if let h = info.heightInches { return h }
-        return info.heightCm.map { Int((Double($0) / 2.54).rounded()) }
-    }
+    static func inches(_ info: RideInfo) -> Int? { info.heightInches }
 
     static func centimetres(_ info: RideInfo) -> Int? {
-        if let cm = info.heightCm { return cm }
-        return info.heightInches.map { Int((Double($0) * 2.54).rounded()) }
+        info.heightInches.map { Int((Double($0) * 2.54).rounded()) }
     }
 
     /// "102 cm" / "40\"", nil when there's no requirement.
@@ -140,8 +112,6 @@ enum RideMetadata {
     static func catalog(for resort: ParkGroup) -> [String: RideInfo] {
         switch resort {
         case .disney, .universal: return rideMetadata
-        case .tokyoDisney:        return tokyoDisneyRideMetadata
-        case .universalJapan:     return universalJapanRideMetadata
         case .seaworld:           return seaWorldRideMetadata
         }
     }
@@ -154,14 +124,13 @@ enum RideMetadata {
         "Rock 'n' Roller Coaster Starring Aerosmith",
         "Rock 'n' Roller Coaster",
         "Soarin' Around the World",
-        "Soaring: Fantastic Flight",
         "Revenge of the Mummy",
         "Monsters Unchained: The Frankenstein Experiment",
         "Living with the Land",
     ].map { RideMetadata.normalize($0) })
 
     /// Rides with a standing single rider queue — Universal only; Disney doesn't run them.
-    /// Compared normalized, across all four resorts. Sourced Sept 2026; single rider is turned
+    /// Compared normalized. Sourced Sept 2026; single rider is turned
     /// on and off by operations, so this says a ride *has* one, not that it's open right now
     /// (the live API has no per-ride single rider signal to check).
     static let singleRiderRides: Set<String> = Set([
@@ -176,8 +145,6 @@ enum RideMetadata {
         "Stardust Racers", "Mario Kart: Bowser's Challenge", "Mine-Cart Madness",
         "Hiccup's Wing Gliders", "Curse of the Werewolf", "Monsters Unchained: The Frankenstein Experiment",
         "Harry Potter and the Battle at the Ministry", "Yoshi's Adventure",
-        // Universal Studios Japan
-        "Hollywood Dream – The Ride", "Space Fantasy – The Ride",
     ].map { RideMetadata.normalize($0) })
 
     /// Each resort's named coasters, curated by hand — Orlando's `rideMetadata` table is shared
@@ -196,9 +163,6 @@ enum RideMetadata {
             "Hagrid's Magical Creatures Motorbike Adventure", "Revenge of the Mummy",
             "Stardust Racers", "Mine-Cart Madness", "Curse of the Werewolf",
         ].map { RideMetadata.normalize($0) }),
-        .tokyoDisney: Set(["Space Mountain", "Big Thunder Mountain"].map { RideMetadata.normalize($0) }),
-        .universalJapan: Set(["Hollywood Dream – The Ride", "Space Fantasy – The Ride", "Flying Dinosaur"]
-            .map { RideMetadata.normalize($0) }),
         .seaworld: Set(["Mako", "Manta", "Kraken", "Pipeline: The Surf Coaster", "Ice Breaker", "Penguin Trek"]
             .map { RideMetadata.normalize($0) }),
     ]
@@ -212,7 +176,7 @@ enum RideMetadata {
 
     static func hasSingleRider(name: String, resort: ParkGroup) -> Bool {
         // Disney parks don't run single rider; SeaWorld doesn't publish any
-        guard resort.brand == .universal else { return false }
+        guard resort == .universal else { return false }
         let key = normalize(name)
         return singleRiderRides.contains(key) || singleRiderRides.contains(where: { $0.count >= 10 && key.contains($0) })
     }
@@ -226,9 +190,6 @@ enum RideMetadata {
         return info(for: name, resort: resort)?.isIndoorByType ?? false
     }
 
-    /// Japan resorts publish heights in cm; Orlando in inches.
-    static func prefersMetric(_ resort: ParkGroup) -> Bool { !resort.isOrlando }
-
     /// Lowercased letters and digits only, so "Indiana Jones® Adventure: Temple…" and
     /// "Indiana Jones Adventure - Temple…" compare equal.
     static func normalize(_ name: String) -> String {
@@ -238,7 +199,7 @@ enum RideMetadata {
     }
 
     /// Finds a ride's metadata by its themeparks.wiki name: exact, then punctuation-insensitive,
-    /// then (for longer names) an API name that contains a known name, e.g. "Hollywood Dream – The Ride ~Backdrop~".
+    /// then (for longer names) an API name that contains a known name, e.g. "Expedition Everest - Legend of the Forbidden Mountain".
     static func info(for name: String, resort: ParkGroup) -> RideInfo? {
         let table = catalog(for: resort)
         if let exact = table[name] { return exact }
@@ -414,6 +375,10 @@ enum RideSensory {
             "Expedition Everest - Legend of the Forbidden Mountain": [.dark, .suddenMoment],
             "Revenge of the Mummy": [.loud, .dark],
             "Harry Potter and the Escape from Gringotts": [.dark, .suddenMoment],
+            // SeaWorld's own sensory guide (2023) and ride pages
+            "Journey to Atlantis": [.dark, .suddenMoment],
+            "Expedition Odyssey Fire & Ice": [.dark, .suddenMoment],
+            "Kraken": [.loud],
         ]
         return Dictionary(uniqueKeysWithValues: entries.map { (RideMetadata.normalize($0.key), $0.value) })
     }()
@@ -525,55 +490,6 @@ let rideMetadata: [String: RideInfo] = [
     "Space Race":              RideInfo(heightInches: 40, thrill: .thrilling,  type: .coaster,   lightningLane: false),
     "Constellation Carousel":  RideInfo(heightInches: nil, thrill: .family,   type: .family,    lightningLane: false),
     "Curse of the Werewolf":   RideInfo(heightInches: 48, thrill: .extreme,    type: .coaster,   lightningLane: false),
-]
-
-// MARK: - Tokyo Disney Resort
-// Heights in cm from the resort's published requirements (compiled Sept 2026 — confirm in the park).
-// Keyed by English name; matching is punctuation-insensitive (RideMetadata.info).
-
-let tokyoDisneyRideMetadata: [String: RideInfo] = [
-
-    // Tokyo Disneyland
-    "Big Thunder Mountain":    RideInfo(heightCm: 102, thrill: .moderate,  type: .coaster),
-    "Splash Mountain":         RideInfo(heightCm: 90,  thrill: .moderate,  type: .water),
-    "Space Mountain":          RideInfo(heightCm: 102, thrill: .moderate,  type: .coaster),
-    "Star Tours: The Adventures Continue": RideInfo(heightCm: 102, thrill: .moderate, type: .simulator),
-    "Gadget's Go Coaster":     RideInfo(heightCm: 90,  thrill: .family,    type: .coaster),
-    "Enchanted Tale of Beauty and the Beast": RideInfo(heightCm: nil, thrill: .family, type: .darkRide),
-    "Haunted Mansion":         RideInfo(heightCm: nil, thrill: .family,    type: .darkRide),
-    "Pirates of the Caribbean": RideInfo(heightCm: nil, thrill: .family,   type: .darkRide),
-    "Pooh's Hunny Hunt":       RideInfo(heightCm: nil, thrill: .family,    type: .darkRide),
-    "Monsters, Inc. Ride & Go Seek!": RideInfo(heightCm: nil, thrill: .family, type: .darkRide),
-    "Buzz Lightyear's Astro Blasters": RideInfo(heightCm: nil, thrill: .family, type: .darkRide),
-    "\"it's a small world\"":  RideInfo(heightCm: nil, thrill: .family,    type: .darkRide),
-
-    // Tokyo DisneySea
-    "Soaring: Fantastic Flight": RideInfo(heightCm: 102, thrill: .family,  type: .aerial),
-    "Tower of Terror":         RideInfo(heightCm: 102, thrill: .thrilling, type: .darkRide),
-    "Toy Story Mania!":        RideInfo(heightCm: nil, thrill: .family,    type: .simulator),
-    "Nemo & Friends SeaRider": RideInfo(heightCm: 90,  thrill: .family,    type: .simulator),
-    "Peter Pan's Never Land Adventure": RideInfo(heightCm: 102, thrill: .moderate, type: .darkRide),
-    "Frozen Journey":          RideInfo(heightCm: nil, thrill: .family,    type: .darkRide),
-    "Rapunzel's Lantern Festival": RideInfo(heightCm: nil, thrill: .family, type: .darkRide),
-    "Indiana Jones Adventure: Temple of the Crystal Skull": RideInfo(heightCm: 117, thrill: .thrilling, type: .darkRide),
-    "Journey to the Center of the Earth": RideInfo(heightCm: 117, thrill: .thrilling, type: .darkRide),
-    "Raging Spirits":          RideInfo(heightCm: 117, maxCm: 195, thrill: .extreme, type: .coaster),
-    "20,000 Leagues Under the Sea": RideInfo(heightCm: nil, thrill: .family, type: .darkRide),
-]
-
-// MARK: - Universal Studios Japan
-
-let universalJapanRideMetadata: [String: RideInfo] = [
-    "The Flying Dinosaur":     RideInfo(heightCm: 132, maxCm: 198, thrill: .extreme, type: .coaster),
-    "Hollywood Dream - The Ride": RideInfo(heightCm: 132, thrill: .extreme, type: .coaster),
-    "Harry Potter and the Forbidden Journey": RideInfo(heightCm: 122, thrill: .thrilling, type: .simulator),
-    "Flight of the Hippogriff": RideInfo(heightCm: 92,  thrill: .moderate, type: .coaster),
-    "Mario Kart: Koopa's Challenge": RideInfo(heightCm: 102, thrill: .moderate, type: .darkRide),
-    "Yoshi's Adventure":       RideInfo(heightCm: 86,  thrill: .family,    type: .family),
-    "Mine-Cart Madness":       RideInfo(heightCm: 107, thrill: .moderate,  type: .coaster),
-    "Jurassic Park - The Ride": RideInfo(heightCm: 107, thrill: .moderate, type: .water),
-    "Despicable Me Minion Mayhem": RideInfo(heightCm: 102, thrill: .moderate, type: .simulator),
-    "Jaws":                    RideInfo(heightCm: nil, thrill: .family,    type: .water),
 ]
 
 // MARK: - SeaWorld Orlando & Aquatica

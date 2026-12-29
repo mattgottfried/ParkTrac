@@ -73,6 +73,20 @@ private let universalMerchLocations: [String: [String]] = [
     "Cabana Bay Beach Resort": ["Cabana Bay gift shop"],
 ]
 
+/// From seaworld.com's shopping page and OpenStreetMap (Dec 2026). Aquatica and Discovery Cove
+/// have no published shop list, so those just set the park.
+private let seaworldMerchLocations: [String: [String]] = [
+    "SeaWorld Orlando": [
+        "Build-A-Bear Workshop", "Coconut Bay Traders", "Exit Gifts", "Expedition Odyssey Gifts",
+        "Fins Gifts", "Flamingo Pointe", "Glacial Collections", "Glacial Supply",
+        "Golden Seahorse Gifts", "Guy Harvey", "High Surf", "Hooper's Store", "Kraken Gifts",
+        "Oyster's Secret", "Reef's Treasures", "SeaWorld Rescue Store", "SeaWorld Store",
+        "Simply Shamu", "Simply Southern", "Trek Treasures", "Under the Sun", "Whitewater Supply"
+    ],
+    "Aquatica Orlando": [],
+    "Discovery Cove Orlando": [],
+]
+
 // MARK: - Picker view
 
 struct LocationPickerView: View {
@@ -87,29 +101,21 @@ struct LocationPickerView: View {
     @State private var searchText = ""
 
     private var isDisney: Bool { resort == ParkGroup.disney.rawValue }
-    /// SeaWorld has a restaurant list but no shop list, and no AP discounts here
     private var isSeaWorld: Bool { resort == ParkGroup.seaworld.rawValue }
-    /// Japan resorts get a plain park list — the curated shop/restaurant lists are Orlando's
-    private var japanParks: [String]? {
-        switch ParkGroup(rawValue: resort) {
-        case .tokyoDisney:    return ["Tokyo Disneyland", "Tokyo DisneySea", "Ikspiari", "Resort Hotels"]
-        case .universalJapan: return ["Universal Studios Japan", "Universal CityWalk Osaka", "Resort Hotels"]
-        default:              return nil
-        }
+    private var merchLocations: [String: [String]] {
+        isDisney ? disneyMerchLocations : isSeaWorld ? seaworldMerchLocations : universalMerchLocations
     }
 
     // MARK: Parks
 
     private var parks: [String] {
-        if let japanParks { return japanParks }
         if category == "Food" {
             let restaurants = allSeedRestaurants.filter { $0.resort == resort }
             return Array(Set(restaurants.map(\.park))).sorted()
-        } else if isSeaWorld {
+        } else if isSeaWorld {   // same three for shops and everything else
             return ["SeaWorld Orlando", "Aquatica Orlando", "Discovery Cove Orlando"]
         } else if category == "Merchandise" {
-            let dict = isDisney ? disneyMerchLocations : universalMerchLocations
-            return Array(dict.keys).sorted()
+            return Array(merchLocations.keys).sorted()
         } else {
             // Generic park list
             return isDisney
@@ -123,16 +129,14 @@ struct LocationPickerView: View {
     // MARK: Locations for a park
 
     private func locations(for park: String) -> [String] {
-        if japanParks != nil { return [] }
         if category == "Food" {
             let base = allSeedRestaurants
                 .filter { $0.resort == resort && $0.park == park }
                 .map(\.name)
                 .sorted()
             return ["Outdoor Cart / Quick Grab"] + base
-        } else if category == "Merchandise" && !isSeaWorld {
-            let dict = isDisney ? disneyMerchLocations : universalMerchLocations
-            return dict[park] ?? []
+        } else if category == "Merchandise" {
+            return merchLocations[park] ?? []
         } else {
             return []
         }
@@ -211,9 +215,7 @@ struct LocationPickerView: View {
                         }
                     }
                     Spacer()
-                    if isSeaWorld {
-                        EmptyView()
-                    } else if eligible {
+                    if eligible {
                         Label("AP eligible", systemImage: "checkmark.circle.fill")
                             .font(.caption2)
                             .foregroundStyle(.green)
@@ -234,10 +236,14 @@ struct LocationPickerView: View {
     // Disney food: only table-service and character dining qualify.
     // Disney merchandise: all curated store locations qualify.
     private func isEligible(location: String, park: String) -> Bool {
-        if isSeaWorld || location == "Outdoor Cart / Quick Grab" { return false }
+        if location == "Outdoor Cart / Quick Grab" { return false }
 
         if resort == ParkGroup.universal.rawValue {
             return true  // all Universal owned/operated locations are AP eligible
+        }
+        // SeaWorld publishes no list of excluded places — outside brands are the likely exceptions
+        if isSeaWorld {
+            return !["Chick-fil-A", "Rita's Italian Ice", "Build-A-Bear Workshop"].contains(location)
         }
 
         // Disney

@@ -64,7 +64,7 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertEqual(PassPrice(product: "express_1_day", name: "Universal Express Pass", price: 134.99, available: false).shortText,
                        "Express Pass $134.99 (sold out)")
         XCTAssertEqual(ParkyParks.key(forParkName: "Universal Islands of Adventure"), "islands-of-adventure")
-        XCTAssertNil(ParkyParks.key(forParkName: "Tokyo Disneyland"))
+        XCTAssertNil(ParkyParks.key(forParkName: "SeaWorld Orlando"))
     }
 
     func testNextBusPicksEarliestUpcomingPerDestination() {
@@ -95,15 +95,7 @@ final class ParkyClientTests: XCTestCase {
         XCTAssertEqual(m[0].summary, "Sold out")
         XCTAssertEqual(m[1].summary, "$899 · Standard View · 2 left")
         XCTAssertEqual(HotelMatch.resort("Universal Orlando"), "uor")
-        XCTAssertNil(HotelMatch.resort("Tokyo Disney Resort"))
-    }
-
-    func testJapanHiddenByDefaultFallsBackToDisney() {
-        XCTAssertEqual(ParkGroup.visible(showJapan: false), [.disney, .universal, .seaworld])
-        XCTAssertEqual(ParkGroup.visible(showJapan: true).count, 5)
-        XCTAssertEqual(ParkGroup.visibleOrFallback(.tokyoDisney, showJapan: false), .disney)
-        XCTAssertEqual(ParkGroup.visibleOrFallback(.universal, showJapan: false), .universal)
-        XCTAssertEqual(ParkGroup.visibleOrFallback(.universalJapan, showJapan: true), .universalJapan)
+        XCTAssertNil(HotelMatch.resort("SeaWorld Orlando"))
     }
 
     func testUnreliableRidesAreNudgedEarlier() {

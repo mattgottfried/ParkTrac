@@ -255,7 +255,7 @@ struct LightningLaneInfo: Equatable {
     /// Short text for cards, e.g. "LL 1:35 PM", "LL full", "LL sold out".
     var shortText: String { shortText(prefix: "LL") }
 
-    /// `prefix` is the resort's abbreviation ("LL" Orlando, "PP" Tokyo Priority Pass).
+    /// `prefix` is the resort's abbreviation ("LL" at Disney, "EX" at Universal).
     func shortText(prefix: String) -> String {
         switch state {
         case .available:

@@ -11,15 +11,15 @@ import {
   type WaitWatch,
 } from "./logic.ts";
 
-const T = Date.parse("2026-11-10T10:00:00+09:00") / 1000; // 10:00 Tokyo
-const tz = "Asia/Tokyo";
+const T = Date.parse("2026-11-10T10:00:00-05:00") / 1000; // 10:00 Orlando
+const tz = "America/New_York";
 
 const base = {
   rideId: "r1",
-  rideName: "Soaring: Fantastic Flight",
-  parkId: "tds",
-  parkName: "Tokyo DisneySea",
-  resort: "Tokyo Disney Resort",
+  rideName: "Slinky Dog Dash",
+  parkId: "dhs",
+  parkName: "Disney's Hollywood Studios",
+  resort: "Walt Disney World",
   expiresAt: T + 86400,
 };
 
@@ -27,8 +27,8 @@ const ll: LLWatch = {
   ...base,
   id: "w-ll",
   kind: "ll",
-  passLabel: "Priority Pass",
-  bookingAppName: "Tokyo Disney Resort App",
+  passLabel: "Multi Pass",
+  bookingAppName: "Disney App",
   windowStart: T + 3600,
   windowEnd: T + 4 * 3600,
 };
@@ -45,7 +45,7 @@ const returnAt = (offset: number) => ({
 Deno.test("LL: alerts inside the window with the app's keys and category", () => {
   const r = evaluate(ll, live(returnAt(2 * 3600)), {}, T, tz);
   assert(r.push);
-  assertEquals(r.push.title, "⚡ Priority Pass open: Soaring: Fantastic Flight");
+  assertEquals(r.push.title, "⚡ Multi Pass open: Slinky Dog Dash");
   assert(r.push.body.includes("Return at 12:00 PM"), r.push.body);
   assert(r.push.body.includes("11:00 AM–2:00 PM"), r.push.body);
   assertEquals(r.push.category, "LL_WATCH_OPENING");
@@ -69,7 +69,7 @@ Deno.test("wait: fires once at or under threshold while operating", () => {
   assertEquals(evaluate(wait, live({ STANDBY: { waitTime: 35 } }), {}, T, tz).push, undefined);
   assertEquals(evaluate(wait, live({ STANDBY: { waitTime: 20 } }, "DOWN"), {}, T, tz).push, undefined);
   const r = evaluate(wait, live({ STANDBY: { waitTime: 30 } }), {}, T, tz);
-  assertEquals(r.push?.body, "Soaring: Fantastic Flight is now 30 min — under your 30 min alert.");
+  assertEquals(r.push?.body, "Slinky Dog Dash is now 30 min — under your 30 min alert.");
   assertEquals(r.push?.info.postedWait, 30);
   assertEquals(r.push?.category, undefined);
   assertEquals(r.state.fired, true);
@@ -82,6 +82,10 @@ Deno.test("wait: AAP / DAS get the booking category and return phrase", () => {
   assert(aap.push?.body.endsWith("Book your AAP now to return right away."), aap.push?.body);
   const das = evaluate({ ...wait, accessPass: "DAS", threshold: 60 }, live({ STANDBY: { waitTime: 45 } }), {}, T, tz);
   assertEquals(das.push?.category, "WAIT_DROP_DAS");
+  // SeaWorld's RAP isn't booked in an app: the sheet goes to the ride entrance
+  const rap = evaluate({ ...wait, accessPass: "RAP", threshold: 60 }, live({ STANDBY: { waitTime: 45 } }), {}, T, tz);
+  assertEquals(rap.push?.category, "WAIT_DROP_RAP");
+  assert(rap.push?.body.endsWith("Take your RAP sheet to the ride entrance now to return around 10:45 AM."), rap.push?.body);
   assert(das.push?.body.endsWith("return around 10:45 AM."), das.push?.body);
 });
 
@@ -90,6 +94,7 @@ Deno.test("access pass rules match the app", () => {
   assertEquals(accessReturnDelay("AAP", 30), 15);
   assertEquals(accessReturnDelay("AAP", 60), 45);
   assertEquals(accessReturnDelay("DAS", 45), 45);
+  assertEquals(accessReturnDelay("RAP", 45), 45);
 });
 
 const reopen: ReopenWatch = { ...base, id: "w-re", kind: "reopen" };
@@ -97,7 +102,7 @@ const reopen: ReopenWatch = { ...base, id: "w-re", kind: "reopen" };
 Deno.test("reopen: fires when operating again", () => {
   assertEquals(evaluate(reopen, live(null, "DOWN"), {}, T, tz).push, undefined);
   const r = evaluate(reopen, live({ STANDBY: { waitTime: 15 } }), {}, T, tz);
-  assertEquals(r.push?.title, "✅ Soaring: Fantastic Flight is back up");
+  assertEquals(r.push?.title, "✅ Slinky Dog Dash is back up");
   assertEquals(r.push?.body, "It's operating again — posted wait 15 min.");
   assertEquals(evaluate(reopen, live({}), r.state, T, tz).push, undefined);
 });
@@ -126,12 +131,12 @@ const down: DownWatch = { ...base, id: "mustdo-r1", kind: "down" };
 
 Deno.test("down: must-do goes down, then back up, then down again", () => {
   const d1 = evaluate(down, live(null, "DOWN"), {}, T, tz);
-  assertEquals(d1.push?.title, "⚠️ Soaring: Fantastic Flight is down");
+  assertEquals(d1.push?.title, "⚠️ Slinky Dog Dash is down");
   assertEquals(d1.state.isDown, true);
   // Still down → quiet
   assertEquals(evaluate(down, live(null, "DOWN"), d1.state, T, tz).push, undefined);
   const up = evaluate(down, live({ STANDBY: { waitTime: 40 } }), d1.state, T, tz);
-  assertEquals(up.push?.title, "✅ Soaring: Fantastic Flight is back up");
+  assertEquals(up.push?.title, "✅ Slinky Dog Dash is back up");
   assert(up.push?.body.includes("40 min"));
   assertEquals(up.state.isDown, false);
   assertEquals(evaluate(down, live(null, "DOWN"), up.state, T, tz).push?.collapseId, "mustdo-down-r1");

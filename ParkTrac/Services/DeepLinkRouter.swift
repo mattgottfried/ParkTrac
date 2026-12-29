@@ -159,6 +159,12 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                                    actions: [openUniversal, logged], intentIdentifiers: []),
             UNNotificationCategory(identifier: NotificationKeys.dasWaitCategory,
                                    actions: [openDisney, logged], intentIdentifiers: []),
+            // SeaWorld's RAP time comes from the ride entrance, so there's no app to open
+            UNNotificationCategory(identifier: NotificationKeys.rapWaitCategory,
+                                   actions: [UNNotificationAction(
+                                       identifier: NotificationKeys.loggedReturnAction,
+                                       title: "I Got a Time — Log Return", options: [])],
+                                   intentIdentifiers: []),
             UNNotificationCategory(identifier: NotificationKeys.llWatchCategory,
                                    actions: [openDisney, UNNotificationAction(
                                        identifier: NotificationKeys.loggedLightningLaneAction,
@@ -229,6 +235,11 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     private static func accessPass(from info: [AnyHashable: Any]) -> AccessPass? {
         guard let raw = info[NotificationKeys.resort] as? String,
               let resort = ParkGroup(rawValue: raw) else { return nil }
-        return AccessPass.held(at: resort) ?? (resort.brand == .universal ? .aap : .das)
+        if let held = AccessPass.held(at: resort) { return held }
+        switch resort {
+        case .disney:    return .das
+        case .universal: return .aap
+        case .seaworld:  return .rap
+        }
     }
 }

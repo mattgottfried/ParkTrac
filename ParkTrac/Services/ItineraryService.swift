@@ -280,7 +280,7 @@ enum InterestSuggestions {
 
 extension RideInfo: Equatable {
     static func == (a: RideInfo, b: RideInfo) -> Bool {
-        a.heightInches == b.heightInches && a.heightCm == b.heightCm && a.maxHeightCm == b.maxHeightCm
+        a.heightInches == b.heightInches
             && a.thrill == b.thrill && a.type == b.type && a.lightningLane == b.lightningLane
     }
 }

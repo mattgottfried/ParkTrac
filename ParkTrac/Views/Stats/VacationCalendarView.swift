@@ -45,7 +45,7 @@ struct VacationCalendarView: View {
         switch resort.brand {
         case .disney:    return BlockOutService.isBlockedOut(day, disney: appState.disneyPassTier)
         case .universal: return BlockOutService.isBlockedOut(day, universal: appState.universalPassTier)
-        case .seaworld:  return false
+        case .seaworld:  return BlockOutService.isBlockedOut(day, seaworld: appState.seaworldPassTier)
         }
     }
 

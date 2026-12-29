@@ -114,6 +114,37 @@ enum PassDiscountRates {
         }
     }
 
+    /// SeaWorld Orlando (seaworld.com/orlando/annual-pass/benefits, Dec 2026).
+    static func seaworldMerchRate(_ tier: SeaWorldPassTier) -> Double {
+        switch tier {
+        case .none:     return 0
+        case .bronze:   return 0.05
+        case .silver:   return 0.10
+        case .gold:     return 0.20
+        case .platinum: return 0.30
+        }
+    }
+    static func seaworldFoodRate(_ tier: SeaWorldPassTier) -> Double {
+        switch tier {
+        case .none, .bronze: return 0
+        case .silver:        return 0.05
+        case .gold:          return 0.10
+        case .platinum:      return 0.15
+        }
+    }
+
+    /// SeaWorld-only pass, sale prices from Florida Review's 2026–27 guide — SeaWorld runs sales
+    /// often and passes that add Aquatica or Busch Gardens cost more.
+    static func referencePrice(_ tier: SeaWorldPassTier) -> Double? {
+        switch tier {
+        case .none:     return nil
+        case .bronze:   return 171
+        case .silver:   return 198
+        case .gold:     return 222
+        case .platinum: return 351
+        }
+    }
+
     /// Typical sticker price for a tier, same figures as the cost field's placeholder text —
     /// used as a reference "what the next tier up usually costs" starting point for the
     /// upgrade advisor (the guest can still type in their own actual price).
@@ -184,6 +215,14 @@ enum PassUpgradeAdvisor {
     }
 }
 
+extension PassUpgradeAdvisor {
+    static func nextTier(_ tier: SeaWorldPassTier) -> SeaWorldPassTier? {
+        let tiers = SeaWorldPassTier.allCases.filter { $0 != .none }
+        guard let idx = tiers.firstIndex(of: tier), idx + 1 < tiers.count else { return nil }
+        return tiers[idx + 1]
+    }
+}
+
 /// Everything `savingsSummaryCard` needs for one resort, one scope (lifetime or this pass year).
 private struct PassScopeNumbers {
     let visitSavings: Double
@@ -208,18 +247,18 @@ struct PassSavingsView: View {
     @State private var newHolderName = ""
 
     @State private var showAddVisit = false
-    @State private var editingDisneyCost = false
-    @State private var editingUniversalCost = false
     @State private var showRenewDisney = false
     @State private var showRenewUniversal = false
     @State private var showUpgradeUniversal = false
+    @State private var showRenewSeaWorld = false
+    @State private var showUpgradeSeaWorld = false
 
     // MARK: - Pass holder (you, or a party guest with their own pass)
 
     /// You first, then guests with a pass
     private var holders: [(key: String, name: String)] {
         [(PassHolders.me, appState.raterOneLabel)] + guests
-            .filter { ($0.hasDisneyPass || $0.hasUniversalPass) && !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+            .filter { $0.hasAnyPass && !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
             .map { (PassHolders.guestKey($0.name), $0.name) }
     }
     private var holderName: String { holders.first { $0.key == holderKey }?.name ?? appState.raterOneLabel }
@@ -267,6 +306,41 @@ struct PassSavingsView: View {
         nonmutating set { if let g = selectedGuest { g.universalPassVolcanoBay = newValue } else { appState.universalPassVolcanoBay = newValue } }
     }
 
+    private var sTier: SeaWorldPassTier {
+        get { selectedGuest.map { SeaWorldPassTier(rawValue: $0.seaworldPassTier) ?? .none } ?? appState.seaworldPassTier }
+        nonmutating set {
+            // The pass flag stays on (like Universal's) so picking "None" doesn't drop the person
+            // from "Whose Pass" mid-edit
+            if let g = selectedGuest {
+                g.seaworldPassTier = newValue.rawValue
+                if newValue != .none { g.hasSeaWorldPass = true }
+            } else { appState.seaworldPassTier = newValue }
+        }
+    }
+    private var sCost: Double {
+        get { selectedGuest?.seaworldPassCost ?? appState.seaworldPassCost }
+        nonmutating set { if let g = selectedGuest { g.seaworldPassCost = newValue } else { appState.seaworldPassCost = newValue } }
+    }
+    private var sExpiry: Date? {
+        get { selectedGuest.map(\.seaworldPassExpiry) ?? appState.seaworldPassExpiry }
+        nonmutating set { if let g = selectedGuest { g.seaworldPassExpiry = newValue } else { appState.seaworldPassExpiry = newValue } }
+    }
+
+    private func cost(_ resort: ParkGroup) -> Double {
+        switch resort {
+        case .disney: return dCost
+        case .universal: return uCost
+        case .seaworld: return sCost
+        }
+    }
+    private func tierRaw(_ resort: ParkGroup) -> String {
+        switch resort {
+        case .disney: return dTier.rawValue
+        case .universal: return uTier.rawValue
+        case .seaworld: return sTier.rawValue
+        }
+    }
+
     /// This holder's past pass years, visits (ticket or parking credited to them) and purchases
     private var pastPeriods: [PassPeriod] { allPeriods.filter { PassHolders.key($0.holder) == holderKey } }
     private var holderSavings: [VisitSaving] {
@@ -285,6 +359,21 @@ struct PassSavingsView: View {
     private var disneyFoodRate:  Double { PassDiscountRates.disneyFoodRate(dTier) }
     private var universalMerchRate: Double { PassDiscountRates.universalMerchRate(uTier) }
     private var universalFoodRate: Double { PassDiscountRates.universalFoodRate(uTier) }
+
+    private func merchRate(_ resort: ParkGroup) -> Double {
+        switch resort {
+        case .disney: return disneyMerchRate
+        case .universal: return universalMerchRate
+        case .seaworld: return PassDiscountRates.seaworldMerchRate(sTier)
+        }
+    }
+    private func foodRate(_ resort: ParkGroup) -> Double {
+        switch resort {
+        case .disney: return disneyFoodRate
+        case .universal: return universalFoodRate
+        case .seaworld: return PassDiscountRates.seaworldFoodRate(sTier)
+        }
+    }
 
     // MARK: - Pass periods
 
@@ -352,8 +441,7 @@ struct PassSavingsView: View {
     /// so far. nil already at the top tier.
     private func upgradeComparison(_ resort: ParkGroup, currentTierRaw: String, currentCost: Double) -> (nextTierName: String, comparison: PassUpgradeAdvisor.Comparison)? {
         let thisYear = numbers(resort: resort, since: periodStart(resort),
-                               merchRate: resort == .disney ? disneyMerchRate : universalMerchRate,
-                               foodRate: resort == .disney ? disneyFoodRate : universalFoodRate)
+                               merchRate: merchRate(resort), foodRate: foodRate(resort))
         switch resort {
         case .disney:
             guard let next = PassUpgradeAdvisor.nextTier(dTier) else { return nil }
@@ -372,8 +460,14 @@ struct PassSavingsView: View {
                 currentMerchRate: universalMerchRate, currentFoodRate: universalFoodRate,
                 upgradeMerchRate: PassDiscountRates.universalMerchRate(next), upgradeFoodRate: PassDiscountRates.universalFoodRate(next))
             return (next.displayName, comparison)
-        default:
-            return nil
+        case .seaworld:
+            guard let next = PassUpgradeAdvisor.nextTier(sTier) else { return nil }
+            let upgradeCost = PassDiscountRates.referencePrice(next) ?? currentCost
+            let comparison = PassUpgradeAdvisor.compare(
+                currentCost: currentCost, upgradeCost: upgradeCost, merchSpend: thisYear.merchSpend, foodSpend: thisYear.foodSpend,
+                currentMerchRate: merchRate(.seaworld), currentFoodRate: foodRate(.seaworld),
+                upgradeMerchRate: PassDiscountRates.seaworldMerchRate(next), upgradeFoodRate: PassDiscountRates.seaworldFoodRate(next))
+            return (next.rawValue, comparison)
         }
     }
 
@@ -462,70 +556,13 @@ struct PassSavingsView: View {
                 }
             }
 
-            // Disney summary — this pass year, then lifetime
-            if dTier != .none {
-                let thisYear = numbers(resort: .disney, since: periodStart(.disney),
-                                       merchRate: disneyMerchRate, foodRate: disneyFoodRate)
-                Section {
-                    savingsSummaryCard(resort: ParkGroup.disney.rawValue, passCost: dCost,
-                                       net: thisYear.totalSavings - dCost,
-                                       merchRate: disneyMerchRate, foodRate: disneyFoodRate, numbers: thisYear)
-                } header: {
-                    Text("Disney Savings — This Pass Year")
-                }
-                .onAppear { checkPennyPincher(passCost: dCost, net: thisYear.totalSavings - dCost) }
+            if sTier != .none { seaworldCostSection }
 
-                upgradeSection(.disney, currentTierRaw: dTier.rawValue, currentCost: dCost)
-
-                if periodStart(.disney) != nil {
-                    let lifetime = numbers(resort: .disney, since: nil, merchRate: disneyMerchRate, foodRate: disneyFoodRate)
-                    let cost = lifetimeCost(.disney, currentCost: dCost)
-                    Section {
-                        savingsSummaryCard(resort: ParkGroup.disney.rawValue, passCost: cost,
-                                           net: lifetime.totalSavings - cost,
-                                           merchRate: disneyMerchRate, foodRate: disneyFoodRate, numbers: lifetime)
-                    } header: {
-                        Text("Disney Savings — Lifetime")
-                    } footer: {
-                        Text("Every Disney pass you've paid for, vs. every visit you've ever logged.")
-                    }
-                    .onAppear { checkPennyPincher(passCost: cost, net: lifetime.totalSavings - cost) }
-                    passHistorySection(.disney, label: "Disney", currentTierRaw: dTier.rawValue,
-                                      currentCost: dCost)
-                }
-            }
-
-            // Universal summary — this pass year, then lifetime
-            if uTier != .none {
-                let thisYear = numbers(resort: .universal, since: periodStart(.universal),
-                                       merchRate: universalMerchRate, foodRate: universalFoodRate)
-                Section {
-                    savingsSummaryCard(resort: ParkGroup.universal.rawValue, passCost: uCost,
-                                       net: thisYear.totalSavings - uCost,
-                                       merchRate: universalMerchRate, foodRate: universalFoodRate, numbers: thisYear)
-                } header: {
-                    Text("Universal Savings — This Pass Year")
-                }
-                .onAppear { checkPennyPincher(passCost: uCost, net: thisYear.totalSavings - uCost) }
-
-                upgradeSection(.universal, currentTierRaw: uTier.rawValue, currentCost: uCost)
-
-                if periodStart(.universal) != nil {
-                    let lifetime = numbers(resort: .universal, since: nil, merchRate: universalMerchRate, foodRate: universalFoodRate)
-                    let cost = lifetimeCost(.universal, currentCost: uCost)
-                    Section {
-                        savingsSummaryCard(resort: ParkGroup.universal.rawValue, passCost: cost,
-                                           net: lifetime.totalSavings - cost,
-                                           merchRate: universalMerchRate, foodRate: universalFoodRate, numbers: lifetime)
-                    } header: {
-                        Text("Universal Savings — Lifetime")
-                    } footer: {
-                        Text("Every Universal pass you've paid for, vs. every visit you've ever logged.")
-                    }
-                    .onAppear { checkPennyPincher(passCost: cost, net: lifetime.totalSavings - cost) }
-                    passHistorySection(.universal, label: "Universal", currentTierRaw: uTier.rawValue,
-                                      currentCost: uCost)
-                }
+            // Each resort: this pass year, then lifetime
+            Group {
+                if dTier != .none { summarySections(.disney, label: "Disney") }
+                if uTier != .none { summarySections(.universal, label: "Universal") }
+                if sTier != .none { summarySections(.seaworld, label: "SeaWorld") }
             }
 
             // Visit log
@@ -589,7 +626,7 @@ struct PassSavingsView: View {
                     .font(.caption)
             }
 
-            if dTier == .none && uTier == .none && selectedGuest == nil {
+            if dTier == .none && uTier == .none && sTier == .none && selectedGuest == nil {
                 Section {
                     Text("Set up your annual passes in Annual Passes to start tracking savings.")
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -642,6 +679,75 @@ struct PassSavingsView: View {
                 if let epic { uEpic = epic }
             }
         }
+        .sheet(isPresented: $showRenewSeaWorld) {
+            RenewPassSheet(resortLabel: "SeaWorld", tierOptions: SeaWorldPassTier.allCases.map(\.rawValue),
+                          currentTierRaw: sTier.rawValue, oldCost: sCost,
+                          oldExpiry: sExpiry) { newCost, newExpiry, newTierRaw, _ in
+                renew(.seaworld, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+            }
+        }
+        .sheet(isPresented: $showUpgradeSeaWorld) {
+            RenewPassSheet(resortLabel: "SeaWorld", tierOptions: SeaWorldPassTier.allCases.map(\.rawValue),
+                          currentTierRaw: sTier.rawValue, oldCost: sCost,
+                          oldExpiry: sExpiry, isUpgrade: true, upgradeRestartsYear: false) { newCost, newExpiry, newTierRaw, _ in
+                renew(.seaworld, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+            }
+        }
+    }
+
+    private var seaworldCostSection: some View {
+        Section {
+            passCostRow(
+                label: sTier.rawValue + " (SeaWorld)",
+                cost: sCost,
+                placeholder: Self.pricePlaceholder(PassDiscountRates.referencePrice(sTier)),
+                onChange: { sCost = $0 }
+            )
+            Button("I Renewed") { showRenewSeaWorld = true }
+            Button("I Upgraded") { showUpgradeSeaWorld = true }
+        } header: {
+            Text("SeaWorld Pass Cost")
+        } footer: {
+            if let start = periodStart(.seaworld) {
+                Text("This pass year started \(start.formatted(date: .abbreviated, time: .omitted)).")
+            } else if sCost == 0 {
+                Text("SeaWorld runs sales often, so enter what you actually paid. The example is for a SeaWorld-only pass.")
+            }
+        }
+    }
+
+    /// One resort's savings: this pass year, the upgrade question, then lifetime once there's
+    /// renewal history.
+    @ViewBuilder
+    private func summarySections(_ resort: ParkGroup, label: String) -> some View {
+        let passCost = cost(resort)
+        let merch = merchRate(resort)
+        let food = foodRate(resort)
+        let thisYear = numbers(resort: resort, since: periodStart(resort), merchRate: merch, foodRate: food)
+        Section {
+            savingsSummaryCard(resort: resort.rawValue, passCost: passCost, net: thisYear.totalSavings - passCost,
+                               merchRate: merch, foodRate: food, numbers: thisYear)
+        } header: {
+            Text("\(label) Savings — This Pass Year")
+        }
+        .onAppear { checkPennyPincher(passCost: passCost, net: thisYear.totalSavings - passCost) }
+
+        upgradeSection(resort, currentTierRaw: tierRaw(resort), currentCost: passCost)
+
+        if periodStart(resort) != nil {
+            let lifetime = numbers(resort: resort, since: nil, merchRate: merch, foodRate: food)
+            let paid = lifetimeCost(resort, currentCost: passCost)
+            Section {
+                savingsSummaryCard(resort: resort.rawValue, passCost: paid, net: lifetime.totalSavings - paid,
+                                   merchRate: merch, foodRate: food, numbers: lifetime)
+            } header: {
+                Text("\(label) Savings — Lifetime")
+            } footer: {
+                Text("Every \(label) pass you've paid for, vs. every visit you've ever logged.")
+            }
+            .onAppear { checkPennyPincher(passCost: paid, net: lifetime.totalSavings - paid) }
+            passHistorySection(resort, label: label, currentTierRaw: tierRaw(resort), currentCost: passCost)
+        }
     }
 
     /// Marks the Penny Pincher badge earned the moment a scope's net savings cover its cost —
@@ -654,8 +760,8 @@ struct PassSavingsView: View {
     /// Snapshots the ending period into a `PassPeriod`, then moves `AppState`'s fields on to the
     /// new one and reschedules the 30-day renewal reminder.
     private func renew(_ resort: ParkGroup, newCost: Double, newExpiry: Date, newTierRaw: String) {
-        let oldCost = resort == .disney ? dCost : uCost
-        let oldTierRaw = resort == .disney ? dTier.rawValue : uTier.rawValue
+        let oldCost = cost(resort)
+        let oldTierRaw = tierRaw(resort)
         let earliestVisit = holderSavings.filter { $0.resort == resort.rawValue }.map(\.date).min()
         let start = periodStart(resort) ?? earliestVisit ?? .now
         modelContext.insert(PassPeriod(resort: resort.rawValue, tier: oldTierRaw, cost: oldCost, startDate: start, endDate: .now,
@@ -671,8 +777,10 @@ struct PassSavingsView: View {
             uCost = newCost
             uExpiry = newExpiry
             if let tier = UniversalPassTier(rawValue: newTierRaw) { uTier = tier }
-        default:
-            break
+        case .seaworld:
+            sCost = newCost
+            sExpiry = newExpiry
+            if let tier = SeaWorldPassTier(rawValue: newTierRaw) { sTier = tier }
         }
         if let reminderDate = Calendar.current.date(byAdding: .day, value: -30, to: newExpiry) {
             var passName = resort == .universal ? UniversalPassTier.displayName(forRaw: newTierRaw) : newTierRaw
@@ -691,14 +799,21 @@ struct PassSavingsView: View {
         let name = newHolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
         if let g = guests.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-            if !g.hasDisneyPass && !g.hasUniversalPass { g.hasUniversalPass = true }
+            if !g.hasAnyPass { markPass(g) }
             holderKey = PassHolders.guestKey(g.name)
         } else {
-            modelContext.insert(Guest(name: name, hasUniversalPass: true))
+            let guest = Guest(name: name)
+            markPass(guest)
+            modelContext.insert(guest)
             holderKey = PassHolders.guestKey(name)
         }
         try? modelContext.save()
         newHolderName = ""
+    }
+
+    /// A new holder starts with a pass at the resort you're using; their tiers are picked next.
+    private func markPass(_ guest: Guest) {
+        if appState.selectedResort == .seaworld { guest.hasSeaWorldPass = true } else { guest.hasUniversalPass = true }
     }
 
     /// A guest's tiers, add-ons and expiry dates (yours live in Annual Passes)
@@ -718,6 +833,13 @@ struct PassSavingsView: View {
                 Toggle("Includes Epic Universe", isOn: Binding(get: { uEpic }, set: { uEpic = $0 }))
                 Toggle("Includes Volcano Bay", isOn: Binding(get: { uVB }, set: { uVB = $0 }))
                 DatePicker("Universal Expiry", selection: Binding(get: { uExpiry ?? .now }, set: { uExpiry = $0 }),
+                           displayedComponents: .date)
+            }
+            Picker("SeaWorld Pass", selection: Binding(get: { sTier }, set: { sTier = $0 })) {
+                ForEach(SeaWorldPassTier.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            if sTier != .none {
+                DatePicker("SeaWorld Expiry", selection: Binding(get: { sExpiry ?? .now }, set: { sExpiry = $0 }),
                            displayedComponents: .date)
             }
         } header: {
@@ -989,11 +1111,8 @@ struct AddVisitSavingSheet: View {
 
     /// You, then guests with a pass at the chosen resort
     private var eligibleHolders: [(key: String, name: String)] {
-        let isDisney = selectedResort == .disney
         let guestHolders = guests.filter { g in
-            !g.name.trimmingCharacters(in: .whitespaces).isEmpty &&
-                (isDisney ? (g.hasDisneyPass && !g.disneyPassTier.isEmpty && g.disneyPassTier != DisneyPassTier.none.rawValue)
-                          : (g.hasUniversalPass && !g.universalPassTier.isEmpty && g.universalPassTier != UniversalPassTier.none.rawValue))
+            !g.name.trimmingCharacters(in: .whitespaces).isEmpty && g.hasPassTier(at: selectedResort)
         }
         return [(PassHolders.me, appState.raterOneLabel)] + guestHolders.map { (PassHolders.guestKey($0.name), $0.name) }
     }
@@ -1002,6 +1121,26 @@ struct AddVisitSavingSheet: View {
         case none = "None"
         case standard = "Standard"
         case valet = "Valet"
+        case preferred = "Preferred"
+        case vip = "VIP"
+
+        /// Universal and Disney have valet; SeaWorld has three self-park levels
+        static func options(for resort: ParkGroup) -> [ParkingChoice] {
+            resort == .seaworld ? [.none, .standard, .preferred, .vip] : [.none, .standard, .valet]
+        }
+        /// Usual price before tax — an editable prefill
+        func typicalPrice(at resort: ParkGroup) -> Double {
+            switch (resort, self) {
+            case (.disney, .standard):     return 30
+            case (.disney, .valet):        return 75
+            case (.universal, .standard):  return 35
+            case (.universal, .valet):     return 85
+            case (.seaworld, .standard):   return 37
+            case (.seaworld, .preferred):  return 47
+            case (.seaworld, .vip):        return 62
+            default:                       return 0
+            }
+        }
     }
 
     @State private var date = Date()
@@ -1010,6 +1149,7 @@ struct AddVisitSavingSheet: View {
     @State private var selectedResort: ParkGroup = .disney
     @State private var disneyPark: DisneyPark = .magicKingdom
     @State private var universalPark: UniversalPark = .epicUniverse
+    @State private var seaworldPark: SeaWorldPark = .seaworld
     @State private var parking: ParkingChoice = .none
     @State private var parkingValueText = ""
     /// Today's real gate prices for the chosen date (Parky via the alerts server)
@@ -1020,7 +1160,7 @@ struct AddVisitSavingSheet: View {
         switch selectedResort {
         case .disney: return p.price(for: disneyPark)
         case .universal: return p.price(for: universalPark)
-        default: return nil
+        case .seaworld: return nil   // Parky doesn't cover SeaWorld
         }
     }
 
@@ -1032,26 +1172,14 @@ struct AddVisitSavingSheet: View {
         if parkyPrice != nil { applyPrice() }
     }
 
-    /// Typical posted rates as editable prefills — verify against the lot that day
-    private var defaultParkingPrice: Double {
-        switch (selectedResort, parking) {
-        case (_, .none):               return 0
-        case (.disney, .standard):     return 30
-        case (.disney, .valet):        return 75
-        case (.universal, .standard):  return 35
-        case (.universal, .valet):     return 85
-        default:                       return 0   // annual passes are Orlando-only
-        }
-    }
-
     private var parkingValue: Double { parking == .none ? 0 : (Double(parkingValueText) ?? 0) }
 
     private var lookupPrice: Double? {
         switch selectedResort {
         case .disney:
             return TicketPriceService.disneyPrice(for: date, park: disneyPark)
-        case .tokyoDisney, .universalJapan, .seaworld:
-            return nil
+        case .seaworld:
+            return TicketPriceService.seaworldGatePrice(park: seaworldPark)
         case .universal:
             if let p = TicketPriceService.universalPrice(for: date, park: universalPark) {
                 return p  // exact from table
@@ -1065,8 +1193,8 @@ struct AddVisitSavingSheet: View {
     private var priceFooter: String {
         if parkyPrice != nil { return "Disney's / Universal's current gate price for this date. Edit if needed." }
         switch selectedResort {
-        case .tokyoDisney, .universalJapan, .seaworld:
-            return "Enter the ticket value manually."
+        case .seaworld:
+            return "SeaWorld's front-gate price. Online tickets are usually much cheaper (often $50–$70), so enter what you'd really have paid."
         case .disney:
             if lookupPrice != nil {
                 return "Official gate price. Edit if needed."
@@ -1087,9 +1215,19 @@ struct AddVisitSavingSheet: View {
     private var gateValue: Double { Double(gateValueText) ?? 0 }
 
     private var officialURL: URL {
-        selectedResort == .disney
-            ? TicketPriceService.disneyTicketURL
-            : TicketPriceService.universalTicketURL
+        switch selectedResort {
+        case .disney:    return TicketPriceService.disneyTicketURL
+        case .universal: return TicketPriceService.universalTicketURL
+        case .seaworld:  return TicketPriceService.seaworldTicketURL
+        }
+    }
+
+    private var parkName: String {
+        switch selectedResort {
+        case .disney:    return disneyPark.rawValue
+        case .universal: return universalPark.rawValue
+        case .seaworld:  return seaworldPark.rawValue
+        }
     }
 
     var body: some View {
@@ -1097,14 +1235,15 @@ struct AddVisitSavingSheet: View {
             Form {
                 Section("Resort") {
                     Picker("Resort", selection: $selectedResort) {
-                        ForEach(ParkGroup.passResorts) { group in
-                            Text(group.rawValue).tag(group)
+                        ForEach(ParkGroup.allCases) { group in
+                            Text(group.shortName).tag(group)
                         }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .onChange(of: selectedResort) { _, _ in
                         applyPrice()
+                        if !ParkingChoice.options(for: selectedResort).contains(parking) { parking = .none }
                         applyParkingPrice()
                         selectedHolders = Set(eligibleHolders.map(\.key))
                     }
@@ -1134,6 +1273,15 @@ struct AddVisitSavingSheet: View {
                             }
                         }
                         .onChange(of: disneyPark) { _, _ in applyPrice() }
+                    }
+                } else if selectedResort == .seaworld {
+                    Section("Park") {
+                        Picker("Park", selection: $seaworldPark) {
+                            ForEach(SeaWorldPark.allCases) { park in
+                                Text(park.rawValue).tag(park)
+                            }
+                        }
+                        .onChange(of: seaworldPark) { _, _ in applyPrice() }
                     }
                 } else {
                     Section("Park") {
@@ -1176,7 +1324,7 @@ struct AddVisitSavingSheet: View {
 
                 Section {
                     Picker("Parking", selection: $parking) {
-                        ForEach(ParkingChoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(ParkingChoice.options(for: selectedResort), id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -1217,7 +1365,7 @@ struct AddVisitSavingSheet: View {
                             resort: selectedResort.rawValue,
                             gateValue: gateValue,
                             note: note.isEmpty
-                                ? (selectedResort == .disney ? disneyPark.rawValue : universalPark.rawValue)
+                                ? parkName
                                 : note,
                             parkingValue: parkingValue,
                             parkingType: parking == .none ? "" : parking.rawValue,
@@ -1232,7 +1380,7 @@ struct AddVisitSavingSheet: View {
                 }
             }
             .onAppear {
-                selectedResort = appState.selectedResort.hasPassTools ? appState.selectedResort : .disney
+                selectedResort = appState.selectedResort
                 applyPrice()
                 selectedHolders = Set(eligibleHolders.map(\.key))
             }
@@ -1248,6 +1396,6 @@ struct AddVisitSavingSheet: View {
     }
 
     private func applyParkingPrice() {
-        parkingValueText = parking == .none ? "" : String(format: "%.0f", defaultParkingPrice)
+        parkingValueText = parking == .none ? "" : String(format: "%.0f", parking.typicalPrice(at: selectedResort))
     }
 }

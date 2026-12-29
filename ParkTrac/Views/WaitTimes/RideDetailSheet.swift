@@ -60,7 +60,7 @@ struct RideDetailSheet: View {
 
     /// Plain Universal Express Pass has no return time to book or watch for — you just walk up
     /// to the Express entrance whenever. Only Express Now (a per-ride app purchase) behaves like
-    /// Disney's Lightning Lane. Disney and Tokyo's return passes are always reservation-based.
+    /// Disney's Lightning Lane. Disney's return passes are always reservation-based.
     private var showsReturnTimeSection: Bool {
         ReturnTimeAvailability.showsReturnTime(resort: parkGroup, expressType: appState.universalExpressType)
     }
@@ -87,24 +87,26 @@ struct RideDetailSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text("Book now to return **\(pass.returnPhrase(postedWait: ride.waitMinutes))** (posted wait \(ride.waitMinutes ?? 0) min).")
+                Text("\(pass.isBookedInApp ? "Book now" : "Take your RAP sheet to the ride entrance now") to return **\(pass.returnPhrase(postedWait: ride.waitMinutes))** (posted wait \(ride.waitMinutes ?? 0) min).")
                     .font(.subheadline)
                 HStack(spacing: 10) {
-                    Button {
-                        pass.bookingApp.open()
-                    } label: {
-                        Label("Book in \(pass.bookingAppName)", systemImage: "arrow.up.forward.app")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                    if pass.isBookedInApp {
+                        Button {
+                            pass.bookingApp.open()
+                        } label: {
+                            Label("Book in \(pass.bookingAppName)", systemImage: "arrow.up.forward.app")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.bordered)
                     Button {
                         let start = ReturnTimeLogger.logAccessPassNow(
                             pass, rideId: ride.id, rideName: ride.name, parkName: parkName,
                             resort: parkGroup, postedWait: ride.waitMinutes, context: context)
                         flashToast("\(pass.label) logged — return \(start.formatted(date: .omitted, time: .shortened))")
                     } label: {
-                        Label("I Booked It", systemImage: "checkmark.circle.fill")
+                        Label(pass.isBookedInApp ? "I Booked It" : "I Got a Time", systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
@@ -342,8 +344,8 @@ struct RideDetailSheet: View {
                          icon: activeAlert == nil ? "bell.badge" : "bell.fill", tint: .blue) {
                 showAlertSheet = true
             }
-            // SeaWorld has no return times to log
-            if parkGroup != .seaworld {
+            // Quick Queue has no return times; at SeaWorld only RAP does
+            if parkGroup != .seaworld || appState.hasRAP {
                 actionButton("Return", icon: "clock.badge.checkmark", tint: .teal) {
                     showBookReturnSheet = true
                 }
@@ -501,10 +503,9 @@ struct RideDetailSheet: View {
                     systemImage: info.type.systemImage,
                     color: .indigo
                 )
-                // Japan's return passes come from live data (shown above), not this table. At
-                // SeaWorld only the rides known to take Quick Queue get a chip — Aquatica sells
-                // its own, so "Standby Only" would be a guess.
-                if parkGroup.isOrlando && (parkGroup != .seaworld || info.lightningLane) {
+                // At SeaWorld only the rides known to take Quick Queue get a chip — Aquatica
+                // sells its own, so "Standby Only" would be a guess.
+                if parkGroup != .seaworld || info.lightningLane {
                     infoChip(
                         label: info.lightningLane ? parkGroup.returnPassNames.section : "Standby Only",
                         systemImage: info.lightningLane ? "bolt.fill" : "person.2.fill",
@@ -531,14 +532,8 @@ struct RideDetailSheet: View {
         }
     }
 
-    /// "102 cm min height" in Japan, "40\" min height" in Orlando, plus any maximum.
     private func heightLabel(_ info: RideInfo) -> String {
-        let metric = RideMetadata.prefersMetric(parkGroup)
-        guard let min = HeightFormat.short(info, metric: metric) else { return "No height requirement" }
-        if metric, let max = info.maxHeightCm, let low = HeightFormat.centimetres(info) {
-            return "\(low)–\(max) cm"
-        }
-        return "\(min) min height"
+        HeightFormat.short(info, metric: false).map { "\($0) min height" } ?? "No height requirement"
     }
 
     private func infoChip(label: String, systemImage: String, color: Color) -> some View {

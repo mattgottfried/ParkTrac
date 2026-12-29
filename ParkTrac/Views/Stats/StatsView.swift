@@ -98,7 +98,7 @@ struct StatsView: View {
 
                     statsHero
 
-                    // My Dining log (moved from tab bar) + trip countdown / checklist / yen converter
+                    // My Dining log (moved from tab bar) + trip countdown / checklist
                     HStack(spacing: 12) {
                         NavigationLink(destination: MyDiningView()) {
                             linkCard(title: "My Dining Log", detail: "Reservations & meals",
@@ -215,16 +215,11 @@ struct StatsView: View {
                     // Spending card
                     spendingCard
 
-                    // Annual-pass savings: Disney World and Universal Orlando
-                    if appState.selectedResort.hasPassTools {
-                        passSavingsCard
-                    }
+                    // Annual-pass savings
+                    passSavingsCard
 
-                    // The US-holiday crowd calendar is Orlando-only
-                    if appState.selectedResort.isOrlando {
-                        CrowdCalendarCard(resort: appState.selectedResort)
-                            .riseIn()
-                    }
+                    CrowdCalendarCard(resort: appState.selectedResort)
+                        .riseIn()
 
                     // Badges teaser
                     badgesTeaser
@@ -397,7 +392,7 @@ struct StatsView: View {
     }
 
     private var hasAnyPass: Bool {
-        appState.disneyPassTier != .none || appState.universalPassTier != .none
+        appState.disneyPassTier != .none || appState.universalPassTier != .none || appState.seaworldPassTier != .none
     }
 
     private var visitSavingCount: Int {

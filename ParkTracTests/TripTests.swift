@@ -1,7 +1,7 @@
 import XCTest
 @testable import ParkTrac
 
-/// Trip Planner: countdown, stored format, yen ↔ dollar.
+/// Trip Planner: countdown, stored format.
 final class TripTests: XCTestCase {
 
     private let cal = Calendar(identifier: .gregorian)
@@ -20,38 +20,30 @@ final class TripTests: XCTestCase {
     }
 
     func testCountdownText() {
-        XCTAssertEqual(TripCountdown.upcoming(days: 42).text(tripName: "Japan"), "Japan in 42 days")
-        XCTAssertEqual(TripCountdown.upcoming(days: 1).text(tripName: "Japan"), "Japan is tomorrow!")
-        XCTAssertEqual(TripCountdown.during(day: 3, of: 8).text(tripName: "Japan"), "Japan · Day 3 of 8")
-        XCTAssertNil(TripCountdown.over.text(tripName: "Japan"))
-    }
-
-    func testJapanTripDefaults() {
-        let trip = Trip.japan(start: day(11, 5), end: day(11, 12))
-        XCTAssertTrue(trip.isJapan)
-        XCTAssertEqual(trip.resorts, [.tokyoDisney, .universalJapan])
-        XCTAssertEqual(trip.checklist.count, Trip.japanChecklist.count)
-        XCTAssertFalse(trip.checklist.contains(where: \.isDone))
+        XCTAssertEqual(TripCountdown.upcoming(days: 42).text(tripName: "Orlando"), "Orlando in 42 days")
+        XCTAssertEqual(TripCountdown.upcoming(days: 1).text(tripName: "Orlando"), "Orlando is tomorrow!")
+        XCTAssertEqual(TripCountdown.during(day: 3, of: 8).text(tripName: "Orlando"), "Orlando · Day 3 of 8")
+        XCTAssertNil(TripCountdown.over.text(tripName: "Orlando"))
     }
 
     /// Stored in iCloud KVS — must round-trip.
     func testStorageRoundTrip() throws {
-        var trip = Trip.japan(start: day(11, 5), end: day(11, 12))
+        var trip = Trip(name: "Orlando", startDate: day(11, 5), endDate: day(11, 12),
+                        resortsRaw: Trip.defaultResorts.map(\.rawValue),
+                        checklist: [.init(title: "Passports")])
         trip.checklist[0].isDone = true
         XCTAssertEqual(TripService.decode(TripService.encode(trip)), trip)
         XCTAssertNil(TripService.decode(Data("junk".utf8)))
         XCTAssertNil(TripService.decode(nil))
     }
 
-    func testRateParsing() {
-        XCTAssertEqual(CurrencyConverter.parseRate(Data(#"{"amount":1.0,"base":"USD","date":"2026-09-26","rates":{"JPY":149.52}}"#.utf8)), 149.52)
-        XCTAssertNil(CurrencyConverter.parseRate(Data(#"{"rates":{"EUR":0.9}}"#.utf8)))
-        XCTAssertNil(CurrencyConverter.parseRate(Data("nope".utf8)))
-    }
-
-    func testDollarsText() {
-        XCTAssertEqual(CurrencyConverter.dollarsText(yen: 1500, yenPerDollar: 150), "≈ $10.00")
-        XCTAssertEqual(CurrencyConverter.dollarsText(yen: 30000, yenPerDollar: 150), "≈ $200")
+    /// A trip saved with resorts the app no longer covers must still load.
+    func testTripWithRemovedResortsLoads() throws {
+        var trip = Trip(name: "Tokyo", startDate: day(11, 5), endDate: day(11, 12),
+                        resortsRaw: ["Tokyo Disney Resort", "Universal Studios Japan"], checklist: [])
+        XCTAssertEqual(TripService.decode(TripService.encode(trip))?.resorts, [])
+        trip.setResort(.disney, included: true)
+        XCTAssertEqual(trip.resorts, [.disney])
     }
 
     // MARK: Budget pacing

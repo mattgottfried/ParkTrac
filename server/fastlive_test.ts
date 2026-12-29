@@ -6,7 +6,7 @@ Deno.test("fastlive: park names map to Parky keys", () => {
   assertEquals(parkyParkKey("Magic Kingdom Park"), "magic-kingdom");
   assertEquals(parkyParkKey("Universal Islands of Adventure"), "islands-of-adventure");
   assertEquals(parkyParkKey("Universal Epic Universe"), "epic-universe");
-  assertEquals(parkyParkKey("Tokyo Disneyland"), undefined);
+  assertEquals(parkyParkKey("SeaWorld Orlando"), undefined);
   assertEquals(parkyParkKey("Universal Volcano Bay"), undefined);
 });
 

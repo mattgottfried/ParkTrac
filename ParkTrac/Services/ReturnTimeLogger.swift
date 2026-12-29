@@ -11,14 +11,12 @@ import UIKit
 /// ("Open Disney App" / "Open Universal App") when enabled in Settings → Booking Apps —
 /// an "Open App" shortcut always works — and otherwise open the website.
 enum BookingApp: String {
-    case disney, universal, tokyoDisney, universalJapan, seaworld
+    case disney, universal, seaworld
 
     static func `for`(_ resort: ParkGroup) -> BookingApp {
         switch resort {
         case .disney:         return .disney
         case .universal:      return .universal
-        case .tokyoDisney:    return .tokyoDisney
-        case .universalJapan: return .universalJapan
         case .seaworld:       return .seaworld
         }
     }
@@ -27,8 +25,6 @@ enum BookingApp: String {
         switch self {
         case .disney:         return "My Disney Experience"
         case .universal:      return "Universal Orlando"
-        case .tokyoDisney:    return "Tokyo Disney Resort App"
-        case .universalJapan: return "Universal Studios Japan App"
         case .seaworld:       return "SeaWorld App"
         }
     }
@@ -37,8 +33,6 @@ enum BookingApp: String {
         switch self {
         case .disney:         return "Disney App"
         case .universal:      return "Universal App"
-        case .tokyoDisney:    return "Tokyo Disney App"
-        case .universalJapan: return "USJ App"
         case .seaworld:       return "SeaWorld App"
         }
     }
@@ -50,8 +44,6 @@ enum BookingApp: String {
         switch self {
         case .disney:         return URL(string: "https://disneyworld.disney.go.com/")!
         case .universal:      return URL(string: "https://www.universalorlando.com/")!
-        case .tokyoDisney:    return URL(string: "https://www.tokyodisneyresort.jp/en/")!
-        case .universalJapan: return URL(string: "https://www.usj.co.jp/web/en/us")!
         case .seaworld:       return URL(string: "https://seaworld.com/orlando/")!
         }
     }
@@ -81,10 +73,33 @@ enum BookingApp: String {
 enum AccessPass {
     case das   // Disney Disability Access Service
     case aap   // Universal Attraction Assistance Pass
+    case rap   // SeaWorld Ride Accessibility Program — a paper sheet filled in at the ride entrance
 
-    var label: String { self == .das ? "DAS" : "AAP" }
-    var bookingAppName: String { self == .das ? "Disney App" : "Universal App" }
-    var bookingApp: BookingApp { self == .das ? .disney : .universal }
+    var label: String {
+        switch self {
+        case .das: return "DAS"
+        case .aap: return "AAP"
+        case .rap: return "RAP"
+        }
+    }
+    /// Where the return time comes from ("Book in Disney App"); RAP isn't booked in an app.
+    var bookingApp: BookingApp {
+        switch self {
+        case .das: return .disney
+        case .aap: return .universal
+        case .rap: return .seaworld
+        }
+    }
+    var bookingAppName: String { self == .das ? "Disney App" : self == .aap ? "Universal App" : "ride entrance" }
+    var isBookedInApp: Bool { self != .rap }
+
+    /// What a wait-drop alert adds. Mirrored in server/logic.ts — change both together.
+    func alertSentence(postedWait: Int?) -> String {
+        let phrase = returnPhrase(postedWait: postedWait)
+        return isBookedInApp
+            ? "Book your \(label) now to return \(phrase)."
+            : "Take your RAP sheet to the ride entrance now to return \(phrase)."
+    }
 
     /// The pass this user holds at `resort` (same UserDefaults keys AppState writes).
     static func held(at resort: ParkGroup) -> AccessPass? {
@@ -92,8 +107,7 @@ enum AccessPass {
         switch resort {
         case .disney:    return ud.bool(forKey: "hasDAS") ? .das : nil
         case .universal: return ud.bool(forKey: "hasAAP") ? .aap : nil
-        // Japan's and SeaWorld's access programs work differently (not modelled yet)
-        case .tokyoDisney, .universalJapan, .seaworld: return nil
+        case .seaworld:  return ud.bool(forKey: "hasRAP") ? .rap : nil
         }
     }
 
@@ -105,8 +119,9 @@ enum AccessPass {
             // Universal AAP: under 30 min posted → return immediately;
             // 30+ → posted wait minus 15 min
             return wait < 30 ? 0 : wait - 15
-        case .das:
+        case .das, .rap:
             // Disney DAS: return time = posted standby wait (confirmed)
+            // SeaWorld RAP: "based on the current wait time", so the posted wait
             return wait
         }
     }
@@ -121,28 +136,6 @@ enum AccessPass {
         returnDelayMinutes(postedWait: postedWait) == 0
             ? "right away"
             : "around \(estimatedReturn(postedWait: postedWait).formatted(date: .omitted, time: .shortened))"
-    }
-}
-
-// MARK: - Area timed entry (USJ)
-
-/// Super Nintendo World (and, on busy days, other areas) at Universal Studios Japan need an
-/// Area Timed Entry ticket from the USJ app. ThrillTrack logs the window like a return pass:
-/// My Day item, Live Activity, a reminder when it opens and 10 minutes before it closes.
-enum AreaEntry {
-    static let passLabel = "Timed Entry"
-    static let presets = ["Super Nintendo World", "The Wizarding World of Harry Potter"]
-    static let defaultWindowMinutes = 60
-
-    static func isOffered(at resort: ParkGroup) -> Bool { resort == .universalJapan }
-
-    /// Stable id for the plan item / notifications ("area-supernintendoworld").
-    static func planId(for area: String) -> String { "area-" + RideMetadata.normalize(area) }
-
-    /// Entry window; clamps silly lengths to 15 min … 4 h.
-    static func window(start: Date, minutes: Int) -> (start: Date, end: Date) {
-        let m = min(max(minutes, 15), 240)
-        return (start, start.addingTimeInterval(TimeInterval(m * 60)))
     }
 }
 
@@ -209,23 +202,6 @@ enum ReturnTimeLogger {
             parkName: parkName, resort: resort.rawValue, returnStart: returnStart,
             returnEnd: returnEnd ?? returnStart.addingTimeInterval(3600), context: context)
         LightningLaneWatchService.shared.remove(rideId: rideId)
-    }
-
-    /// Area Timed Entry window (USJ Super Nintendo World).
-    static func logAreaEntry(area: String, start: Date, windowMinutes: Int,
-                             resort: ParkGroup, context: ModelContext) {
-        let name = area.trimmingCharacters(in: .whitespacesAndNewlines)
-        let window = AreaEntry.window(start: start, minutes: windowMinutes)
-        let id = AreaEntry.planId(for: name)
-        log(passLabel: AreaEntry.passLabel, isOpenEnded: false, rideId: id, rideName: name,
-            parkName: name, resort: resort.rawValue, returnStart: window.start,
-            returnEnd: window.end, context: context)
-        Task {
-            await NotificationService.shared.requestAuthorization()
-            NotificationService.shared.scheduleAreaEntryOpen(
-                passId: "\(id)-\(Int(window.start.timeIntervalSince1970))",
-                areaName: name, start: window.start, end: window.end)
-        }
     }
 
     /// DAS/AAP booked right now at the posted wait (ride sheet button / notification action).

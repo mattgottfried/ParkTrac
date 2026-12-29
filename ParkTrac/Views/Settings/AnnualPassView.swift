@@ -4,6 +4,7 @@ struct AnnualPassView: View {
     @Environment(AppState.self) private var appState
     @State private var showDisneyExpiry = false
     @State private var showUniversalExpiry = false
+    @State private var showSeaWorldExpiry = false
     @State private var notificationScheduled = false
 
     var body: some View {
@@ -107,6 +108,58 @@ struct AnnualPassView: View {
                 Text("Universal Ride Access")
             } footer: {
                 Text("Lets \"Log Return Time\" offer the right pass type — AAP windows stay open until park close instead of expiring after an hour.")
+                    .font(.caption)
+            }
+
+            Section {
+                Picker("Pass Tier", selection: Bindable(appState).seaworldPassTier) {
+                    ForEach(SeaWorldPassTier.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                if appState.seaworldPassTier != .none {
+                    Toggle("Set Expiry Date", isOn: $showSeaWorldExpiry.animation())
+                        .onAppear { showSeaWorldExpiry = appState.seaworldPassExpiry != nil }
+                    if showSeaWorldExpiry {
+                        DatePicker("Expiry", selection: Binding(
+                            get: { appState.seaworldPassExpiry ?? Date() },
+                            set: { appState.seaworldPassExpiry = $0 }
+                        ), displayedComponents: .date)
+                        if let expiry = appState.seaworldPassExpiry {
+                            let days = Calendar.current.dateComponents([.day], from: .now, to: expiry).day ?? 0
+                            Text(days > 0 ? "Expires in \(days) days" : "Expired")
+                                .font(.caption).foregroundStyle(days <= 30 ? .red : .secondary)
+                        }
+                        Button("Remind Me 30 Days Before Renewal") {
+                            if let expiry = appState.seaworldPassExpiry {
+                                let reminderDate = Calendar.current.date(byAdding: .day, value: -30, to: expiry)!
+                                NotificationService.shared.schedulePassRenewalReminder(resort: "SeaWorld", passName: appState.seaworldPassTier.rawValue, date: reminderDate)
+                                notificationScheduled = true
+                            }
+                        }
+                        .font(.caption)
+                        .disabled(appState.seaworldPassExpiry == nil)
+                    }
+                    Link(destination: BlockOutService.seaworldCalendarURL) {
+                        Label("SeaWorld Blockout Dates", systemImage: "calendar.badge.exclamationmark")
+                    }
+                }
+            } header: {
+                Text("SeaWorld Annual Pass")
+            } footer: {
+                if appState.seaworldPassTier == .bronze {
+                    Text("Bronze has blockout dates; they show on the Crowd Calendar and Vacation Calendar. Aquatica has its own dates.")
+                        .font(.caption)
+                } else if appState.seaworldPassTier != .none {
+                    Text("No blockout dates on your tier — only Bronze has them.")
+                        .font(.caption)
+                }
+            }
+
+            Section {
+                Toggle("RAP (Ride Accessibility Program)", isOn: Bindable(appState).hasRAP)
+            } header: {
+                Text("SeaWorld Ride Access")
+            } footer: {
+                Text("Enroll at Guest Services inside the park, then take your RAP sheet to a ride's entrance for a return time based on the current wait. ThrillTrack logs the time and reminds you — one return at a time.")
                     .font(.caption)
             }
 

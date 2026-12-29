@@ -67,12 +67,11 @@ Deno.test("parksFrom picks only our resorts", () => {
   const parks = parksFrom([
     { slug: "waltdisneyworldresort", parks: [{ id: "mk", name: "Magic Kingdom" }] },
     { slug: "someotherresort", parks: [{ id: "x", name: "X" }] },
-    { slug: "universalstudiosjapan", parks: [{ id: "usj", name: "USJ" }] },
+    { slug: "tokyodisneyresort", parks: [{ id: "tdl", name: "Tokyo Disneyland" }] }, // no longer covered
     { slug: "seaworldorlandoresort", parks: [{ id: "swo", name: "SeaWorld Orlando" }] },
   ]);
   assertEquals(parks.map((p) => [p.id, p.timeZone]), [
     ["mk", "America/New_York"],
-    ["usj", "Asia/Tokyo"],
     ["swo", "America/New_York"],
   ]);
 });

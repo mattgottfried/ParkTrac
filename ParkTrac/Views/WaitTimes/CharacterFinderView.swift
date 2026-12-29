@@ -24,7 +24,7 @@ struct CharacterFinderView: View {
     var body: some View {
         List {
             Section {
-                Text("Times are approximate and change daily. Always check the official Disney/Universal app or Guest Services for the current schedule.")
+                Text("Times are approximate and change daily. Always check the park's official app or Guest Services for the current schedule.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(grouped, id: \.park) { group in

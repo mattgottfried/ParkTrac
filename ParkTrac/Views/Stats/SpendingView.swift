@@ -30,9 +30,6 @@ struct SpendingView: View {
     /// Pass" at Universal Orlando, etc. — rather than Disney's name everywhere.
     private var returnPassCategory: String { appState.selectedResort.returnPassNames.section }
     private var categories: [String] { ["Food", "Merchandise", "Tickets", returnPassCategory, "Other"] }
-    /// Japan resorts log yen; show ≈ dollars beside it
-    private var showsDollars: Bool { appState.selectedResort.currencyCode == "JPY" }
-    private let currency = CurrencyConverter.shared
     private var categoryColors: [String: Color] {
         ["Food": .orange, "Merchandise": .blue, "Tickets": .purple,
          returnPassCategory: .yellow, "Other": .gray]
@@ -131,10 +128,6 @@ struct SpendingView: View {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text(p.amount, format: .currency(code: appState.selectedResort.currencyCode))
                                         .font(.subheadline.weight(.semibold))
-                                    if showsDollars {
-                                        Text(currency.dollarsText(yen: p.amount))
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }
                                 }
                             }
                         }
@@ -163,7 +156,6 @@ struct SpendingView: View {
             }
             .sheet(isPresented: $showAddSheet) { AddPurchaseView(resort: resort, prefillNote: addPurchasePrefill) }
             .sheet(isPresented: $showBudgetSheet) { TripBudgetSheet(resort: appState.selectedResort) }
-            .task { if showsDollars { await currency.refresh() } }
         }
     }
 
@@ -171,9 +163,6 @@ struct SpendingView: View {
         VStack(spacing: 4) {
             Text(value, format: .currency(code: appState.selectedResort.currencyCode))
                 .font(.title3.weight(.bold)).foregroundStyle(color)
-            if showsDollars {
-                Text(currency.dollarsText(yen: value)).font(.caption2).foregroundStyle(.secondary)
-            }
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -293,19 +282,15 @@ struct AddPurchaseView: View {
     /// Whose pass got the discount (`PassHolders`; defaults to you)
     @State private var passHolder = PassHolders.me
     private var passHolders: [(key: String, name: String)] {
-        let isDisney = ParkGroup(rawValue: resort)?.brand == .disney
+        let group = ParkGroup(rawValue: resort) ?? .disney
         return [(PassHolders.me, appState.raterOneLabel)] + guests.filter { g in
-            !g.name.trimmingCharacters(in: .whitespaces).isEmpty && (isDisney ? g.hasDisneyPass : g.hasUniversalPass)
+            !g.name.trimmingCharacters(in: .whitespaces).isEmpty && g.hasPass(at: group)
         }.map { (PassHolders.guestKey($0.name), $0.name) }
     }
     private var categories: [String] {
         let returnPass = ParkGroup(rawValue: resort)?.returnPassNames.section ?? "Lightning Lane"
         return ["Food", "Merchandise", "Tickets", returnPass, "Other"]
     }
-    /// SeaWorld's pass discounts aren't tracked, so don't offer the switch there
-    private var hasAPDiscount: Bool { resort != ParkGroup.seaworld.rawValue }
-    /// Japan resorts are logged in yen
-    private var isYen: Bool { ParkGroup(rawValue: resort)?.currencyCode == "JPY" }
 
     init(resort: String, prefillNote: String? = nil) {
         self.resort = resort
@@ -316,16 +301,10 @@ struct AddPurchaseView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                Section("Amount") {
                     HStack {
-                        Text(isYen ? "¥" : "$")
-                        TextField(isYen ? "0" : "0.00", text: $amount).keyboardType(isYen ? .numberPad : .decimalPad)
-                    }
-                } header: {
-                    Text("Amount")
-                } footer: {
-                    if isYen, let yen = Double(amount), yen > 0 {
-                        Text(CurrencyConverter.shared.dollarsText(yen: yen))
+                        Text("$")
+                        TextField("0.00", text: $amount).keyboardType(.decimalPad)
                     }
                 }
                 Section("Category") {
@@ -346,7 +325,7 @@ struct AddPurchaseView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        if hasAPDiscount { Toggle("AP Discount Eligible", isOn: $isAPEligible) }
+                        Toggle("AP Discount Eligible", isOn: $isAPEligible)
                         if isAPEligible && passHolders.count > 1 {
                             Picker("Whose Pass", selection: $passHolder) {
                                 ForEach(passHolders, id: \.key) { Text($0.name).tag($0.key) }
@@ -355,10 +334,8 @@ struct AddPurchaseView: View {
                     } header: {
                         Text("Location")
                     } footer: {
-                        if hasAPDiscount {
-                            Text("AP discount only applies at select locations.")
-                                .font(.caption)
-                        }
+                        Text("AP discount only applies at select locations.")
+                            .font(.caption)
                     }
                 } else {
                     Section("Note (optional)") {

@@ -15,9 +15,7 @@ struct HotelListView: View {
         switch resort {
         case .disney:         return ["Value", "Moderate", "Deluxe", "Disney Vacation Club"]
         case .universal:      return ["Premier", "Preferred", "Standard"]
-        case .tokyoDisney:    return ["Disney Hotel", "Official Hotel", "Partner Hotel", "Good Neighbor Hotel"]
-        case .universalJapan: return ["Official Hotel", "Partner Hotel"]
-        case .seaworld:       return ["Partner Hotel", "Nearby Hotel"]   // no on-site hotels
+        case .seaworld:       return ["Official Hotel", "Hotel Partner"]   // SeaWorld's own names; none on site
         }
     }
 
@@ -154,7 +152,7 @@ struct HotelListView: View {
                         total: allHotels.filter { $0.resort == resort && $0.tier == "Value" }.count,
                         color: .green)
                 } else if appState.selectedResort != .universal {
-                    // Japan, SeaWorld: one card per that resort's own tiers
+                    // SeaWorld: one card per tier
                     ForEach(Self.tiers(for: appState.selectedResort), id: \.self) { tier in
                         hotelStatCard(label: tier,
                             visited: allHotels.filter { $0.resort == resort && $0.tier == tier && $0.isVisited }.count,

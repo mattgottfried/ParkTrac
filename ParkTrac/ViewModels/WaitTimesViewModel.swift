@@ -169,7 +169,7 @@ final class WaitTimesViewModel {
     func schedule(for park: ParkEntity, on date: Date) -> [ParkScheduleDay] {
         guard let days = schedulesByPark[park.id] else { return [] }
         // The day in the park's time zone — ISO8601DateFormatter defaults to UTC, which
-        // picked yesterday's schedule for parks east of UTC (Japan) before 9 AM local.
+        // picked the wrong day's schedule when the phone isn't on Eastern time.
         let group = parksByGroup.first { $0.value.contains { $0.id == park.id } }?.key ?? selectedGroup
         let dayStr = Self.dayString(date, in: group.timeZone)
         return days.filter { $0.date.hasPrefix(dayStr) }
@@ -278,7 +278,7 @@ final class WaitTimesViewModel {
     @MainActor
     func loadAllParks() async {
         await withTaskGroup(of: Void.self) { group in
-            for parkGroup in ParkGroup.visible() {
+            for parkGroup in ParkGroup.allCases {
                 group.addTask { await self.loadParksIfNeeded(for: parkGroup) }
             }
         }
@@ -318,7 +318,7 @@ final class WaitTimesViewModel {
     /// Loads live ride data for every park in the current group in parallel.
     @MainActor
     func loadAllParksInGroup() async {
-        // Parks are fetched at launch; if that failed for this resort (e.g. Japan lookup),
+        // Parks are fetched at launch; if that failed for this resort (e.g. no signal),
         // retry now instead of silently showing an empty list.
         if parksByGroup[selectedGroup]?.isEmpty ?? true {
             await loadParksIfNeeded(for: selectedGroup)

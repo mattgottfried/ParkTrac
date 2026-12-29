@@ -5,12 +5,12 @@ struct HeightCheckerView: View {
 
     /// Child's height, stored in cm so switching units never drifts.
     @AppStorage("heightCheckerCm") private var heightCm: Double = 48 * 2.54
-    /// Empty until the user picks: follows the resort (cm in Japan, inches in Orlando).
+    /// Inches until the user turns on centimetres.
     @AppStorage("heightCheckerMetric") private var metricChoice: String = ""
     @State private var resort: ParkGroup = .disney
 
     private var useCm: Bool {
-        metricChoice.isEmpty ? RideMetadata.prefersMetric(resort) : metricChoice == "cm"
+        metricChoice == "cm"
     }
 
     private var useCmBinding: Binding<Bool> {
@@ -23,7 +23,7 @@ struct HeightCheckerView: View {
 
     /// Disney World and Universal Orlando share one table, so they're one choice.
     private static var choices: [ParkGroup] {
-        ParkGroup.visible().filter { $0 != .universal }
+        ParkGroup.allCases.filter { $0 != .universal }
     }
 
     private func label(for group: ParkGroup) -> String {
@@ -59,8 +59,6 @@ struct HeightCheckerView: View {
             } header: { Text("Child's height") } footer: {
                 if resort == .seaworld {
                     Text("SeaWorld and Aquatica. On several rides shorter kids need an adult (14 or older) riding with them, including some listed as \"No req\". Slides without a confirmed height aren't listed. Check the sign at the entrance.")
-                } else if !resort.isOrlando {
-                    Text("Japan heights are the parks' published minimums in cm. Some rides also require an adult to ride along below a higher height — check the sign at the entrance.")
                 }
             }
 
