@@ -161,8 +161,8 @@ struct AddPlanItemView: View {
 
     private var passName: String { group.returnPassNames.section }
 
-    /// Plain Universal Express Pass has no return time to log — only Express Now does. Disney
-    /// and Tokyo's return passes are always reservation-based.
+    /// Plain Universal Express Pass has no return time to log — only Express Now does.
+    /// Disney's return passes are always reservation-based.
     private var showsReturnTimeKind: Bool {
         ReturnTimeAvailability.showsReturnTime(resort: group, expressType: appState.universalExpressType)
     }

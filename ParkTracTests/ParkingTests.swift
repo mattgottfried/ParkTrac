@@ -144,9 +144,10 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(mk?.groups.map(\.name), ["Heroes", "Villains", "Accessible"])
         XCTAssertTrue(mk?.allSections.contains("Zurg") == true)
         XCTAssertEqual(ParkingLots.lots(for: .universal).map(\.name), ["CityWalk Garages", "Epic Universe"])
-        XCTAssertTrue(ParkingLots.lots(for: .tokyoDisney).isEmpty, "Japan uses the note")
+        XCTAssertEqual(ParkingLots.lots(for: .seaworld).map(\.name), ["SeaWorld Orlando", "Aquatica", "Discovery Cove"])
+        XCTAssertEqual(ParkingLots.lot(named: "SeaWorld Orlando")?.rows(for: "Preferred"), [], "row is typed in")
         // Section names are unique within a lot (they're the picker tags)
-        for lot in ParkingLots.lots(for: .disney) + ParkingLots.lots(for: .universal) {
+        for lot in ParkGroup.allCases.flatMap({ ParkingLots.lots(for: $0) }) {
             XCTAssertEqual(Set(lot.allSections).count, lot.allSections.count, lot.name)
         }
     }

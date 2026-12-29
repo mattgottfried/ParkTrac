@@ -44,6 +44,21 @@ enum BlockOutService {
         return EpicBlockouts.isBlocked(EpicDay.key(date), tier: tier)
     }
 
+    // MARK: - SeaWorld
+
+    /// Only Bronze has blockouts. Source: seaworld.com/orlando/annual-pass/blockout-dates (read
+    /// Dec 29, 2026; covers through Dec 2027).
+    static func isBlockedOut(_ date: Date, seaworld tier: SeaWorldPassTier) -> Bool {
+        tier == .bronze && seaworldBronzeDates.contains(key(date))
+    }
+
+    /// Aquatica's own Bronze dates, for passes that include it (aquatica.com, same day).
+    static func isAquaticaBlockedOut(_ date: Date, seaworld tier: SeaWorldPassTier) -> Bool {
+        tier == .bronze && aquaticaBronzeDates.contains(key(date))
+    }
+
+    static let seaworldCalendarURL = URL(string: "https://seaworld.com/orlando/annual-pass/blockout-dates/")!
+
     // MARK: - Helpers
 
     private static func key(_ date: Date) -> String {
@@ -183,6 +198,32 @@ enum BlockOutService {
         // Preferred only blocks Volcano Bay (before 4pm in July/Aug)
         // For the purposes of "can you go to the main parks" = never blocked
         Set<String>()
+    }()
+
+    // MARK: - SeaWorld Bronze
+
+    private static let seaworldBronzeDates: Set<String> = {
+        var dates = Set<String>()
+        // 2026
+        add(&dates, 2026, 10, [17,24])
+        add(&dates, 2026, 12, [22,24,25,26])
+        // 2027
+        add(&dates, 2027, 3, [13,20,27])
+        add(&dates, 2027, 4, [3])
+        add(&dates, 2027, 6, [28,29])
+        add(&dates, 2027, 7, [3,4,10,17,24,31])
+        add(&dates, 2027, 8, [28])
+        add(&dates, 2027, 10, [16,23])
+        add(&dates, 2027, 12, [21,23,24,25])
+        return dates
+    }()
+
+    private static let aquaticaBronzeDates: Set<String> = {
+        var dates = Set<String>()
+        add(&dates, 2027, 5, [30,31])
+        add(&dates, 2027, 6, [5,12,19,26])
+        add(&dates, 2027, 7, [2,3,4,10,11,17,18,24,25])
+        return dates
     }()
 
     // MARK: - Date Set Builder

@@ -62,7 +62,7 @@ struct BucketRestaurantListView: View {
                     .frame(maxWidth: .infinity, minHeight: 280)
                     .bucketHeaderRow()
             } else if resortRestaurants.isEmpty {
-                // Nothing at this resort yet (e.g. Japan — the seeded list is Orlando-only)
+                // Nothing at this resort yet
                 ContentUnavailableView {
                     Label("No Restaurants Yet", systemImage: "fork.knife")
                 } description: {

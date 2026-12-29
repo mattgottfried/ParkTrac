@@ -169,7 +169,7 @@ final class WaitTimesViewModel {
     func schedule(for park: ParkEntity, on date: Date) -> [ParkScheduleDay] {
         guard let days = schedulesByPark[park.id] else { return [] }
         // The day in the park's time zone — ISO8601DateFormatter defaults to UTC, which
-        // picked yesterday's schedule for parks east of UTC (Japan) before 9 AM local.
+        // picked the wrong day's schedule when the phone isn't on Eastern time.
         let group = parksByGroup.first { $0.value.contains { $0.id == park.id } }?.key ?? selectedGroup
         let dayStr = Self.dayString(date, in: group.timeZone)
         return days.filter { $0.date.hasPrefix(dayStr) }
@@ -249,7 +249,8 @@ final class WaitTimesViewModel {
     private func statusRank(_ ride: DisplayRide) -> Int {
         if ride.isOperating { return 0 }
         if ride.status == "DOWN" { return 1 }
-        return 2  // CLOSED / REFURBISHMENT / unknown
+        if ride.isUnposted { return 2 }
+        return 3  // CLOSED / REFURBISHMENT / unknown
     }
 
     /// Alias for allRides — used by views
@@ -277,7 +278,7 @@ final class WaitTimesViewModel {
     @MainActor
     func loadAllParks() async {
         await withTaskGroup(of: Void.self) { group in
-            for parkGroup in ParkGroup.visible() {
+            for parkGroup in ParkGroup.allCases {
                 group.addTask { await self.loadParksIfNeeded(for: parkGroup) }
             }
         }
@@ -317,7 +318,7 @@ final class WaitTimesViewModel {
     /// Loads live ride data for every park in the current group in parallel.
     @MainActor
     func loadAllParksInGroup() async {
-        // Parks are fetched at launch; if that failed for this resort (e.g. Japan lookup),
+        // Parks are fetched at launch; if that failed for this resort (e.g. no signal),
         // retry now instead of silently showing an empty list.
         if parksByGroup[selectedGroup]?.isEmpty ?? true {
             await loadParksIfNeeded(for: selectedGroup)
@@ -411,17 +412,22 @@ final class WaitTimesViewModel {
         }
 
         // Catalog is the roster; live data fills in wait/status. Rides missing
-        // from live data show as Closed instead of disappearing.
+        // from live data show as Closed instead of disappearing (SeaWorld: see MissingRide).
         let liveAttractions = liveEntries.filter { $0.entityType == "ATTRACTION" }
         let liveById = Dictionary(liveAttractions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let catalogIds = Set(catalog.map(\.id))
 
-        var newRides: [DisplayRide] = catalog.map { entry in
+        let group = parksByGroup.first { $0.value.contains { $0.id == park.id } }?.key ?? selectedGroup
+        let missingStatus = MissingRide.status(resort: group, feedHasRides: !liveAttractions.isEmpty,
+                                               schedule: schedulesByPark[park.id] ?? [])
+
+        var newRides: [DisplayRide] = catalog.compactMap { entry in
             if let live = liveById[entry.id] {
                 return DisplayRide(live: live, parkId: park.id, location: attractionLocations[entry.id])
             }
+            guard let missingStatus else { return nil }
             return DisplayRide(catalogId: entry.id, name: entry.name, parkId: park.id,
-                               location: attractionLocations[entry.id])
+                               location: attractionLocations[entry.id], status: missingStatus)
         }
         // Rides that appeared in live data before the daily catalog caught up
         newRides += liveAttractions
@@ -477,6 +483,28 @@ final class WaitTimesViewModel {
     }
 
     deinit { stopAutoRefresh() }
+}
+
+// MARK: - Rides missing from live data
+
+/// What to show for a cataloged ride the live feed doesn't mention. Everywhere but SeaWorld that
+/// means Closed. SeaWorld's feed lists every ride it runs, closed ones included, and its catalog
+/// also holds things that aren't rides today (Howl-O-Scream houses, unopened rides, play areas),
+/// so those are left out. Aquatica and Discovery Cove never publish ride waits at all: calling
+/// every slide Closed while the park is open would be wrong.
+enum MissingRide {
+    /// nil = leave the ride out of the list
+    static func status(resort: ParkGroup, feedHasRides: Bool, schedule: [ParkScheduleDay], now: Date = .now) -> String? {
+        guard resort == .seaworld else { return "CLOSED" }
+        if feedHasRides { return nil }
+        let hours = schedule.compactMap { day -> (open: Date, close: Date)? in
+            guard let open = day.openingDate, let close = day.closingDate else { return nil }
+            return (open, close)
+        }
+        // Hours not loaded: we can't say it's closed
+        guard !hours.isEmpty else { return DisplayRide.unposted }
+        return hours.contains { $0.open <= now && now < $0.close } ? DisplayRide.unposted : "CLOSED"
+    }
 }
 
 // MARK: - Closing soon

@@ -1,10 +1,10 @@
-// Community wait history: every 10 minutes record each ride's posted standby wait at all four
-// resorts, and serve each ride's typical wait by hour for a weekday. The app uses it when this
+// Community wait history: every 10 minutes record each ride's posted standby wait at every
+// resort in RESORTS, and serve each ride's typical wait by hour for a weekday. The app uses it when this
 // phone has no history of its own for a ride (RideProfile.waitsByHour).
 //
 // Storage (Deno KV):
 //   ["hist", parkId, "YYYY-MM-DD", hour] → HourRecord   one per park per local hour, expires after 60 days
-//   ["hist-parks"]                       → ParkList     parks of the four resorts, refreshed daily
+//   ["hist-parks"]                       → ParkList     parks of those resorts, refreshed daily
 //   ["hist-sum", parkId, weekday]        → Summary      cached answer, rebuilt every 6 hours
 
 import type { LiveEntry } from "./logic.ts";
@@ -12,8 +12,7 @@ import type { LiveEntry } from "./logic.ts";
 export const RESORTS: { slug: string; timeZone: string }[] = [
   { slug: "waltdisneyworldresort", timeZone: "America/New_York" },
   { slug: "universalorlando", timeZone: "America/New_York" },
-  { slug: "tokyodisneyresort", timeZone: "Asia/Tokyo" },
-  { slug: "universalstudiosjapan", timeZone: "Asia/Tokyo" },
+  { slug: "seaworldorlandoresort", timeZone: "America/New_York" },
 ];
 
 export const HISTORY = {
@@ -159,7 +158,7 @@ export function dailyAverages(records: HourRecord[], fromHour = 10, toHour = 18)
   return out;
 }
 
-/** Parks of the four resorts from themeparks.wiki GET /destinations. */
+/** Parks of the RESORTS from themeparks.wiki GET /destinations. */
 export function parksFrom(destinations: Destination[]): HistoryPark[] {
   const out: HistoryPark[] = [];
   for (const r of RESORTS) {

@@ -8,7 +8,7 @@ struct RideCardView: View {
     /// Return-pass naming for this resort ("LL" / "Lightning Lane", "PP" / "Priority Pass")
     var returnPassShort: String = "LL"
     var returnPassName: String = "Lightning Lane"
-    /// Picks the resort's metadata table and height unit (cm in Japan)
+    /// Picks the resort's metadata table
     var resort: ParkGroup = .disney
     /// Wait well below this ride's usual (GoodTimeService)
     var goodTime: GoodTimeToRide.Deal? = nil
@@ -34,7 +34,6 @@ struct RideCardView: View {
     }
 
     private var meta: RideInfo? { RideMetadata.info(for: ride.name, resort: resort) }
-    private var metric: Bool { RideMetadata.prefersMetric(resort) }
     private var isDown: Bool { ride.status == "DOWN" }
     private var isWatchingLL: Bool { LightningLaneWatchService.shared.watch(for: ride.id) != nil }
 
@@ -109,6 +108,7 @@ struct RideCardView: View {
         }
         if isDown { return (text: "Temporarily down", icon: "wrench.and.screwdriver", color: .orange) }
         if ride.status == "UNKNOWN" { return (text: "No signal — wait time unknown", icon: "wifi.slash", color: .secondary) }
+        if ride.isUnposted { return (text: "This park doesn't post ride waits", icon: "clock.badge.questionmark", color: .secondary) }
         if !ride.isOperating { return (text: ride.statusDisplay, icon: "moon.zzz", color: .secondary) }
         if let delta = usualDelta {
             let sign = delta > 0 ? "+" : ""
@@ -167,7 +167,7 @@ struct RideCardView: View {
                     Circle()
                         .fill(info.thrill.color)
                         .frame(width: 6, height: 6)
-                    if let h = HeightFormat.short(info, metric: metric) {
+                    if let h = HeightFormat.short(info, metric: false) {
                         Text(h)
                     }
                 }
@@ -192,7 +192,7 @@ struct RideCardView: View {
         }
         if let goodTime { parts.append("good time to ride, \(goodTime.longText)") }
         if let walk = walkMinutes { parts.append("about \(walk) minute walk") }
-        if let meta, let h = HeightFormat.spoken(meta, metric: metric) { parts.append("height requirement \(h)") }
+        if let meta, let h = HeightFormat.spoken(meta, metric: false) { parts.append("height requirement \(h)") }
         return parts.joined(separator: ", ")
     }
 }
@@ -214,7 +214,7 @@ struct WaitTile: View {
 
     var color: Color {
         if isDown { return .orange }
-        if isUnknown { return .gray }
+        if isUnknown || ride.isUnposted { return .gray }
         if !ride.isOperating { return .red }
         guard ride.waitMinutes != nil else { return .gray }
         return waitTimeColor(minutes: ride.waitMinutes, isOperating: ride.isOperating, status: ride.status)
@@ -239,6 +239,11 @@ struct WaitTile: View {
                 Image(systemName: "wifi.slash")
                     .font(.system(size: numberSize * 0.8))
                 Text("No Signal")
+                    .font(.caption2.weight(.bold))
+            } else if ride.isUnposted {
+                Image(systemName: "clock.badge.questionmark")
+                    .font(.system(size: numberSize * 0.8))
+                Text("No Info")
                     .font(.caption2.weight(.bold))
             } else if !ride.isOperating {
                 Image(systemName: "xmark")

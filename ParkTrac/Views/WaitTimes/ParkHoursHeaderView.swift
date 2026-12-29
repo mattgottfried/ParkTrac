@@ -8,7 +8,7 @@ struct ParkHoursHeaderView: View {
     let park: ParkEntity
     let schedule: [ParkScheduleDay]
     let theme: ParkTheme
-    /// Hours are shown in the park's time zone (matters when planning Japan from home)
+    /// Hours are shown in the park's time zone (matters when planning from another time zone)
     var timeZone: TimeZone = .current
 
     @State private var showSheet = false

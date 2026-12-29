@@ -5,12 +5,12 @@ struct HeightCheckerView: View {
 
     /// Child's height, stored in cm so switching units never drifts.
     @AppStorage("heightCheckerCm") private var heightCm: Double = 48 * 2.54
-    /// Empty until the user picks: follows the resort (cm in Japan, inches in Orlando).
+    /// Inches until the user turns on centimetres.
     @AppStorage("heightCheckerMetric") private var metricChoice: String = ""
     @State private var resort: ParkGroup = .disney
 
     private var useCm: Bool {
-        metricChoice.isEmpty ? RideMetadata.prefersMetric(resort) : metricChoice == "cm"
+        metricChoice == "cm"
     }
 
     private var useCmBinding: Binding<Bool> {
@@ -21,13 +21,15 @@ struct HeightCheckerView: View {
         })
     }
 
-    /// Orlando shares one table, so the picker offers Orlando / Tokyo / USJ.
-    private static let choices: [ParkGroup] = [.disney, .tokyoDisney, .universalJapan]
+    /// Disney World and Universal Orlando share one table, so they're one choice.
+    private static var choices: [ParkGroup] {
+        ParkGroup.allCases.filter { $0 != .universal }
+    }
 
     private func label(for group: ParkGroup) -> String {
         switch group {
-        case .universalJapan: return "USJ"
-        default:              return group.isOrlando ? "Orlando" : group.shortName
+        case .disney: return "Disney & Universal"
+        default:      return group.shortName
         }
     }
 
@@ -48,18 +50,15 @@ struct HeightCheckerView: View {
     var body: some View {
         Form {
             Section {
-                if ParkGroup.visible().contains(.tokyoDisney) {
-                    Picker("Resort", selection: $resort) {
-                        ForEach(Self.choices, id: \.self) { Text(label(for: $0)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                Picker("Resort", selection: $resort) {
+                    ForEach(Self.choices, id: \.self) { Text(label(for: $0)).tag($0) }
                 }
                 Toggle("Use centimetres", isOn: useCmBinding)
                 Stepper(HeightFormat.guest(cm: heightCm, metric: useCm),
                         value: $heightCm, in: 60...205, step: useCm ? 1 : 2.54)
             } header: { Text("Child's height") } footer: {
-                if !resort.isOrlando {
-                    Text("Japan heights are the parks' published minimums in cm. Some rides also require an adult to ride along below a higher height — check the sign at the entrance.")
+                if resort == .seaworld {
+                    Text("SeaWorld and Aquatica. On several rides shorter kids need an adult (14 or older) riding with them, including some listed as \"No req\". Slides without a confirmed height aren't listed. Check the sign at the entrance.")
                 }
             }
 
@@ -98,7 +97,7 @@ struct HeightCheckerView: View {
         .navigationTitle("Height Checker")
         .onAppear {
             let current = appState.selectedResort
-            resort = current.isOrlando ? .disney : current
+            resort = current == .universal ? .disney : current
         }
     }
 }

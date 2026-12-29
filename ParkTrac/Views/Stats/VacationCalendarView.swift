@@ -45,6 +45,7 @@ struct VacationCalendarView: View {
         switch resort.brand {
         case .disney:    return BlockOutService.isBlockedOut(day, disney: appState.disneyPassTier)
         case .universal: return BlockOutService.isBlockedOut(day, universal: appState.universalPassTier)
+        case .seaworld:  return BlockOutService.isBlockedOut(day, seaworld: appState.seaworldPassTier)
         }
     }
 
@@ -62,7 +63,7 @@ struct VacationCalendarView: View {
         let saved = hasSavedPlan(day, resort)
         let blocked = isBlockedOut(day: day, resort: resort)
         return HStack {
-            Label(resort.shortName, systemImage: resort.brand == .disney ? "sparkles" : "star.fill")
+            Label(resort.shortName, systemImage: resort == .seaworld ? resort.systemImage : resort.brand == .disney ? "sparkles" : "star.fill")
                 .font(.subheadline.weight(.medium))
             Spacer()
             if blocked {

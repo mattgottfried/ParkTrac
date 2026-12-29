@@ -55,11 +55,26 @@ enum UniversalExpressType: String, CaseIterable {
 
 /// Plain Universal Express Pass has no return time to book, watch, or log — you just walk up to
 /// the Express entrance whenever. Only Express Now (a per-ride app purchase) behaves like
-/// Disney's Lightning Lane. Disney and Tokyo's return passes are always reservation-based.
+/// Disney's Lightning Lane. Disney's return passes are always reservation-based.
+/// SeaWorld's Quick Queue is like plain Express Pass: no return time, ever.
 enum ReturnTimeAvailability {
     static func showsReturnTime(resort: ParkGroup, expressType: UniversalExpressType) -> Bool {
-        resort != .universal || expressType == .expressNow
+        switch resort {
+        case .universal: return expressType == .expressNow
+        case .seaworld:  return false
+        case .disney:    return true
+        }
     }
+}
+
+/// SeaWorld Orlando's four Annual Passes, lowest first. Raw values are persisted (iCloud KVS
+/// `seaworldPassTier`, `PassPeriod.tier`, `Guest.seaworldPassTier`) — never rename them.
+enum SeaWorldPassTier: String, CaseIterable, Codable {
+    case none     = "None"
+    case bronze   = "Bronze Pass"
+    case silver   = "Silver Pass"
+    case gold     = "Gold Pass"
+    case platinum = "Platinum Pass"
 }
 
 // MARK: - AppState
@@ -147,6 +162,18 @@ final class AppState {
             }
         }
     }
+    var seaworldPassTier: SeaWorldPassTier {
+        didSet { icloud.set(seaworldPassTier.rawValue, forKey: "seaworldPassTier") }
+    }
+    var seaworldPassExpiry: Date? {
+        didSet {
+            if let d = seaworldPassExpiry {
+                icloud.set(d.timeIntervalSince1970, forKey: "seaworldPassExpiry")
+            } else {
+                icloud.removeObject(forKey: "seaworldPassExpiry")
+            }
+        }
+    }
 
     // MARK: - Active Stopwatch Timer
 
@@ -189,6 +216,9 @@ final class AppState {
     var universalPassCost: Double {
         didSet { UserDefaults.standard.set(universalPassCost, forKey: "universalPassCost") }
     }
+    var seaworldPassCost: Double {
+        didSet { UserDefaults.standard.set(seaworldPassCost, forKey: "seaworldPassCost") }
+    }
 
     // MARK: - Pass Accessibility / Express features
 
@@ -200,6 +230,10 @@ final class AppState {
     }
     var hasAAP: Bool {
         didSet { UserDefaults.standard.set(hasAAP, forKey: "hasAAP") }
+    }
+    /// SeaWorld's Ride Accessibility Program (a sheet from Guest Services, not an app booking)
+    var hasRAP: Bool {
+        didSet { UserDefaults.standard.set(hasRAP, forKey: "hasRAP") }
     }
     var universalExpressType: UniversalExpressType {
         didSet { UserDefaults.standard.set(universalExpressType.rawValue, forKey: "universalExpressType") }
@@ -252,7 +286,7 @@ final class AppState {
 
         // iCloud-synced prefs: read iCloud first, fall back to UserDefaults for one-time migration
         let savedResort = kv.string(forKey: "selectedResortRaw") ?? ud.string(forKey: "selectedResortRaw") ?? ""
-        self.selectedResort = ParkGroup.visibleOrFallback(ParkGroup(rawValue: savedResort) ?? .disney)
+        self.selectedResort = ParkGroup(rawValue: savedResort) ?? .disney
 
         self.defaultMapIsSatellite = kv.object(forKey: "defaultMapIsSatellite") != nil
             ? kv.bool(forKey: "defaultMapIsSatellite")
@@ -295,6 +329,11 @@ final class AppState {
             self.universalPassExpiry = Date(timeIntervalSince1970: ud.double(forKey: "universalPassExpiry"))
         }
 
+        // SeaWorld pass
+        self.seaworldPassTier = SeaWorldPassTier(rawValue: kv.string(forKey: "seaworldPassTier") ?? "") ?? .none
+        let seaworldTS = kv.double(forKey: "seaworldPassExpiry")
+        self.seaworldPassExpiry = seaworldTS > 0 ? Date(timeIntervalSince1970: seaworldTS) : nil
+
         // Device-local timer state (UserDefaults only)
         activeTimerRideId = ud.string(forKey: "activeTimerRideId")
         let ts = ud.double(forKey: "activeTimerStart")
@@ -311,9 +350,11 @@ final class AppState {
         // Pass features (device-local)
         disneyPassCost = ud.double(forKey: "disneyPassCost")
         universalPassCost = ud.double(forKey: "universalPassCost")
+        seaworldPassCost = ud.double(forKey: "seaworldPassCost")
         hasLightningLane = ud.bool(forKey: "hasLightningLane")
         hasDAS = ud.bool(forKey: "hasDAS")
         hasAAP = ud.bool(forKey: "hasAAP")
+        hasRAP = ud.bool(forKey: "hasRAP")
         let expressRaw = ud.string(forKey: "universalExpressType") ?? ""
         universalExpressType = UniversalExpressType(rawValue: expressRaw) ?? .none
 
@@ -349,8 +390,7 @@ final class AppState {
     private func reloadFromiCloud() {
         let kv = NSUbiquitousKeyValueStore.default
         if let raw = kv.string(forKey: "selectedResortRaw"), let r = ParkGroup(rawValue: raw) {
-            let visible = ParkGroup.visibleOrFallback(r)
-            if visible != selectedResort { selectedResort = visible }
+            if r != selectedResort { selectedResort = r }
         }
         if kv.object(forKey: "defaultMapIsSatellite") != nil { defaultMapIsSatellite = kv.bool(forKey: "defaultMapIsSatellite") }
         if kv.object(forKey: "sortRidesAlphabetically") != nil { sortRidesAlphabetically = kv.bool(forKey: "sortRidesAlphabetically") }
@@ -364,5 +404,7 @@ final class AppState {
         if kv.object(forKey: "universalPassVolcanoBay") != nil { universalPassVolcanoBay = kv.bool(forKey: "universalPassVolcanoBay") }
         let dts = kv.double(forKey: "disneyPassExpiry"); disneyPassExpiry = dts > 0 ? Date(timeIntervalSince1970: dts) : nil
         let uts = kv.double(forKey: "universalPassExpiry"); universalPassExpiry = uts > 0 ? Date(timeIntervalSince1970: uts) : nil
+        if let raw = kv.string(forKey: "seaworldPassTier"), let t = SeaWorldPassTier(rawValue: raw) { seaworldPassTier = t }
+        let sts = kv.double(forKey: "seaworldPassExpiry"); seaworldPassExpiry = sts > 0 ? Date(timeIntervalSince1970: sts) : nil
     }
 }

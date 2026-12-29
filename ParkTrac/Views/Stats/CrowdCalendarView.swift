@@ -181,7 +181,8 @@ struct CrowdCalendarView: View {
                     // Day cells
                     ForEach(daysInMonth, id: \.self) { date in
                         DayCell(date: date, resort: resort, isSelected: selectedDate.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false,
-                                disneyTier: appState.disneyPassTier, universalTier: appState.universalPassTier)
+                                disneyTier: appState.disneyPassTier, universalTier: appState.universalPassTier,
+                                seaworldTier: appState.seaworldPassTier)
                             .onTapGesture { selectedDate = date }
                     }
                 }
@@ -268,7 +269,8 @@ struct MiniCalendarGrid: View {
                     resort: resort,
                     isSelected: selectedDate.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false,
                     disneyTier: appState.disneyPassTier,
-                    universalTier: appState.universalPassTier
+                    universalTier: appState.universalPassTier,
+                    seaworldTier: appState.seaworldPassTier
                 )
                 .onTapGesture { selectedDate = date }
             }
@@ -284,6 +286,7 @@ struct DayCell: View {
     let isSelected: Bool
     var disneyTier: DisneyPassTier = .none
     var universalTier: UniversalPassTier = .none
+    var seaworldTier: SeaWorldPassTier = .none
 
     private var source: CrowdHistory.Source {
         CrowdHistory.source(for: date, data: CrowdHistoryService.shared.days(for: resort))
@@ -298,8 +301,11 @@ struct DayCell: View {
     private var isToday: Bool { Calendar.current.isDateInToday(date) }
     private var isPast: Bool { date < Calendar.current.startOfDay(for: .now) }
     private var isBlockedOut: Bool {
-        resort == .disney && BlockOutService.isBlockedOut(date, disney: disneyTier) ||
-        resort == .universal && BlockOutService.isBlockedOut(date, universal: universalTier)
+        switch resort {
+        case .disney:    return BlockOutService.isBlockedOut(date, disney: disneyTier)
+        case .universal: return BlockOutService.isBlockedOut(date, universal: universalTier)
+        case .seaworld:  return BlockOutService.isBlockedOut(date, seaworld: seaworldTier)
+        }
     }
     @ScaledMetric(relativeTo: .caption2) private var dayFontSize: CGFloat = 11
     @ScaledMetric(relativeTo: .caption2) private var badgeFontSize: CGFloat = 10

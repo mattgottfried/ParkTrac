@@ -1,38 +1,21 @@
 import XCTest
 @testable import ParkTrac
 
-/// Ride heights (inches in Orlando, cm in Japan), name matching, and USJ area timed entry.
+/// Ride heights, name matching, single rider, rest stops, sensory flags.
 final class RideHeightTests: XCTestCase {
 
-    func testJapanLookupIsPunctuationInsensitive() throws {
+    func testLookupIsPunctuationInsensitive() {
         // API names carry ®/™ and different dashes
-        let indy = try XCTUnwrap(RideMetadata.info(for: "Indiana Jones® Adventure: Temple of the Crystal Skull", resort: .tokyoDisney))
-        XCTAssertEqual(indy.heightCm, 117)
-        XCTAssertEqual(RideMetadata.info(for: "Jurassic Park – The Ride", resort: .universalJapan)?.heightCm, 107)
-        XCTAssertEqual(RideMetadata.info(for: "Mario Kart: Koopa's Challenge™", resort: .universalJapan)?.heightCm, 102)
-    }
-
-    func testContainedNameMatchesVariant() {
-        XCTAssertEqual(RideMetadata.info(for: "Hollywood Dream - The Ride ~Backdrop~", resort: .universalJapan)?.heightCm, 132)
-    }
-
-    func testResortsDoNotShareTables() {
-        // Same name, different ride and unit
-        XCTAssertEqual(RideMetadata.info(for: "Space Mountain", resort: .disney)?.heightInches, 44)
-        XCTAssertEqual(RideMetadata.info(for: "Space Mountain", resort: .tokyoDisney)?.heightCm, 102)
-        XCTAssertNil(RideMetadata.info(for: "Slinky Dog Dash", resort: .tokyoDisney))
-        XCTAssertNil(RideMetadata.info(for: "Some New Ride", resort: .universalJapan))
+        XCTAssertEqual(RideMetadata.info(for: "Jurassic World VelociCoaster®", resort: .universal)?.heightInches, 51)
+        XCTAssertNil(RideMetadata.info(for: "Some New Ride", resort: .universal))
     }
 
     func testFormattingBothWays() throws {
-        let tokyo = try XCTUnwrap(RideMetadata.info(for: "Big Thunder Mountain", resort: .tokyoDisney))
-        XCTAssertEqual(HeightFormat.short(tokyo, metric: true), "102 cm")
-        XCTAssertEqual(HeightFormat.short(tokyo, metric: false), "40\"")
         let slinky = try XCTUnwrap(RideMetadata.info(for: "Slinky Dog Dash", resort: .disney))
         XCTAssertEqual(HeightFormat.short(slinky, metric: false), "38\"")
         XCTAssertEqual(HeightFormat.short(slinky, metric: true), "97 cm")
-        XCTAssertEqual(HeightFormat.spoken(tokyo, metric: true), "102 centimeters")
-        let noReq = try XCTUnwrap(RideMetadata.info(for: "Haunted Mansion", resort: .tokyoDisney))
+        XCTAssertEqual(HeightFormat.spoken(slinky, metric: true), "97 centimeters")
+        let noReq = try XCTUnwrap(RideMetadata.info(for: "Haunted Mansion", resort: .disney))
         XCTAssertNil(HeightFormat.short(noReq, metric: true))
     }
 
@@ -42,32 +25,10 @@ final class RideHeightTests: XCTestCase {
     }
 
     func testEligibility() throws {
-        let flying = try XCTUnwrap(RideMetadata.info(for: "The Flying Dinosaur", resort: .universalJapan))
-        XCTAssertFalse(flying.allows(heightCm: 131))
-        XCTAssertTrue(flying.allows(heightCm: 132))
-        XCTAssertEqual(flying.maxHeightCm, 198)
         // 40" (101.6 cm) child vs a 40" Orlando ride: rides
         let tron = try XCTUnwrap(RideMetadata.info(for: "TRON Lightcycle / Run", resort: .disney))
         XCTAssertTrue(tron.allows(heightCm: 40 * 2.54))
-        XCTAssertTrue(RideInfo(heightCm: nil, thrill: .family, type: .family).allows(heightCm: 60))
-    }
-
-    func testMetricByResort() {
-        XCTAssertTrue(RideMetadata.prefersMetric(.tokyoDisney))
-        XCTAssertTrue(RideMetadata.prefersMetric(.universalJapan))
-        XCTAssertFalse(RideMetadata.prefersMetric(.universal))
-    }
-
-    // MARK: Area timed entry
-
-    func testAreaEntry() {
-        XCTAssertTrue(AreaEntry.isOffered(at: .universalJapan))
-        XCTAssertFalse(AreaEntry.isOffered(at: .universal))
-        XCTAssertEqual(AreaEntry.planId(for: "Super Nintendo World"), "area-supernintendoworld")
-        let start = Date(timeIntervalSince1970: 1_000_000)
-        XCTAssertEqual(AreaEntry.window(start: start, minutes: 60).end.timeIntervalSince(start), 3600)
-        XCTAssertEqual(AreaEntry.window(start: start, minutes: 0).end.timeIntervalSince(start), 15 * 60)
-        XCTAssertEqual(AreaEntry.window(start: start, minutes: 999).end.timeIntervalSince(start), 240 * 60)
+        XCTAssertTrue(RideInfo(heightInches: nil, thrill: .family, type: .family, lightningLane: false).allows(heightCm: 60))
     }
 
     // MARK: Single rider / alternate ride suggestion
@@ -75,9 +36,7 @@ final class RideHeightTests: XCTestCase {
     func testSingleRiderIsUniversalOnly() {
         XCTAssertTrue(RideMetadata.hasSingleRider(name: "The Incredible Hulk Coaster", resort: .universal))
         XCTAssertTrue(RideMetadata.hasSingleRider(name: "Jurassic World VelociCoaster®", resort: .universal), "punctuation-insensitive")
-        XCTAssertTrue(RideMetadata.hasSingleRider(name: "Yoshi's Adventure", resort: .universalJapan))
         XCTAssertFalse(RideMetadata.hasSingleRider(name: "Space Mountain", resort: .disney), "Disney doesn't run single rider")
-        XCTAssertFalse(RideMetadata.hasSingleRider(name: "Space Mountain", resort: .tokyoDisney))
         XCTAssertFalse(RideMetadata.hasSingleRider(name: "Big Thunder Mountain Railroad", resort: .disney), "no single rider line")
     }
 

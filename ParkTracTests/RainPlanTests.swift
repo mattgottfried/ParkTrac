@@ -29,7 +29,6 @@ final class RainPlanTests: XCTestCase {
     func testIndoorRides() {
         XCTAssertTrue(RideMetadata.isIndoor(name: "Haunted Mansion", resort: .disney), "dark ride")
         XCTAssertTrue(RideMetadata.isIndoor(name: "Space Mountain", resort: .disney), "indoor coaster")
-        XCTAssertTrue(RideMetadata.isIndoor(name: "Space Mountain", resort: .tokyoDisney))
         XCTAssertTrue(RideMetadata.isIndoor(name: "Rock 'n' Roller Coaster Starring Aerosmith", resort: .disney))
         XCTAssertFalse(RideMetadata.isIndoor(name: "Slinky Dog Dash", resort: .disney))
         XCTAssertFalse(RideMetadata.isIndoor(name: "Some Unknown Ride", resort: .disney))

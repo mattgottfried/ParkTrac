@@ -255,7 +255,7 @@ struct LightningLaneInfo: Equatable {
     /// Short text for cards, e.g. "LL 1:35 PM", "LL full", "LL sold out".
     var shortText: String { shortText(prefix: "LL") }
 
-    /// `prefix` is the resort's abbreviation ("LL" Orlando, "PP" Tokyo Priority Pass).
+    /// `prefix` is the resort's abbreviation ("LL" at Disney, "EX" at Universal).
     func shortText(prefix: String) -> String {
         switch state {
         case .available:
@@ -404,6 +404,7 @@ struct DisplayRide: Identifiable {
         case "DOWN":          return "Down"
         case "REFURBISHMENT": return "Refurbishment"
         case "UNKNOWN":       return "No signal"
+        case Self.unposted:   return "No wait posted"
         default:              return status ?? "Unknown"
         }
     }
@@ -412,10 +413,16 @@ struct DisplayRide: Identifiable {
     var spokenStatus: String {
         if status == "DOWN" { return "Temporarily down" }
         if status == "UNKNOWN" { return "No wait time — offline" }
+        if isUnposted { return "Park open, this ride doesn't post a wait" }
         guard isOperating else { return statusDisplay }
         guard let minutes = waitMinutes else { return "Open, no posted wait" }
         return minutes == 1 ? "1 minute wait" : "\(minutes) minute wait"
     }
+
+    /// Status for a ride whose park is open but never publishes ride waits (Aquatica, Discovery
+    /// Cove) — we don't know that it's running, so it isn't `isOperating`, but it isn't Closed.
+    static let unposted = "UNPOSTED"
+    var isUnposted: Bool { status == Self.unposted }
 
     init(live: LiveDataEntry, parkId: String, location: CLLocationCoordinate2D?) {
         self.id = live.id

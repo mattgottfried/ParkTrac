@@ -5,7 +5,8 @@ struct APOffersView: View {
 
     private var filteredOffers: [APOffer] {
         allAPOffers.filter { offer in
-            offer.isUnlocked(disneyTier: appState.disneyPassTier, universalTier: appState.universalPassTier)
+            offer.isUnlocked(disneyTier: appState.disneyPassTier, universalTier: appState.universalPassTier,
+                             seaworldTier: appState.seaworldPassTier)
         }
     }
 
@@ -27,7 +28,7 @@ struct APOffersView: View {
             if filteredOffers.isEmpty {
                 ContentUnavailableView("No Offers", systemImage: "tag.slash", description: Text("Set your pass tiers in Settings to see available offers."))
             } else {
-                ForEach(["Walt Disney World", "Universal Orlando"], id: \.self) { resort in
+                ForEach(ParkGroup.allCases.map(\.rawValue), id: \.self) { resort in
                     let resortOffers = filteredOffers.filter { $0.resort == resort }
                     if !resortOffers.isEmpty {
                         Section(resort) {

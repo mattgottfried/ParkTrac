@@ -4,7 +4,7 @@ import Foundation
 
 struct APOffer: Identifiable {
     let id: String
-    let resort: String          // "Walt Disney World" or "Universal Orlando"
+    let resort: String          // ParkGroup raw value
     let tier: String            // minimum tier required
     let title: String
     let detail: String
@@ -31,6 +31,15 @@ let allAPOffers: [APOffer] = [
     APOffer(id: "universal_merch_10", resort: "Universal Orlando",   tier: "Preferred Pass",  title: "10% merchandise discount",         detail: "At Universal-owned retail locations.",                                               validMonths: []),
     APOffer(id: "universal_ap_days",  resort: "Universal Orlando",   tier: "Power Pass",      title: "AP Appreciation Weekends",         detail: "Special discount weekends throughout the year.",                                     validMonths: [9, 10, 11]),
     APOffer(id: "universal_hhn",      resort: "Universal Orlando",   tier: "Premier Pass",    title: "Halloween Horror Nights discount", detail: "Discounted HHN event tickets.",                                                      validMonths: [9, 10]),
+    // SeaWorld (seaworld.com/orlando/annual-pass/benefits, Dec 2026)
+    APOffer(id: "seaworld_merch",     resort: "SeaWorld Orlando",    tier: "Bronze Pass",     title: "Merchandise discount",             detail: "Bronze 5%, Silver 10%, Gold 20%, Platinum 30%. Exclusions apply.",                  validMonths: []),
+    APOffer(id: "seaworld_dining",    resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Dining discount",                  detail: "Silver 5%, Gold 10%, Platinum 15%. Show your pass before ordering.",                validMonths: []),
+    APOffer(id: "seaworld_parking",   resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Free general parking",             detail: "Show your pass at the toll plaza.",                                                  validMonths: []),
+    APOffer(id: "seaworld_guests",    resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Guest tickets",                    detail: "Free tickets for friends — how many depends on your tier. See your pass account.",    validMonths: []),
+    APOffer(id: "seaworld_preferred", resort: "SeaWorld Orlando",    tier: "Gold Pass",       title: "Free preferred parking",           detail: "Gold and Platinum, when it's available.",                                            validMonths: []),
+    APOffer(id: "seaworld_quickqueue",resort: "SeaWorld Orlando",    tier: "Gold Pass",       title: "Free Quick Queue ride",            detail: "One single-ride Quick Queue each quarter.",                                          validMonths: []),
+    APOffer(id: "seaworld_vip",       resort: "SeaWorld Orlando",    tier: "Platinum Pass",   title: "VIP parking once a year",          detail: "One complimentary VIP parking upgrade per pass year.",                               validMonths: []),
+    APOffer(id: "seaworld_rewards",   resort: "SeaWorld Orlando",    tier: "Platinum Pass",   title: "Monthly rewards",                  detail: "A new reward each month — check your pass account.",                                  validMonths: []),
 ]
 
 // MARK: - Tier Ordering Helpers
@@ -45,16 +54,17 @@ private let universalTierOrder: [String] = [
 
 extension APOffer {
     /// True if the user's current tier meets or exceeds the minimum tier for this offer.
-    func isUnlocked(disneyTier: DisneyPassTier, universalTier: UniversalPassTier) -> Bool {
-        if resort == "Walt Disney World" {
-            let userIndex = disneyTierOrder.firstIndex(of: disneyTier.rawValue) ?? 0
-            let reqIndex  = disneyTierOrder.firstIndex(of: tier) ?? disneyTierOrder.count
-            return userIndex >= reqIndex
-        } else {
-            let userIndex = universalTierOrder.firstIndex(of: universalTier.rawValue) ?? 0
-            let reqIndex  = universalTierOrder.firstIndex(of: tier) ?? universalTierOrder.count
-            return userIndex >= reqIndex
+    func isUnlocked(disneyTier: DisneyPassTier, universalTier: UniversalPassTier,
+                    seaworldTier: SeaWorldPassTier = .none) -> Bool {
+        let order: [String], held: String
+        switch ParkGroup(rawValue: resort) {
+        case .disney:    (order, held) = (disneyTierOrder, disneyTier.rawValue)
+        case .universal: (order, held) = (universalTierOrder, universalTier.rawValue)
+        case .seaworld:  (order, held) = (SeaWorldPassTier.allCases.map(\.rawValue), seaworldTier.rawValue)
+        case nil:        return false
         }
+        guard let needed = order.firstIndex(of: tier) else { return false }
+        return (order.firstIndex(of: held) ?? 0) >= needed
     }
 
     /// True if the offer is valid this month (or year-round).

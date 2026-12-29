@@ -15,7 +15,7 @@ struct ParkingSpot: Codable, Equatable {
     var note: String
     var resortRaw: String
     var savedAt: Date
-    // Picked from the lot menus (like the Disney app). Optional: older spots and Japan use the note.
+    // Picked from the lot menus (like the Disney app). Optional: older spots use the note.
     var lot: String? = nil
     var section: String? = nil
     var level: Int? = nil
@@ -207,17 +207,28 @@ enum ParkingLots {
         ]),
     ]
 
-    /// Japan has no lot menus yet — the note covers it.
+    /// SeaWorld publishes no section or row names, so its menus are the parking types and the row
+    /// is typed from the sign (no row guessing: `ParkingSample` needs a known row list).
+    static let seaworld: [ParkingLot] = [
+        ParkingLot(name: "SeaWorld Orlando", groups: [
+            .init(name: nil, sections: [s("General", []), s("Preferred", []), s("VIP", []), s("Accessible", [])]),
+        ], rowPrompt: "What the sign says"),
+        ParkingLot(name: "Aquatica", groups: [
+            .init(name: nil, sections: [s("General", []), s("Preferred", []), s("Accessible", [])]),
+        ], rowPrompt: "What the sign says"),
+        ParkingLot(name: "Discovery Cove", groups: [], rowPrompt: "What the sign says"),
+    ]
+
     static func lots(for resort: ParkGroup) -> [ParkingLot] {
         switch resort {
         case .disney:    return disney
         case .universal: return universal
-        case .tokyoDisney, .universalJapan: return []
+        case .seaworld:  return seaworld
         }
     }
 
     static func lot(named name: String) -> ParkingLot? {
-        (disney + universal).first { $0.name == name }
+        (disney + universal + seaworld).first { $0.name == name }
     }
 }
 

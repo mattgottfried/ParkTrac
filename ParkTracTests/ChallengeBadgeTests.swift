@@ -30,13 +30,13 @@ final class ChallengeBadgeTests: XCTestCase {
 
     // MARK: World Traveler
 
-    func testWorldTravelerNeedsAllFourResorts() {
-        let resorts = ["Walt Disney World", "Universal Orlando", "Tokyo Disney Resort", "Universal Studios Japan"]
+    func testWorldTravelerNeedsEveryResort() {
+        let resorts = ["Walt Disney World", "Universal Orlando", "SeaWorld Orlando"]
         XCTAssertTrue(LifetimeChallengeRules.isWorldTraveler(resorts: resorts))
     }
 
-    func testWorldTravelerFalseWithOnlyThreeResorts() {
-        let resorts = ["Walt Disney World", "Universal Orlando", "Tokyo Disney Resort"]
+    func testWorldTravelerFalseWithOneMissing() {
+        let resorts = ["Walt Disney World", "Universal Orlando", "Tokyo Disney Resort"]   // old Japan logs don't count
         XCTAssertFalse(LifetimeChallengeRules.isWorldTraveler(resorts: resorts))
     }
 

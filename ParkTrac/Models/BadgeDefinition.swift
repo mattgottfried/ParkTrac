@@ -66,9 +66,13 @@ enum LifetimeChallengeRules {
         }
     }
 
-    /// At least one logged ride at every resort, lifetime.
+    /// The badge's resorts — a fixed list, so adding a resort never makes it harder to earn.
+    /// (Was Disney + Universal in Orlando and Japan until the Japan resorts were removed, Dec 2026.)
+    static let worldTravelerResorts: Set<ParkGroup> = [.disney, .universal, .seaworld]
+
+    /// At least one logged ride at each of those resorts, lifetime.
     static func isWorldTraveler(resorts: [String]) -> Bool {
-        Set(resorts.compactMap { ParkGroup(rawValue: $0) }).count >= ParkGroup.allCases.count
+        worldTravelerResorts.isSubset(of: Set(resorts.compactMap { ParkGroup(rawValue: $0) }))
     }
 
     /// Every park of a resort visited within a single trip (gap-inferred the same way
@@ -93,8 +97,7 @@ enum ParkCompletionist {
         switch resort {
         case "Walt Disney World":      return ["Magic Kingdom", "Epcot", "Hollywood Studios", "Animal Kingdom"]
         case "Universal Orlando":      return ["Universal Studios", "Islands of Adventure", "Epic Universe", "Volcano Bay"]
-        case "Tokyo Disney Resort":    return ["Tokyo Disneyland", "Tokyo DisneySea"]
-        case "Universal Studios Japan": return ["Universal Studios Japan"]
+        case "SeaWorld Orlando":       return ["SeaWorld", "Aquatica", "Discovery Cove"]
         default: return nil
         }
     }
@@ -435,8 +438,8 @@ let allBadges: [BadgeDefinition] = [
     BadgeDefinition(
         id: "world_traveler",
         title: "World Traveler",
-        description: "Logged a ride at all 4 resorts.",
-        howToEarn: "Log at least one ride at Walt Disney World, Universal Orlando, Tokyo Disney Resort, and Universal Studios Japan.",
+        description: "Logged a ride at all three Orlando resorts.",
+        howToEarn: "Log at least one ride at Walt Disney World, Universal Orlando, and SeaWorld Orlando.",
         systemImage: "globe",
         color: .blue,
         isEarned: { _, _, rides in LifetimeChallengeRules.isWorldTraveler(resorts: rides.map(\.resort)) }

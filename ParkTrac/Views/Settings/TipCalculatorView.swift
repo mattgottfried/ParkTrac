@@ -30,7 +30,7 @@ struct TipCalculatorView: View {
         Form {
             Section("Bill") {
                 HStack {
-                    Text(currencyCode == "JPY" ? "¥" : "$")
+                    Text("$")
                         .foregroundStyle(.secondary)
                     TextField("0", text: $billText)
                         .keyboardType(.decimalPad)

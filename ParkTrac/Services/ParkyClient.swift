@@ -6,7 +6,7 @@ import Observation
 // The alerts server (`server/parkydata.ts`) fetches Parky (api.parkypass.com, key on the server)
 // and translates rides to themeparks.wiki ids. Every screen showing this data shows Parky's
 // credit link (`ParkyCredit`). Parky covers the Walt Disney World and Universal Orlando parks
-// (not Volcano Bay / water parks / Japan) — elsewhere these calls just return nothing.
+// (not Volcano Bay / water parks / SeaWorld) — elsewhere these calls just return nothing.
 
 enum ParkyCredit {
     static let text = "Live data from parkypass.com"
@@ -473,7 +473,7 @@ enum HotelMatch {
         return hits.sorted { $0.night < $1.night }
     }
 
-    /// "wdw"/"uor" from the Bucket List resort text; nil for Japan
+    /// "wdw"/"uor" from the Bucket List resort text; nil for SeaWorld
     static func resort(_ text: String) -> String? {
         let t = text.lowercased()
         if t.contains("disney world") || t.contains("walt disney") { return "wdw" }

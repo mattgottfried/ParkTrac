@@ -6,7 +6,7 @@ struct LightningLaneSection: View {
     let ride: DisplayRide
     var parkName: String = ""
     /// Names differ by resort: Lightning Lane Multi/Single Pass at Disney, Express Pass at
-    /// Universal Orlando, Priority Pass / Premier Access at Tokyo Disney Resort.
+    /// Universal Orlando.
     var resort: ParkGroup = .disney
 
     private var names: (free: String, paid: String, section: String, short: String) { resort.returnPassNames }

@@ -1306,7 +1306,7 @@ struct ParkMapView: View {
     private var displayedRides: [DisplayRide] {
         viewModel.filteredRides.filter { ride in
             if showMustDoOnly && !appState.wishList.contains(ride.id) { return false }
-            if hideClosed && !ride.isOperating { return false }
+            if hideClosed && !ride.isOperating && !ride.isUnposted { return false }
             if maxWait > 0 {
                 guard ride.isOperating else { return false }
                 if let m = ride.waitMinutes, m > maxWait { return false }
@@ -1335,7 +1335,7 @@ struct ParkMapView: View {
                     Text("Any Wait").tag(0)
                     ForEach([15, 30, 45, 60], id: \.self) { Text("≤ \($0) min").tag($0) }
                 }
-                if viewModel.selectedGroup == .universal || viewModel.selectedGroup == .universalJapan {
+                if viewModel.selectedGroup == .universal {
                     Toggle("Single Rider Only", isOn: $singleRiderOnly)
                 }
             }

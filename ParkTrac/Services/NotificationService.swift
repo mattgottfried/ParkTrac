@@ -39,11 +39,14 @@ final class NotificationService {
             NotificationKeys.resort: resort.rawValue,
             NotificationKeys.postedWait: currentWait,
         ]
-        // DAS/AAP holders get "Book in … App" + "I Booked It" buttons on the alert
+        // DAS/AAP holders get "Book in … App" + "I Booked It" buttons on the alert; RAP just logs
         if let pass = AccessPass.held(at: resort) {
-            content.categoryIdentifier = pass == .aap
-                ? NotificationKeys.aapWaitCategory : NotificationKeys.dasWaitCategory
-            content.body += " Book your \(pass.label) now to return \(pass.returnPhrase(postedWait: currentWait))."
+            switch pass {
+            case .aap: content.categoryIdentifier = NotificationKeys.aapWaitCategory
+            case .das: content.categoryIdentifier = NotificationKeys.dasWaitCategory
+            case .rap: content.categoryIdentifier = NotificationKeys.rapWaitCategory
+            }
+            content.body += " " + pass.alertSentence(postedWait: currentWait)
         }
         let request = UNNotificationRequest(
             identifier: "alert-\(alert.rideId)-\(Date().timeIntervalSince1970)",
@@ -233,20 +236,6 @@ final class NotificationService {
             UNNotificationRequest(identifier: "return-\(passId)", content: content, trigger: trigger))
     }
 
-    /// Area timed entry (USJ Super Nintendo World): fires when the entry window opens.
-    func scheduleAreaEntryOpen(passId: String, areaName: String, start: Date, end: Date) {
-        guard start > .now.addingTimeInterval(30) else { return }
-        let content = UNMutableNotificationContent()
-        content.interruptionLevel = .timeSensitive   // gets through Focus (entitlement)
-        content.title = "🍄 \(areaName) entry is open"
-        content.body = "Head to the entrance — your timed entry window closes at \(end.formatted(date: .omitted, time: .shortened))."
-        content.sound = .default
-        content.userInfo = [DeepLink.userInfoKey: DeepLink.plan.url.absoluteString]
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: start.timeIntervalSinceNow, repeats: false)
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: "entry-\(passId)", content: content, trigger: trigger))
-    }
-
     /// Confirmation after "I Booked It" from a notification (the app may not be open).
     func confirmAccessPassLogged(passLabel: String, rideName: String, returnStart: Date, isOpenEnded: Bool = true) {
         let content = UNMutableNotificationContent()
@@ -256,7 +245,7 @@ final class NotificationService {
         content.body = isOpenEnded
             ? (openNow
                ? "Your return is open now — ride any time before park close. It's in My Day."
-               : "Return around \(time). It's in My Day, and we'll remind you when it opens. Adjust the time in the app if Universal/Disney gave a different one.")
+               : "Return around \(time). It's in My Day, and we'll remind you when it opens. Adjust the time in the app if the park gave a different one.")
             : "Return at \(time). It's in My Day, and we'll remind you 10 minutes before the window closes. Adjust it in the app if you booked a different time."
         content.userInfo = [DeepLink.userInfoKey: DeepLink.plan.url.absoluteString]
         UNUserNotificationCenter.current().add(
@@ -385,6 +374,7 @@ enum NotificationKeys {
 
     static let aapWaitCategory = "WAIT_DROP_AAP"
     static let dasWaitCategory = "WAIT_DROP_DAS"
+    static let rapWaitCategory = "WAIT_DROP_RAP"
     static let llWatchCategory = "LL_WATCH_OPENING"
     static let loggedLightningLaneAction = "LOGGED_LIGHTNING_LANE"
     static let openBookingAppAction = "OPEN_BOOKING_APP"

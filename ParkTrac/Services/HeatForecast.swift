@@ -1,6 +1,6 @@
 import Foundation
 
-/// Heat heads-up: Florida (and Japan summer) afternoons can run brutally hot. Uses the same
+/// Heat heads-up: Florida afternoons can run brutally hot. Uses the same
 /// Open-Meteo hourly forecast `RainForecastService` already fetches (one extra `hourly` param —
 /// `apparent_temperature`, the "feels like" figure — piggybacks on that request rather than a
 /// second network round trip), so the two features share one fetch/cache cycle per resort.

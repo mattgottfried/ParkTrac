@@ -4,20 +4,36 @@ struct TodayBlockOutBanner: View {
     let appState: AppState
     @State private var showCalendar = false
 
-    private var disneyBlocked: Bool {
-        guard appState.disneyPassTier != .none else { return false }
-        return BlockOutService.isBlockedOut(Date(), disney: appState.disneyPassTier)
+    private struct PassToday: Identifiable {
+        let resort: String
+        let tier: String
+        let blocked: Bool
+        var id: String { resort }
     }
-    private var universalBlocked: Bool {
-        guard appState.universalPassTier != .none else { return false }
-        return BlockOutService.isBlockedOut(Date(), universal: appState.universalPassTier)
+
+    /// Your passes, with whether each one is blocked out today
+    private var passes: [PassToday] {
+        var list: [PassToday] = []
+        if appState.disneyPassTier != .none {
+            list.append(PassToday(resort: "Disney", tier: appState.disneyPassTier.rawValue,
+                                  blocked: BlockOutService.isBlockedOut(Date(), disney: appState.disneyPassTier)))
+        }
+        if appState.universalPassTier != .none {
+            list.append(PassToday(resort: "Universal", tier: appState.universalPassTier.displayName,
+                                  blocked: BlockOutService.isBlockedOut(Date(), universal: appState.universalPassTier)))
+        }
+        if appState.seaworldPassTier != .none {
+            list.append(PassToday(resort: "SeaWorld", tier: appState.seaworldPassTier.rawValue,
+                                  blocked: BlockOutService.isBlockedOut(Date(), seaworld: appState.seaworldPassTier)))
+        }
+        return list
     }
-    private var hasAnyPass: Bool {
-        appState.disneyPassTier != .none || appState.universalPassTier != .none
+    private var aquaticaBlocked: Bool {
+        BlockOutService.isAquaticaBlockedOut(Date(), seaworld: appState.seaworldPassTier)
     }
 
     var body: some View {
-        if hasAnyPass {
+        if !passes.isEmpty {
             Button { showCalendar = true } label: {
                 bannerContent
             }
@@ -35,19 +51,27 @@ struct TodayBlockOutBanner: View {
 
     private var bannerContent: some View {
         HStack(spacing: 10) {
-            if !disneyBlocked && !universalBlocked {
+            if !passes.contains(where: \.blocked) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Both passes open today").font(.caption.weight(.semibold))
-                    Text(passNames).font(.caption2).foregroundStyle(.secondary)
+                    Text(passes.count == 1 ? "Your pass is open today"
+                         : passes.count == 2 ? "Both passes open today" : "All your passes are open today")
+                        .font(.caption.weight(.semibold))
+                    Text(passes.map { "\($0.resort) \($0.tier)" }.joined(separator: " · "))
+                        .font(.caption2).foregroundStyle(.secondary)
+                    aquaticaNote
                 }
             } else {
                 Image(systemName: "nosign").foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 2) {
-                    if disneyBlocked { Text("Disney \(appState.disneyPassTier.rawValue) — blocked today").font(.caption.weight(.semibold)).foregroundStyle(.red) }
-                    if universalBlocked { Text("Universal \(appState.universalPassTier.displayName) — blocked today").font(.caption.weight(.semibold)).foregroundStyle(.red) }
-                    if !disneyBlocked && appState.disneyPassTier != .none { Text("Disney — open").font(.caption2).foregroundStyle(.green) }
-                    if !universalBlocked && appState.universalPassTier != .none { Text("Universal — open").font(.caption2).foregroundStyle(.green) }
+                    ForEach(passes.filter(\.blocked)) { pass in
+                        Text("\(pass.resort) \(pass.tier) — blocked today")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.red)
+                    }
+                    ForEach(passes.filter { !$0.blocked }) { pass in
+                        Text("\(pass.resort) — open").font(.caption2).foregroundStyle(.green)
+                    }
+                    aquaticaNote
                 }
             }
             Spacer()
@@ -58,10 +82,10 @@ struct TodayBlockOutBanner: View {
         .background(Color(.secondarySystemBackground))
     }
 
-    private var passNames: String {
-        var parts: [String] = []
-        if appState.disneyPassTier != .none { parts.append("Disney \(appState.disneyPassTier.rawValue)") }
-        if appState.universalPassTier != .none { parts.append("Universal \(appState.universalPassTier.rawValue)") }
-        return parts.joined(separator: " · ")
+    /// Aquatica has its own Bronze blockout dates, for passes that include it
+    @ViewBuilder private var aquaticaNote: some View {
+        if aquaticaBlocked {
+            Text("Aquatica — blocked today for Bronze").font(.caption2).foregroundStyle(.red)
+        }
     }
 }

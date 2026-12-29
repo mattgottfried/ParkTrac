@@ -10,6 +10,7 @@ struct GuestPickerSheet: View {
     @State private var newName = ""
     @State private var newHasDisney = false
     @State private var newHasUniversal = false
+    @State private var newHasSeaWorld = false
     @State private var newIsFrequent = true
 
     var body: some View {
@@ -76,7 +77,7 @@ struct GuestPickerSheet: View {
         return Button { toggle(guest) } label: {
             VStack(spacing: 4) {
                 Text(guest.name).font(.caption.weight(.semibold))
-                if !guest.hasDisneyPass && !guest.hasUniversalPass {
+                if !guest.hasAnyPass {
                     Text("~$109").font(.caption2).foregroundStyle(.orange)
                 }
             }
@@ -100,7 +101,7 @@ struct GuestPickerSheet: View {
             .accessibilityLabel(guest.name)
             .accessibilityAddTraits(selected ? .isSelected : [])
             Text(guest.name).font(.subheadline)
-            if !guest.hasDisneyPass && !guest.hasUniversalPass {
+            if !guest.hasAnyPass {
                 Text("~$109").font(.caption).foregroundStyle(.orange)
             }
             Spacer()
@@ -116,15 +117,16 @@ struct GuestPickerSheet: View {
                 .textFieldStyle(.roundedBorder)
             Toggle("Has Disney Pass", isOn: $newHasDisney)
             Toggle("Has Universal Pass", isOn: $newHasUniversal)
+            Toggle("Has SeaWorld Pass", isOn: $newHasSeaWorld)
             Toggle("Frequent Guest", isOn: $newIsFrequent)
             HStack {
                 Button("Cancel") { showAddForm = false }.foregroundStyle(.secondary)
                 Spacer()
                 Button("Add") {
                     guard !newName.isEmpty else { return }
-                    let g = Guest(name: newName, hasDisneyPass: newHasDisney, hasUniversalPass: newHasUniversal, disneyPassTier: "", universalPassTier: "", isFrequent: newIsFrequent)
+                    let g = Guest(name: newName, hasDisneyPass: newHasDisney, hasUniversalPass: newHasUniversal, hasSeaWorldPass: newHasSeaWorld, isFrequent: newIsFrequent)
                     context.insert(g)
-                    newName = ""; newHasDisney = false; newHasUniversal = false; newIsFrequent = true
+                    newName = ""; newHasDisney = false; newHasUniversal = false; newHasSeaWorld = false; newIsFrequent = true
                     showAddForm = false
                 }
                 .disabled(newName.isEmpty)

@@ -22,14 +22,10 @@ private struct ResortPalette {
             top = Color(red: 0.09, green: 0.10, blue: 0.12)
             bottom = Color(red: 0.02, green: 0.33, blue: 0.36)
             accent = Color(red: 0.72, green: 0.95, blue: 0.30)
-        case "Tokyo Disney Resort":
-            top = Color(red: 0.08, green: 0.08, blue: 0.28)
-            bottom = Color(red: 0.55, green: 0.18, blue: 0.40)
-            accent = Color(red: 1.0, green: 0.66, blue: 0.82)
-        case "Universal Studios Japan":
-            top = Color(red: 0.06, green: 0.05, blue: 0.06)
-            bottom = Color(red: 0.50, green: 0.06, blue: 0.10)
-            accent = Color(red: 1.0, green: 0.75, blue: 0.25)
+        case "SeaWorld Orlando":
+            top = Color(red: 0.02, green: 0.12, blue: 0.24)
+            bottom = Color(red: 0.0, green: 0.40, blue: 0.50)
+            accent = Color(red: 1.0, green: 0.62, blue: 0.45)
         default:
             top = .black
             bottom = Color(white: 0.12)
@@ -51,7 +47,7 @@ private struct ActivityKind {
     init(_ attributes: ThrillTrackActivityAttributes) {
         switch attributes.mode {
         case .returnTime:
-            glyph = ["DAS", "AAP"].contains(attributes.label) ? "figure.roll" : "bolt.fill"
+            glyph = ["DAS", "AAP", "RAP"].contains(attributes.label) ? "figure.roll" : "bolt.fill"
             url = URL(string: "thrilltrack://plan")
         case .waitTimer:
             glyph = "stopwatch.fill"
@@ -84,7 +80,7 @@ private func timeText(_ date: Date) -> String {
 }
 
 private func isAccessPass(_ a: ThrillTrackActivityAttributes) -> Bool {
-    a.mode == .returnTime && ["DAS", "AAP"].contains(a.label)
+    a.mode == .returnTime && ["DAS", "AAP", "RAP"].contains(a.label)
 }
 
 // MARK: - Widget

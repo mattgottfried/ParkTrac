@@ -14,6 +14,8 @@ struct RenewPassSheet: View {
     let oldExpiry: Date?
     var epicChoice: Bool? = nil
     var isUpgrade: Bool = false
+    /// Upgrades that restart the pass at 12 months (Universal). Otherwise the old expiry stays.
+    var upgradeRestartsYear: Bool = true
     let onRenew: (_ newCost: Double, _ newExpiry: Date, _ newTierRaw: String, _ epic: Bool?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -43,7 +45,7 @@ struct RenewPassSheet: View {
                     DatePicker("New Expiry", selection: $expiry, displayedComponents: .date)
                 } footer: {
                     if isUpgrade {
-                        Text("Enter what you paid to upgrade — Universal credits your current pass's unused value. The new expiry defaults to 12 months from today; change it if yours differs. Your current \(resortLabel) pass year (\(oldCost, format: .currency(code: "USD"))) ends today and moves into Lifetime Savings history; a new pass year starts now at the upgrade price.")
+                        Text("\(upgradeRestartsYear ? "Enter what you paid to upgrade — Universal credits your current pass's unused value. The new expiry defaults to 12 months from today; change it if yours differs." : "Enter what you paid to upgrade. Check the expiry on your new pass and change it if it moved.") Your current \(resortLabel) pass year (\(oldCost, format: .currency(code: "USD"))) ends today and moves into Lifetime Savings history; a new pass year starts now at the upgrade price.")
                             .font(.caption)
                     } else {
                         Text("Your old \(resortLabel) pass (\(oldCost, format: .currency(code: "USD"))) moves into Lifetime Savings history — it keeps counting toward your all-time total, separate from this pass year.")
@@ -70,7 +72,7 @@ struct RenewPassSheet: View {
                 tierRaw = currentTierRaw
                 epic = epicChoice ?? false
                 expiry = isUpgrade
-                    ? PassUpgrade.newExpiry(upgradeDate: .now)
+                    ? (upgradeRestartsYear ? PassUpgrade.newExpiry(upgradeDate: .now) : oldExpiry ?? PassUpgrade.newExpiry(upgradeDate: .now))
                     : Calendar.current.date(byAdding: .year, value: 1, to: oldExpiry ?? .now) ?? .now
             }
         }

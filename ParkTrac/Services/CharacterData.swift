@@ -44,4 +44,11 @@ let allCharacterAppearances: [CharacterAppearance] = [
     CharacterAppearance(character: "Spider-Man", park: "Islands of Adventure", resort: "Universal Orlando", location: "Marvel Super Hero Island", typicalTimes: "11am–5pm", notes: "Check daily schedule"),
     CharacterAppearance(character: "Captain America", park: "Islands of Adventure", resort: "Universal Orlando", location: "Marvel Super Hero Island", typicalTimes: "11am–5pm", notes: "Check daily schedule"),
     CharacterAppearance(character: "The Cat in the Hat", park: "Islands of Adventure", resort: "Universal Orlando", location: "Seuss Landing", typicalTimes: "10am–4pm", notes: "Check daily schedule"),
+
+    // SeaWorld Orlando (Sesame Street Land; Aquatica has no regular meets)
+    CharacterAppearance(character: "Elmo", park: "SeaWorld Orlando", resort: "SeaWorld Orlando", location: "Sesame Street Land, near Hooper's Store", typicalTimes: "Varies", notes: "Check the SeaWorld app for today's times"),
+    CharacterAppearance(character: "Cookie Monster", park: "SeaWorld Orlando", resort: "SeaWorld Orlando", location: "Sesame Street Land, near Hooper's Store", typicalTimes: "Varies", notes: "Friends rotate — check the SeaWorld app"),
+    CharacterAppearance(character: "Abby Cadabby", park: "SeaWorld Orlando", resort: "SeaWorld Orlando", location: "Sesame Street Land, near Hooper's Store", typicalTimes: "Varies", notes: "Friends rotate — check the SeaWorld app"),
+    CharacterAppearance(character: "Oscar the Grouch", park: "SeaWorld Orlando", resort: "SeaWorld Orlando", location: "Sesame Street Land, near Hooper's Store", typicalTimes: "Varies", notes: "Friends rotate — check the SeaWorld app"),
+    CharacterAppearance(character: "Julia", park: "SeaWorld Orlando", resort: "SeaWorld Orlando", location: "Sesame Street Land, near Hooper's Store", typicalTimes: "Varies", notes: "Select days only"),
 ]
