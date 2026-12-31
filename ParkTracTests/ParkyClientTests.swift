@@ -37,8 +37,12 @@ final class ParkyClientTests: XCTestCase {
     }
 
     func testParkyPredictionsComeFirstThenHistoryThenCurve() {
-        let w = RideProfile.waitsByHour(samples: [], currentWait: 30, parkCurve: [10: 1, 14: 2], predicted: [10: 12],
-                                        pinCurrentHour: false)
+        // Fixed at 10 AM: the live wait is scaled by the curve at the current hour
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        let now = cal.date(from: DateComponents(year: 2026, month: 10, day: 10, hour: 10))!
+        let w = RideProfile.waitsByHour(samples: [], currentWait: 30, now: now, parkCurve: [10: 1, 14: 2],
+                                        predicted: [10: 12], pinCurrentHour: false, calendar: cal)
         XCTAssertEqual(w[10], 12, "Parky's prediction wins")
         XCTAssertEqual(w[14], 60, "no prediction: park curve from the live wait")
     }
