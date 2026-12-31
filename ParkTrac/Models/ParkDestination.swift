@@ -44,7 +44,8 @@ enum ParkGroup: String, CaseIterable, Identifiable {
     }
 
     /// Every resort is in Orlando
-    var timeZone: TimeZone { TimeZone(identifier: "America/New_York")! }
+    var timeZone: TimeZone { Self.orlando }
+    private static let orlando = TimeZone(identifier: "America/New_York")!
 
     var currencyCode: String { "USD" }
 
@@ -96,41 +97,45 @@ enum ParkGroup: String, CaseIterable, Identifiable {
         MKCoordinateRegion(center: defaultCoordinate, span: MKCoordinateSpan(latitudeDelta: 0.07, longitudeDelta: 0.07))
     }
 
+    /// Constants: every ride card and row asks for its theme each time it's drawn
     var theme: ParkTheme {
         switch self {
-        case .disney:
-            return ParkTheme(
-                primaryColor: Color(red: 0/255, green: 60/255, blue: 113/255),
-                accentColor: Color(red: 253/255, green: 185/255, blue: 19/255),
-                annotationTextColor: .white,
-                cardBackground: Theme.card,
-                cardShadowOpacity: 0.06,
-                preferredColorScheme: .light,
-                tabBarTint: Color(red: 0/255, green: 60/255, blue: 113/255)
-            )
-        case .universal:
-            return ParkTheme(
-                primaryColor: Color(red: 20/255, green: 20/255, blue: 20/255),
-                accentColor: Color(red: 252/255, green: 190/255, blue: 17/255),
-                annotationTextColor: .white,
-                cardBackground: Theme.card,
-                cardShadowOpacity: 0.0,
-                preferredColorScheme: .dark,
-                tabBarTint: Color(red: 252/255, green: 190/255, blue: 17/255)
-            )
-        case .seaworld:
-            // Ocean teal + coral
-            return ParkTheme(
-                primaryColor: Color(red: 0/255, green: 94/255, blue: 125/255),
-                accentColor: Color(red: 255/255, green: 127/255, blue: 80/255),
-                annotationTextColor: .white,
-                cardBackground: Theme.card,
-                cardShadowOpacity: 0.06,
-                preferredColorScheme: .light,
-                tabBarTint: Color(red: 0/255, green: 94/255, blue: 125/255)
-            )
+        case .disney:    return Self.disneyTheme
+        case .universal: return Self.universalTheme
+        case .seaworld:  return Self.seaworldTheme
         }
     }
+
+    private static let disneyTheme = ParkTheme(
+        primaryColor: Color(red: 0/255, green: 60/255, blue: 113/255),
+        accentColor: Color(red: 253/255, green: 185/255, blue: 19/255),
+        annotationTextColor: .white,
+        cardBackground: Theme.card,
+        cardShadowOpacity: 0.06,
+        preferredColorScheme: .light,
+        tabBarTint: Color(red: 0/255, green: 60/255, blue: 113/255)
+    )
+
+    private static let universalTheme = ParkTheme(
+        primaryColor: Color(red: 20/255, green: 20/255, blue: 20/255),
+        accentColor: Color(red: 252/255, green: 190/255, blue: 17/255),
+        annotationTextColor: .white,
+        cardBackground: Theme.card,
+        cardShadowOpacity: 0.0,
+        preferredColorScheme: .dark,
+        tabBarTint: Color(red: 252/255, green: 190/255, blue: 17/255)
+    )
+
+    /// Ocean teal + coral
+    private static let seaworldTheme = ParkTheme(
+        primaryColor: Color(red: 0/255, green: 94/255, blue: 125/255),
+        accentColor: Color(red: 255/255, green: 127/255, blue: 80/255),
+        annotationTextColor: .white,
+        cardBackground: Theme.card,
+        cardShadowOpacity: 0.06,
+        preferredColorScheme: .light,
+        tabBarTint: Color(red: 0/255, green: 94/255, blue: 125/255)
+    )
 }
 
 struct ParkTheme {

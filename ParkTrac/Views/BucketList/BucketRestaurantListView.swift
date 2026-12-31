@@ -18,8 +18,8 @@ struct BucketRestaurantListView: View {
         allRestaurants.filter { $0.resort == appState.selectedResort.rawValue }
     }
 
-    private var filtered: [BucketRestaurant] {
-        resortRestaurants
+    private func filtered(_ restaurants: [BucketRestaurant]) -> [BucketRestaurant] {
+        let matches = restaurants
             .filter {
                 searchText.isEmpty
                     || $0.name.localizedCaseInsensitiveContains(searchText)
@@ -33,16 +33,15 @@ struct BucketRestaurantListView: View {
                 }
             }
             .filter { categoryFilter == nil || $0.category == categoryFilter }
-            .sorted { lhs, rhs in
-                switch sortOrder {
-                case .name:
-                    return lhs.name.localizedCompare(rhs.name) == .orderedAscending
-                case .rating:
-                    return (lhs.averageRating ?? -1) > (rhs.averageRating ?? -1)
-                case .dateVisited:
-                    return (lhs.visitDate ?? .distantPast) > (rhs.visitDate ?? .distantPast)
-                }
-            }
+
+        switch sortOrder {
+        case .name:
+            return matches.sorted(byKey: \.name) { $0.localizedCompare($1) == .orderedAscending }
+        case .rating:
+            return matches.sorted(byKey: { $0.averageRating ?? -1 }, >)
+        case .dateVisited:
+            return matches.sorted(byKey: { $0.visitDate ?? .distantPast }, >)
+        }
     }
 
     private var hasActiveFilters: Bool {
@@ -50,10 +49,13 @@ struct BucketRestaurantListView: View {
     }
 
     var body: some View {
+        // Worked out once per redraw, not at each place they're used
+        let resortRestaurants = resortRestaurants
+        let filtered = filtered(resortRestaurants)
         List {
             BucketListHeader(selectedTab: $selectedTab)
 
-            statsStrip
+            statsStrip(resortRestaurants)
                 .padding(.bottom, 8)
                 .bucketHeaderRow()
 
@@ -138,28 +140,17 @@ struct BucketRestaurantListView: View {
 
     // MARK: - Stats strip
 
-    private var statsStrip: some View {
-        let resort = appState.selectedResort.rawValue
+    private func statsStrip(_ restaurants: [BucketRestaurant]) -> some View {
+        let counts = VisitedCount.byGroup(restaurants, group: \.category, isVisited: \.isVisited)
+        let cards: [(category: String, color: Color)] = [
+            ("Table Service", .green), ("Quick Service", .orange), ("Character Dining", .blue),
+        ]
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                statCard(
-                    label: "Table Service",
-                    visited: allRestaurants.filter { $0.resort == resort && $0.category == "Table Service" && $0.isVisited }.count,
-                    total: allRestaurants.filter { $0.resort == resort && $0.category == "Table Service" }.count,
-                    color: .green
-                )
-                statCard(
-                    label: "Quick Service",
-                    visited: allRestaurants.filter { $0.resort == resort && $0.category == "Quick Service" && $0.isVisited }.count,
-                    total: allRestaurants.filter { $0.resort == resort && $0.category == "Quick Service" }.count,
-                    color: .orange
-                )
-                statCard(
-                    label: "Character Dining",
-                    visited: allRestaurants.filter { $0.resort == resort && $0.category == "Character Dining" && $0.isVisited }.count,
-                    total: allRestaurants.filter { $0.resort == resort && $0.category == "Character Dining" }.count,
-                    color: .blue
-                )
+                ForEach(cards, id: \.category) { card in
+                    let count = counts[card.category] ?? VisitedCount()
+                    statCard(label: card.category, visited: count.visited, total: count.total, color: card.color)
+                }
             }
             .padding(.horizontal)
         }

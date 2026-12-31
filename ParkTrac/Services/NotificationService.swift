@@ -13,6 +13,7 @@ final class NotificationService {
     func checkAlerts(rides: [DisplayRide], context: ModelContext,
                      resort: ParkGroup, parkNames: [String: String] = [:]) {
         let alerts = (try? context.fetch(FetchDescriptor<RideAlert>())) ?? []
+        var fired = false
         for alert in alerts where alert.isActive {
             // The alert server pushes this one — don't double up
             guard !InstantAlertsService.shared.covers(alert.serverId) else { continue }
@@ -21,8 +22,9 @@ final class NotificationService {
             fireNotification(for: alert, currentWait: wait, resort: resort,
                              parkName: parkNames[ride.parkId] ?? "")
             alert.isActive = false  // one-shot: deactivate after firing
+            fired = true
         }
-        try? context.save()
+        if fired { try? context.save() }
     }
 
     private func fireNotification(for alert: RideAlert, currentWait: Int, resort: ParkGroup, parkName: String) {
@@ -334,7 +336,7 @@ enum MorningBriefing {
     }
 
     static func dayKey(_ date: Date) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: date)
+        WaitTimesViewModel.dayString(date, in: .current)
     }
 }
 

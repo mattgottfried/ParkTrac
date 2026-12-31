@@ -137,6 +137,7 @@ struct SmartPlannerView: View {
         }
         .task {
             viewModel.selectedGroup = appState.selectedResort
+            viewModel.filterPark = nil   // pick from every park at the resort
             await viewModel.loadAllParks()
             if let initialDay { planDay = Calendar.current.startOfDay(for: initialDay) }
             startTime = effectiveStartTime()
@@ -478,14 +479,7 @@ struct SmartPlannerView: View {
         let shows = availableShows.filter { selectedShowIds.contains($0.id) }
 
         // Each ride's expected wait by hour: this phone's history, else live wait × park curve
-        let since = Date.now.addingTimeInterval(-Double(RideProfile.historyDays) * 86_400)
-        let ids = Set(rides.map(\.id))
-        let records = ((try? modelContext.fetch(FetchDescriptor<WaitTimeRecord>(
-            predicate: #Predicate { $0.recordedAt >= since }))) ?? []).filter { ids.contains($0.rideId) }
-        var history: [String: [(date: Date, wait: Int)]] = [:]
-        for r in records {
-            if let w = r.waitMinutes { history[r.rideId, default: []].append((date: r.recordedAt, wait: w)) }
-        }
+        let history = await WaitHistoryStore.shared.samples(for: Set(rides.map(\.id)), days: RideProfile.historyDays)
 
         let planRides = rides.map { ride -> PlanRide in
             let park = viewModel.currentParks.first { $0.id == ride.parkId }?.name ?? parkName

@@ -148,11 +148,15 @@ struct ParkHoursSheet: View {
         }
     }
 
+    /// Reads "YYYY-MM-DD"
+    private static let dayParser: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
     private func headerDate(_ dateStr: String) -> String {
-        // Parse the date string "YYYY-MM-DD"
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let d = formatter.date(from: String(dateStr.prefix(10))) else { return dateStr }
+        guard let d = Self.dayParser.date(from: String(dateStr.prefix(10))) else { return dateStr }
 
         if Calendar.current.isDateInToday(d) { return "Today" }
         if Calendar.current.isDateInTomorrow(d) { return "Tomorrow" }
@@ -192,11 +196,16 @@ struct ParkHoursSheet: View {
 // MARK: - Park time
 
 enum ParkTime {
-    /// Formatter pinned to a park's time zone
+    private static let formatters = LookupMemo<DateFormatter>()
+
+    /// Formatter pinned to a park's time zone. Shared (making one is slow) — don't change it.
     static func formatter(_ format: String, _ timeZone: TimeZone) -> DateFormatter {
-        let f = DateFormatter()
-        f.dateFormat = format
-        f.timeZone = timeZone
-        return f
+        formatters.value(for: "\(format)|\(timeZone.identifier)") {
+            let f = DateFormatter()
+            f.locale = .autoupdatingCurrent   // follows a 12/24-hour switch in iOS Settings
+            f.dateFormat = format
+            f.timeZone = timeZone
+            return f
+        }
     }
 }

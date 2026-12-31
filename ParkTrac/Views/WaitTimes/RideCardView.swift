@@ -75,15 +75,16 @@ struct RideCardView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(theme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // The shadow is the background shape's: on the whole card it's redrawn from every line of
+        // text while scrolling
+        .background(theme.cardBackground.shadow(.drop(color: .black.opacity(theme.cardShadowOpacity), radius: 6, x: 0, y: 2)),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
             if goodTime != nil {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Color.green.opacity(0.6), lineWidth: 1.5)
             }
         }
-        .shadow(color: .black.opacity(theme.cardShadowOpacity), radius: 6, x: 0, y: 2)
         // Down rides stay prominent so the caution state is noticed; closed dims
         .opacity(ride.isOperating || isDown ? 1.0 : 0.6)
         .accessibilityElement(children: .ignore)

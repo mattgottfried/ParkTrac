@@ -67,6 +67,7 @@ final class ReopenWatchService {
     /// After every live-data refresh. Skips watches the alert server is covering (it pushes instead).
     @MainActor
     func check(rides: [DisplayRide]) {
+        guard !watches.isEmpty else { return }
         let before = watches
         watches = watches.filter(\.isToday)
         let byId = Dictionary(rides.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -172,6 +173,7 @@ final class MustDoDownService {
             InstantAlertsService.shared.watchesChanged()
         }
 
+        let wasDown = downIds
         for ride in live where mustDo.contains(ride.id) {
             let was = downIds.contains(ride.id)
             let t = MustDoDown.transition(isDown: was, status: ride.status)
@@ -186,7 +188,7 @@ final class MustDoDownService {
                                                             wait: ride.waitMinutes, downtimeMinutes: downtime)
             }
         }
-        persist()
+        if downIds != wasDown { persist() }
     }
 
     /// The most recently closed downtime interval for this ride, if any — `WaitTimeRecorder`

@@ -269,10 +269,7 @@ final class AppState {
     private static func guestKey(for day: String) -> String { "todayGuestNames-\(day)" }
 
     private static func dayStamp(_ date: Date) -> String {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "yyyy-MM-dd"
-        return fmt.string(from: date)
+        WaitTimesViewModel.dayString(date, in: .current)
     }
 
     /// Party names from onboarding, minus the "Me" placeholder

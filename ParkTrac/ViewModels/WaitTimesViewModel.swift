@@ -53,6 +53,8 @@ final class WaitTimesViewModel {
 
     var selectedGroup: ParkGroup = .disney {
         didSet {
+            // Views set this every time they appear; only a real change needs a reload
+            guard selectedGroup != oldValue else { return }
             filterPark = nil
             rebuildAllRides()
             Task { await loadAllParksInGroup() }
@@ -60,12 +62,15 @@ final class WaitTimesViewModel {
     }
 
     /// Which park chip is selected for list filtering (nil = all parks)
-    var filterPark: ParkEntity? = nil
+    var filterPark: ParkEntity? = nil {
+        didSet { if filterPark != oldValue { rebuildFilteredRides() } }
+    }
 
     var parksByGroup: [ParkGroup: [ParkEntity]] = [:]
     var currentParks: [ParkEntity] { parksByGroup[selectedGroup] ?? [] }
 
-    private var attractionLocations: [String: CLLocationCoordinate2D] = [:]
+    // Bookkeeping no view reads is @ObservationIgnored, so filling it in doesn't redraw anything
+    @ObservationIgnored private var attractionLocations: [String: CLLocationCoordinate2D] = [:]
 
     // MARK: - Ride catalog
     // Persisted list of every ride per park so the list never empties when a
@@ -79,7 +84,7 @@ final class WaitTimesViewModel {
         let longitude: Double?
     }
 
-    private var catalogsByPark: [String: [CatalogRide]] = [:]
+    @ObservationIgnored private var catalogsByPark: [String: [CatalogRide]] = [:]
 
     private var todayKey: String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: .now)
@@ -120,17 +125,20 @@ final class WaitTimesViewModel {
         }
     }
 
-    /// Rides keyed by park ID — all parks in the current group
-    private var ridesByPark: [String: [DisplayRide]] = [:]
+    /// Rides keyed by park ID — all parks in the current group. Views see them via `allRides`.
+    @ObservationIgnored private var ridesByPark: [String: [DisplayRide]] = [:]
 
-    /// Shows keyed by park ID
+    /// Shows keyed by park ID. `showsByPark` (what views read) takes these over with the rides.
+    @ObservationIgnored private var loadedShows: [String: [DisplayShow]] = [:]
     private var showsByPark: [String: [DisplayShow]] = [:]
 
     /// Schedule keyed by park ID
     var schedulesByPark: [String: [ParkScheduleDay]] = [:]
 
     /// Sort preference — set from ParkMapView (@AppStorage "rideSort", mirrored with Settings' A–Z toggle)
-    var rideSort: RideSort = .longestWait
+    var rideSort: RideSort = .longestWait {
+        didSet { if rideSort != oldValue { rebuildFilteredRides() } }
+    }
 
     /// Flat merge of rides for the **current group only** (prevents cross-resort bleed).
     /// Stored (not computed) so map annotations, list, and crowd stats don't re-join
@@ -138,8 +146,9 @@ final class WaitTimesViewModel {
     private(set) var allRides: [DisplayRide] = []
 
     private func rebuildAllRides() {
-        let currentParkIds = Set(currentParks.map(\.id))
-        allRides = Array(ridesByPark.filter { currentParkIds.contains($0.key) }.values.joined())
+        allRides = currentParks.flatMap { ridesByPark[$0.id] ?? [] }
+        showsByPark = loadedShows
+        rebuildFilteredRides()
     }
 
     /// Shows for the currently filtered park (or all parks if no filter)
@@ -181,18 +190,24 @@ final class WaitTimesViewModel {
     }
 
     static func dayString(_ date: Date, in timeZone: TimeZone) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.timeZone = timeZone
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
+        // Making a formatter is slow and this runs many times per screen, so keep one per zone
+        dayFormatters.value(for: timeZone.identifier) {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.calendar = Calendar(identifier: .gregorian)
+            f.timeZone = timeZone
+            f.dateFormat = "yyyy-MM-dd"
+            return f
+        }.string(from: date)
     }
+    private static let dayFormatters = LookupMemo<DateFormatter>()
 
     var isLoading = false
     var isLoadingParks = false
     var errorMessage: String?
-    var searchText = ""
+    var searchText = "" {
+        didSet { if searchText != oldValue { rebuildFilteredRides() } }
+    }
     var lastRefreshed: Date?
 
     /// Rising/falling arrow per ride vs. its wait on the previous refresh.
@@ -205,29 +220,25 @@ final class WaitTimesViewModel {
     /// Parks whose waits came with Parky's data this session — its terms need a visible credit link
     var parkyParkIds: Set<String> = []
 
-    private var refreshTask: Task<Void, Never>?
-
-    // MARK: - Computed
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// The load in progress, so asking again meanwhile joins it instead of starting a second one
+    @ObservationIgnored private var runningLoad: (group: ParkGroup, task: Task<Void, Never>)?
 
     // MARK: - Crowd Level (live, no history needed)
 
-    var currentCrowdLevel: CrowdLevel? {
-        let waits = filteredRides.filter { $0.isOperating }.compactMap(\.waitMinutes)
-        guard !waits.isEmpty else { return nil }
-        let avg = Double(waits.reduce(0, +)) / Double(waits.count)
-        return CrowdLevel.from(averageWait: avg)
-    }
+    var currentCrowdLevel: CrowdLevel? { currentAverageWait.map { CrowdLevel.from(averageWait: $0) } }
 
-    var currentAverageWait: Double? {
-        let waits = filteredRides.filter { $0.isOperating }.compactMap(\.waitMinutes)
-        guard !waits.isEmpty else { return nil }
-        return Double(waits.reduce(0, +)) / Double(waits.count)
-    }
+    /// Average posted wait of the rides in `filteredRides`
+    private(set) var currentAverageWait: Double?
 
     // MARK: - Filtered rides
 
-    var filteredRides: [DisplayRide] {
-        allRides
+    /// `allRides` for the selected park, searched and sorted. Stored like `allRides`: rebuilt when
+    /// the rides, park, search or sort change, never while a screen is being drawn.
+    private(set) var filteredRides: [DisplayRide] = []
+
+    private func rebuildFilteredRides() {
+        filteredRides = allRides
             .filter { !blockedAttractions.contains($0.name) }
             .filter { filterPark == nil || $0.parkId == filterPark?.id }
             .filter { searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) }
@@ -244,6 +255,9 @@ final class WaitTimesViewModel {
                 }
                 return lhs.name.localizedCompare(rhs.name) == .orderedAscending
             }
+        let waits = filteredRides.filter { $0.isOperating }.compactMap(\.waitMinutes)
+        let average = waits.isEmpty ? nil : Double(waits.reduce(0, +)) / Double(waits.count)
+        if average != currentAverageWait { currentAverageWait = average }
     }
 
     private func statusRank(_ ride: DisplayRide) -> Int {
@@ -318,20 +332,38 @@ final class WaitTimesViewModel {
     /// Loads live ride data for every park in the current group in parallel.
     @MainActor
     func loadAllParksInGroup() async {
+        let group = selectedGroup
+        if let runningLoad, runningLoad.group == group {
+            await runningLoad.task.value
+            return
+        }
+        let task = Task { await self.loadLiveData(for: group) }
+        runningLoad = (group, task)
+        await task.value
+        if runningLoad?.task == task { runningLoad = nil }
+    }
+
+    @MainActor
+    private func loadLiveData(for resort: ParkGroup) async {
         // Parks are fetched at launch; if that failed for this resort (e.g. no signal),
         // retry now instead of silently showing an empty list.
-        if parksByGroup[selectedGroup]?.isEmpty ?? true {
-            await loadParksIfNeeded(for: selectedGroup)
+        if parksByGroup[resort]?.isEmpty ?? true {
+            await loadParksIfNeeded(for: resort)
         }
-        guard let parks = parksByGroup[selectedGroup], !parks.isEmpty else {
+        guard selectedGroup == resort else { return }
+        guard let parks = parksByGroup[resort], !parks.isEmpty else {
             if errorMessage == nil {
-                errorMessage = "Couldn't load \(selectedGroup.rawValue) parks. Check your connection and try again."
+                errorMessage = "Couldn't load \(resort.rawValue) parks. Check your connection and try again."
             }
             return
         }
+        // Show each park as soon as it loads instead of waiting for the slowest one — but only
+        // while there's a gap to fill. Later refreshes update the whole list once, at the end:
+        // redrawing the list and map for every park made scrolling stutter each minute.
+        let showAsLoaded = isOffline || parks.contains { ridesByPark[$0.id] == nil }
         isLoading = true
-        errorMessage = nil
-        isOffline = false
+        if errorMessage != nil { errorMessage = nil }
+        if isOffline { isOffline = false }
         let previousWaits = Dictionary(uniqueKeysWithValues: allRides.compactMap { ride in
             ride.waitMinutes.map { (ride.id, $0) }
         })
@@ -342,10 +374,11 @@ final class WaitTimesViewModel {
             }
             for await succeeded in group where succeeded {
                 successCount += 1
-                // Show each park as soon as it loads instead of waiting for the slowest one
-                rebuildAllRides()
+                if showAsLoaded { rebuildAllRides() }
             }
         }
+        // Switched resorts meanwhile: that resort's own load takes it from here
+        guard selectedGroup == resort else { return }
         // Keep stale data visible on failure; only surface an error when nothing loaded.
         // A cancelled refresh isn't a connection problem, and the offline banner (below)
         // already explains the no-signal case — no need for the red error too.
@@ -354,11 +387,12 @@ final class WaitTimesViewModel {
         }
         rebuildAllRides()
         if successCount > 0 {
-            waitTrends = Dictionary(uniqueKeysWithValues: allRides.compactMap { ride -> (String, WaitTrend)? in
+            let trends = Dictionary(uniqueKeysWithValues: allRides.compactMap { ride -> (String, WaitTrend)? in
                 guard let wait = ride.waitMinutes,
                       let trend = WaitTrend.compute(previous: previousWaits[ride.id], current: wait) else { return nil }
                 return (ride.id, trend)
             })
+            if trends != waitTrends { waitTrends = trends }
         }
         if successCount > 0 {
             LightningLaneWatchService.shared.check(rides: allRides)
@@ -392,8 +426,10 @@ final class WaitTimesViewModel {
         }
 
         let liveResult = try? await ParkAPIService.shared.fetchLiveData(for: park.id)
-        if await ParkAPIService.shared.parkyParkIds.contains(park.id) { parkyParkIds.insert(park.id) }
-        else { parkyParkIds.remove(park.id) }
+        let hasParkyData = await ParkAPIService.shared.parkyParkIds.contains(park.id)
+        if hasParkyData != parkyParkIds.contains(park.id) {
+            if hasParkyData { parkyParkIds.insert(park.id) } else { parkyParkIds.remove(park.id) }
+        }
         if let scheduleTask, let schedule = await scheduleTask.value, schedulesByPark[park.id] == nil {
             schedulesByPark[park.id] = schedule
         }
@@ -440,7 +476,7 @@ final class WaitTimesViewModel {
         let newShows = liveEntries
             .filter { $0.entityType == "SHOW" || $0.entityType == "ENTERTAINMENT" }
             .map { DisplayShow(live: $0, parkId: park.id) }
-        showsByPark[park.id] = newShows
+        loadedShows[park.id] = newShows
 
         return true
     }

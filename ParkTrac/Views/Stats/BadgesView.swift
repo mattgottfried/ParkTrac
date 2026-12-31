@@ -7,13 +7,12 @@ struct BadgesView: View {
     @Query private var allRideLogs: [RideLog]
     @State private var selectedBadge: BadgeDefinition?
 
-    private var earned: Int {
-        allBadges.filter { $0.isEarned(allRestaurants, allHotels, allRideLogs) }.count
-    }
-
     private let columns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
+        // Each badge checks your whole history, so ask each one once
+        let earnedIds = Set(allBadges.filter { $0.isEarned(allRestaurants, allHotels, allRideLogs) }.map(\.id))
+        let earned = earnedIds.count
         ScrollView {
             VStack(spacing: 16) {
                 // Progress header
@@ -46,8 +45,7 @@ struct BadgesView: View {
                 // Badge grid
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(allBadges) { badge in
-                        let isEarned = badge.isEarned(allRestaurants, allHotels, allRideLogs)
-                        BadgeCardView(badge: badge, isEarned: isEarned)
+                        BadgeCardView(badge: badge, isEarned: earnedIds.contains(badge.id))
                             .onTapGesture { selectedBadge = badge }
                     }
                 }
@@ -59,7 +57,7 @@ struct BadgesView: View {
         .navigationTitle("Badges")
         .navigationBarTitleDisplayMode(.large)
         .sheet(item: $selectedBadge) { badge in
-            BadgeDetailView(badge: badge, isEarned: badge.isEarned(allRestaurants, allHotels, allRideLogs))
+            BadgeDetailView(badge: badge, isEarned: earnedIds.contains(badge.id))
         }
     }
 }

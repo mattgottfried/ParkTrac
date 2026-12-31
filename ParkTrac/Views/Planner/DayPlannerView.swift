@@ -8,8 +8,8 @@ struct DayPlannerView: View {
     @Environment(WaitTimesViewModel.self) private var waitTimesVM
 
     @Query(sort: \PlanItem.sortOrder) private var allItems: [PlanItem]
-    @Query(sort: \RideLog.riddenAt) private var rideLogs: [RideLog]
-    @Query private var purchases: [PurchaseLog]
+    /// Newest first, so today's are at the front and the rest needn't be read
+    @Query(sort: \RideLog.riddenAt, order: .reverse) private var rideLogs: [RideLog]
     @State private var showAddSheet = false
     @State private var showRecap = false
     @State private var showRopeDrop = false
@@ -39,18 +39,10 @@ struct DayPlannerView: View {
         ItineraryService.shared.upcoming.filter { $0.resortRaw == resort && $0.day >= today }
     }
 
-    /// Future days that have My Day items (added by hand or as a fixed list from the planner)
-    private var futureItemDays: [(day: Date, count: Int)] {
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today
-        let future = allItems.filter { $0.resort == resort && $0.date >= tomorrow && !UndoDeleteCenter.shared.isHidden($0) }
-        let byDay = Dictionary(grouping: future) { Calendar.current.startOfDay(for: $0.date) }
-        return byDay.map { (day: $0.key, count: $0.value.count) }.sorted { $0.day < $1.day }
-    }
-
     /// Plans and items for days ahead, plus a way to plan one
-    @ViewBuilder
-    private var comingUpSection: some View {
-        Section {
+    private func comingUpSection(_ futureItemDays: [(day: Date, count: Int)]) -> some View {
+        let upcomingPlans = upcomingPlans
+        return Section {
             ForEach(upcomingPlans, id: \.day) { plan in
                 VStack(alignment: .leading, spacing: 3) {
                     Label(FutureDay.title(plan.day), systemImage: "sparkles")
@@ -99,17 +91,6 @@ struct DayPlannerView: View {
     }
     private var resort: String { appState.selectedResort.rawValue }
 
-    private var todayItems: [PlanItem] {
-        allItems.filter { Calendar.current.isDate($0.date, inSameDayAs: today) && $0.resort == resort && !UndoDeleteCenter.shared.isHidden($0) }
-    }
-    private var llPasses: [PlanItem] {
-        todayItems.filter { $0.kind == "ll" && !$0.isDone }
-            .sorted { ($0.llReturnStart ?? .distantFuture) < ($1.llReturnStart ?? .distantFuture) }
-    }
-    private var planItems: [PlanItem] {
-        todayItems.filter { $0.kind != "ll" }
-    }
-
     private func liveWait(for item: PlanItem) -> Int? {
         guard let rideId = item.rideId, !rideId.isEmpty else { return nil }
         return waitTimesVM.allRides.first(where: { $0.id == rideId })?.waitMinutes
@@ -123,27 +104,27 @@ struct DayPlannerView: View {
         }
     }
 
-    /// A callback to a past visit on this same date — a nice thing to notice on a repeat AP trip.
-    private var onThisDay: OnThisDayMemory? {
-        OnThisDayMemories.find(logs: rideLogs, resort: resort)
-    }
-
-    private static func todayKey() -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: .now)
-    }
+    private static func todayKey() -> String { WaitTimesViewModel.dayString(.now, in: .current) }
 
     private var isHotRightNow: Bool {
         let currentHour = Calendar.current.component(.hour, from: .now)
         return HeatForecastService.shared.hotHours(for: appState.selectedResort).contains(currentHour)
     }
 
-    private var shouldShowRestReminder: Bool {
+    /// Today's logged rides at this resort, oldest first
+    private var todaysRides: [RideLog] {
+        let calendar = Calendar.current
+        let today = today
+        let resort = resort
+        return rideLogs.prefix { $0.riddenAt >= today }
+            .filter { calendar.isDateInToday($0.riddenAt) && $0.resort == resort }
+            .reversed()
+    }
+
+    private func shouldShowRestReminder(_ rides: [RideLog]) -> Bool {
         guard !restReminderDismissed,
               UserDefaults.standard.string(forKey: "restReminderDismissedDay") != Self.todayKey() else { return false }
-        let todayRideTimes = rideLogs
-            .filter { $0.resort == resort && Calendar.current.isDateInToday($0.riddenAt) }
-            .map(\.riddenAt)
-        return RestReminder.shouldNudge(todaysRideTimes: todayRideTimes, isHot: isHotRightNow)
+        return RestReminder.shouldNudge(todaysRideTimes: rides.map(\.riddenAt), isHot: isHotRightNow)
     }
 
     private var restReminderText: String {
@@ -157,29 +138,12 @@ struct DayPlannerView: View {
         UserDefaults.standard.set(Self.todayKey(), forKey: "restReminderDismissedDay")
     }
 
-    private var todaysTimedRides: [(posted: Int?, actual: Int?)] {
-        rideLogs
-            .filter { $0.resort == resort && Calendar.current.isDateInToday($0.riddenAt) }
-            .map { (posted: $0.waitMinutes, actual: $0.actualWaitMinutes) }
-    }
-
     /// Only shown once there's something to report — a quiet morning with no rides yet stays silent.
-    private var standingTimeText: String? {
-        let minutes = StandingTime.minutes(today: todaysTimedRides, activeTimerStart: appState.activeTimerStart)
+    private func standingTimeText(_ timedRides: [(posted: Int?, actual: Int?)]) -> String? {
+        let minutes = StandingTime.minutes(today: timedRides, activeTimerStart: appState.activeTimerStart)
         guard minutes > 0 else { return nil }
         let text = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
         return "You've stood in line \(text) today"
-    }
-
-    /// "New personal best" — today's ride count beats every other day ever logged at this resort.
-    private var isNewRideDayRecord: Bool {
-        let cal = Calendar.current
-        let resortLogs = rideLogs.filter { $0.resort == resort }
-        let todayCount = resortLogs.filter { cal.isDateInToday($0.riddenAt) }.count
-        let pastDayCounts = Dictionary(grouping: resortLogs.filter { !cal.isDateInToday($0.riddenAt) }) {
-            cal.startOfDay(for: $0.riddenAt)
-        }.values.map(\.count)
-        return RideDayRecord.isNewRecord(todayCount: todayCount, pastDayCounts: pastDayCounts)
     }
 
     /// Live running total from the pedometer, alongside standing time — only shown once there's
@@ -189,14 +153,6 @@ struct DayPlannerView: View {
         let text = Measurement(value: walkedMeters, unit: UnitLength.meters)
             .formatted(.measurement(width: .abbreviated, usage: .road))
         return "You've walked ~\(text) today"
-    }
-
-    private func onThisDayText(_ memory: OnThisDayMemory) -> String {
-        let yearWord = memory.yearsAgo == 1 ? "One year ago today" : "\(memory.yearsAgo) years ago today"
-        var text = "\(yearWord), you logged \(memory.rideCount) ride\(memory.rideCount == 1 ? "" : "s")"
-        if let park = memory.parks.first, memory.parks.count == 1 { text += " at \(park)" }
-        if let repeatRide = memory.repeatRide { text += ", including \(repeatRide.name) × \(repeatRide.count)" }
-        return text + "."
     }
 
     /// Free time between two consecutive live-plan stops, with a nearby short-wait ride suggested
@@ -248,16 +204,16 @@ struct DayPlannerView: View {
     }
 
     /// Navy hero: today's date, rides logged so far, the Smart Planner and the day at a glance.
-    private var dayHero: some View {
+    private func dayHero(rideCount: Int, plan: MyDayItems) -> some View {
         let partySize = 1 + appState.namedPartyMembers.count + appState.todayGuestNames.count
         return HeroCard(
             eyebrow: "\(appState.selectedResort.shortName) · Today",
             title: Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()),
-            figure: "\(todaysTimedRides.count)",
-            figureCaption: todaysTimedRides.count == 1 ? "ride today" : "rides today",
+            figure: "\(rideCount)",
+            figureCaption: rideCount == 1 ? "ride today" : "rides today",
             pills: [
-                HeroPill(value: "\(planItems.count)", label: "Planned"),
-                HeroPill(value: "\(llPasses.count)", label: "Return Passes"),
+                HeroPill(value: "\(plan.items.count)", label: "Planned"),
+                HeroPill(value: "\(plan.passes.count)", label: "Return Passes"),
                 HeroPill(value: "\(partySize)", label: "In Party"),
             ]
         ) {
@@ -269,9 +225,14 @@ struct DayPlannerView: View {
     }
 
     private var content: some View {
-        List {
+        // Read the saved plan and today's rides once per redraw, not at each place they're used
+        let saved = MyDayItems(allItems, resort: resort, today: today)
+        let (llPasses, planItems) = (saved.passes, saved.items)
+        let todaysRides = todaysRides
+        let timedRides = todaysRides.map { (posted: $0.waitMinutes, actual: $0.actualWaitMinutes) }
+        return List {
             Section {
-                dayHero
+                dayHero(rideCount: todaysRides.count, plan: saved)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
@@ -282,24 +243,18 @@ struct DayPlannerView: View {
                         .foregroundStyle(.purple)
                 }
             }
-            if let memory = onThisDay {
-                Section {
-                    Label(onThisDayText(memory), systemImage: "clock.arrow.circlepath")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            OnThisDaySection(logs: rideLogs, resort: resort, today: today)
             if appState.activeTimerStart != nil {
                 Section {
                     TimelineView(.periodic(from: .now, by: 30)) { _ in
-                        if let text = standingTimeText {
+                        if let text = standingTimeText(timedRides) {
                             Label(text, systemImage: "hourglass")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
-            } else if let text = standingTimeText {
+            } else if let text = standingTimeText(timedRides) {
                 Section {
                     Label(text, systemImage: "hourglass")
                         .font(.subheadline)
@@ -313,14 +268,10 @@ struct DayPlannerView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if isNewRideDayRecord {
-                Section {
-                    Label("New personal best — most rides you've ever logged in a day!", systemImage: "trophy.fill")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.yellow)
-                }
+            if !todaysRides.isEmpty {
+                DayRecordSection(logs: rideLogs, resort: resort, today: today)
             }
-            if shouldShowRestReminder {
+            if shouldShowRestReminder(todaysRides) {
                 Section {
                     HStack {
                         Label(restReminderText, systemImage: "figure.cooldown")
@@ -549,7 +500,7 @@ struct DayPlannerView: View {
                 }
             }
 
-            comingUpSection
+            comingUpSection(saved.futureDays)
         }
         // A pass leaves the list when marked Done (swipe or button)
         .sensoryFeedback(.success, trigger: llPasses.count) { old, new in new < old }
@@ -632,27 +583,99 @@ struct DayPlannerView: View {
         appState.selectedResort.returnPassNames.section
     }
 
-    /// Text recap of today at this resort (rides, plan progress, spending)
-    private var todaySummary: String {
-        let cal = Calendar.current
-        let rides = rideLogs
-            .filter { $0.resort == resort && cal.isDateInToday($0.riddenAt) }
-            .map { DaySummary.Ride(name: $0.rideName, postedWait: $0.waitMinutes, actualWait: $0.actualWaitMinutes) }
-        let spent = purchases
-            .filter { $0.resort == resort && cal.isDateInToday($0.date) }
-            .map(\.amount).reduce(0, +)
-        return DaySummary.text(date: .now, resort: resort, rides: rides,
-                               planDone: todayItems.filter(\.isDone).count,
-                               planTotal: todayItems.count, spent: spent,
-                               currencyCode: appState.selectedResort.currencyCode,
-                               people: appState.namedPartyMembers + appState.todayGuestNames)
-    }
-
     private func movePlanItems(_ items: [PlanItem], from: IndexSet, to: Int) {
         var reordered = items
         reordered.move(fromOffsets: from, toOffset: to)
         for (i, item) in reordered.enumerated() { item.sortOrder = i }
         try? context.save()
+    }
+}
+
+// MARK: - Saved items
+
+/// One resort's My Day items, sorted in one pass into what the screen shows.
+private struct MyDayItems {
+    /// Today's open return passes, soonest first
+    private(set) var passes: [PlanItem] = []
+    /// Everything else today
+    private(set) var items: [PlanItem] = []
+    /// Future days with items (added by hand or as a fixed list from the planner)
+    let futureDays: [(day: Date, count: Int)]
+
+    init(_ all: [PlanItem], resort: String, today: Date) {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        var future: [Date: Int] = [:]
+        for item in all {
+            let date = item.date
+            guard date >= today, item.resort == resort, !UndoDeleteCenter.shared.isHidden(item) else { continue }
+            if date >= tomorrow {
+                future[calendar.startOfDay(for: date), default: 0] += 1
+            } else if item.kind != "ll" {
+                items.append(item)
+            } else if !item.isDone {
+                passes.append(item)
+            }
+        }
+        passes.sort { ($0.llReturnStart ?? .distantFuture) < ($1.llReturnStart ?? .distantFuture) }
+        futureDays = future.map { (day: $0.key, count: $0.value) }.sorted { $0.day < $1.day }
+    }
+}
+
+// MARK: - Rows that read your whole ride history
+
+// Their own views, so only a new ride log or a new day makes them go through every ride again —
+// not each redraw of My Day.
+
+/// A callback to a past visit on this same date — a nice thing to notice on a repeat AP trip.
+private struct OnThisDaySection: View {
+    let logs: [RideLog]
+    let resort: String
+    let today: Date
+
+    var body: some View {
+        if let memory = OnThisDayMemories.find(logs: logs, resort: resort, today: today) {
+            Section {
+                Label(text(memory), systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func text(_ memory: OnThisDayMemory) -> String {
+        let yearWord = memory.yearsAgo == 1 ? "One year ago today" : "\(memory.yearsAgo) years ago today"
+        var text = "\(yearWord), you logged \(memory.rideCount) ride\(memory.rideCount == 1 ? "" : "s")"
+        if let park = memory.parks.first, memory.parks.count == 1 { text += " at \(park)" }
+        if let repeatRide = memory.repeatRide { text += ", including \(repeatRide.name) × \(repeatRide.count)" }
+        return text + "."
+    }
+}
+
+/// "New personal best" — today's ride count beats every other day ever logged at this resort.
+private struct DayRecordSection: View {
+    let logs: [RideLog]
+    let resort: String
+    let today: Date
+
+    private var isNewRecord: Bool {
+        let calendar = Calendar.current
+        var ridesPerDay: [Date: Int] = [:]
+        for log in logs where log.resort == resort {
+            ridesPerDay[calendar.startOfDay(for: log.riddenAt), default: 0] += 1
+        }
+        let todayCount = ridesPerDay.removeValue(forKey: today) ?? 0
+        return RideDayRecord.isNewRecord(todayCount: todayCount, pastDayCounts: Array(ridesPerDay.values))
+    }
+
+    var body: some View {
+        if isNewRecord {
+            Section {
+                Label("New personal best — most rides you've ever logged in a day!", systemImage: "trophy.fill")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.yellow)
+            }
+        }
     }
 }
 

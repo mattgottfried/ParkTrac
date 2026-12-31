@@ -20,6 +20,33 @@ enum BucketSortOrder: String, CaseIterable {
     case dateVisited = "Date Visited"
 }
 
+/// How many of a group are checked off, counted in one pass. Reading a saved record is slow, so
+/// the lists read each one as few times as they can (pure, unit tested).
+struct VisitedCount: Equatable {
+    var visited = 0
+    var total = 0
+
+    static func of<T>(_ items: [T], isVisited: (T) -> Bool) -> VisitedCount {
+        byGroup(items, group: { _ in "" }, isVisited: isVisited)[""] ?? VisitedCount()
+    }
+
+    static func byGroup<T>(_ items: [T], group: (T) -> String, isVisited: (T) -> Bool) -> [String: VisitedCount] {
+        var counts: [String: VisitedCount] = [:]
+        for item in items {
+            counts[group(item), default: VisitedCount()].total += 1
+            if isVisited(item) { counts[group(item)]?.visited += 1 }
+        }
+        return counts
+    }
+}
+
+extension Array {
+    /// Sorted by a value read once per element, instead of twice per comparison.
+    func sorted<Key>(byKey key: (Element) -> Key, _ inOrder: (Key, Key) -> Bool) -> [Element] {
+        map { (key: key($0), element: $0) }.sorted { inOrder($0.key, $1.key) }.map(\.element)
+    }
+}
+
 struct BucketListView: View {
     @State private var selectedTab: BucketTab = .restaurants
 
@@ -55,19 +82,20 @@ struct BucketListHeader: View {
     private var resort: String { appState.selectedResort.rawValue }
 
     private var hero: some View {
-        let r = restaurants.filter { $0.resort == resort }
-        let h = hotels.filter { $0.resort == resort }
-        let c = characters.filter { $0.resort == resort }
-        let done = r.filter(\.isVisited).count + h.filter(\.isVisited).count + c.filter(\.isMet).count
-        let total = r.count + h.count + c.count
+        let resort = resort
+        let r = VisitedCount.of(restaurants.filter { $0.resort == resort }, isVisited: \.isVisited)
+        let h = VisitedCount.of(hotels.filter { $0.resort == resort }, isVisited: \.isVisited)
+        let c = VisitedCount.of(characters.filter { $0.resort == resort }, isVisited: \.isMet)
+        let done = r.visited + h.visited + c.visited
+        let total = r.total + h.total + c.total
         let percent = total == 0 ? 0 : Int((Double(done) / Double(total) * 100).rounded())
         return HeroCard(
             eyebrow: appState.selectedResort.shortName,
             title: "\(percent)% checked off",
             pills: [
-                HeroPill(value: "\(r.filter(\.isVisited).count)/\(r.count)", label: "Dining"),
-                HeroPill(value: "\(h.filter(\.isVisited).count)/\(h.count)", label: "Hotels"),
-                HeroPill(value: "\(c.filter(\.isMet).count)/\(c.count)", label: "Characters"),
+                HeroPill(value: "\(r.visited)/\(r.total)", label: "Dining"),
+                HeroPill(value: "\(h.visited)/\(h.total)", label: "Hotels"),
+                HeroPill(value: "\(c.visited)/\(c.total)", label: "Characters"),
             ]
         )
     }

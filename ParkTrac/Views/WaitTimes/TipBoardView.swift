@@ -1,15 +1,14 @@
 import SwiftUI
-import SwiftData
 
 /// Genie-style Tip Board: your Must-Dos and plan picks with the wait now, what it usually is
 /// at this time, and the best time left today.
 struct TipBoardView: View {
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
-    @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
     @State private var rows: [TipBoard.Row] = []
+    @State private var hasLoaded = false
     @State private var llValue: LightningLaneValue.Summary?
     /// Park name → today's return-pass prices (Parky, Orlando only)
     @State private var passPrices: [(park: String, prices: [PassPrice])] = []
@@ -39,7 +38,11 @@ struct TipBoardView: View {
                         Text("\(appState.selectedResort.returnPassNames.section) Prices Today")
                     }
                 }
-                if rows.isEmpty {
+                if rows.isEmpty && !hasLoaded {
+                    ThinkingOrb(size: 24)
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                } else if rows.isEmpty {
                     ContentUnavailableView {
                         Label("No Picks Yet", systemImage: "star")
                     } description: {
@@ -66,9 +69,9 @@ struct TipBoardView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .task { rebuild() }
+            // Again after every refresh
+            .task(id: viewModel.lastRefreshed) { await rebuild() }
             .task { await loadPassPrices() }
-            .onChange(of: viewModel.lastRefreshed) { _, _ in rebuild() }
         }
     }
 
@@ -155,18 +158,19 @@ struct TipBoardView: View {
         return parts.isEmpty ? "Not enough history yet — shows up after a few visits" : parts.joined(separator: " · ")
     }
 
-    private func rebuild() {
+    @MainActor
+    private func rebuild() async {
         let resort = appState.selectedResort
         let planIds = Set(ItineraryService.shared.active(for: resort)?.rides.map(\.id) ?? [])
         let ids = appState.wishList.union(planIds)
         let rides = viewModel.allRides.filter { ids.contains($0.id) }
-        guard !rides.isEmpty else { rows = []; llValue = nil; return }
+        guard !rides.isEmpty else { rows = []; llValue = nil; hasLoaded = true; return }
 
         let parks = viewModel.parksByGroup[resort] ?? []
-        let planRides = PlanInputs.planRides(rides, parks: parks, fallbackParkName: parks.first?.name ?? "",
-                                             context: context)
+        let planRides = await PlanInputs.planRides(rides, parks: parks, fallbackParkName: parks.first?.name ?? "")
         let profiles = Dictionary(planRides.map { ($0.id, $0.waitByHour) }, uniquingKeysWith: { a, _ in a })
-        let history = PlanInputs.history(for: Set(rides.map(\.id)), days: 14, context: context)
+        let history = await WaitHistoryStore.shared.samples(for: ids, days: 14)
+        guard !Task.isCancelled else { return }
         let nowHour = Calendar.current.component(.hour, from: .now)
         let closeHour = parks.flatMap { viewModel.todaySchedule(for: $0) }
             .filter { !$0.isTicketedEvent }.compactMap(\.closingDate).max()
@@ -186,6 +190,7 @@ struct TipBoardView: View {
             if a.isMustDo != b.isMustDo { return a.isMustDo }
             return a.name < b.name
         }
+        hasLoaded = true
         let showsReturnTimes = ReturnTimeAvailability.showsReturnTime(resort: resort, expressType: appState.universalExpressType)
         llValue = showsReturnTimes ? LightningLaneValue.summary(rides: rides.map {
             (name: $0.name, standbyWait: $0.isOperating ? $0.waitMinutes : nil, multiPass: $0.multiPass, singlePass: $0.singlePass)

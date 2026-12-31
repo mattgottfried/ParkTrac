@@ -215,9 +215,7 @@ struct CrowdCalendarView: View {
     // MARK: - Helpers
 
     private var monthTitle: String {
-        let f = DateFormatter()
-        f.dateFormat = "MMMM yyyy"
-        return f.string(from: displayedMonth)
+        displayedMonth.formatted(.dateTime.month(.wide).year())
     }
 
     private var daysInMonth: [Date] {
@@ -235,10 +233,7 @@ struct CrowdCalendarView: View {
     }
 
     private func dateLabel(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateStyle = .full
-        f.timeStyle = .none
-        return f.string(from: date)
+        date.formatted(date: .complete, time: .omitted)
     }
 }
 

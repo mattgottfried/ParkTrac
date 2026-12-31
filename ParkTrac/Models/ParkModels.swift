@@ -41,6 +41,30 @@ enum CrowdLevel: String {
     }
 }
 
+// MARK: - API times
+
+/// ISO 8601 times from the API, with or without fractional seconds. Remembers what it has parsed:
+/// screens ask for the same opening and closing times again on every redraw.
+enum APIDate {
+    private static let parsed = LookupMemo<Date?>()
+
+    private static let withFraction: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let plain: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    static func parse(_ string: String?) -> Date? {
+        guard let string else { return nil }
+        return parsed.value(for: string) { withFraction.date(from: string) ?? plain.date(from: string) }
+    }
+}
+
 // MARK: - Destination Children
 
 struct DestinationChildrenResponse: Codable {
@@ -217,21 +241,6 @@ struct LightningLaneInfo: Equatable {
 
     var isAvailable: Bool { state == .available && returnStart != nil }
 
-    private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-    private static let isoFrac: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-    private static func date(_ s: String?) -> Date? {
-        guard let s else { return nil }
-        return iso.date(from: s) ?? isoFrac.date(from: s)
-    }
-
     init?(_ queue: ReturnTimeQueue?) {
         guard let queue else { return nil }
         switch queue.state {
@@ -240,8 +249,8 @@ struct LightningLaneInfo: Equatable {
         case "FINISHED":  state = .soldOut
         default:          state = .unknown
         }
-        returnStart = Self.date(queue.returnStart)
-        returnEnd = Self.date(queue.returnEnd)
+        returnStart = APIDate.parse(queue.returnStart)
+        returnEnd = APIDate.parse(queue.returnEnd)
         amount = queue.price?.amount.map { $0 / 100 }
         if let formatted = queue.price?.formatted, !formatted.isEmpty {
             price = formatted
@@ -275,27 +284,8 @@ struct Showtime: Codable {
     let endTime: String?
     let type: String?
 
-    private static let formatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
-    private static let formatterNoFrac: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
-    var startDate: Date? {
-        guard let s = startTime else { return nil }
-        return Self.formatter.date(from: s) ?? Self.formatterNoFrac.date(from: s)
-    }
-
-    var endDate: Date? {
-        guard let s = endTime else { return nil }
-        return Self.formatter.date(from: s) ?? Self.formatterNoFrac.date(from: s)
-    }
+    var startDate: Date? { APIDate.parse(startTime) }
+    var endDate: Date? { APIDate.parse(endTime) }
 }
 
 struct DisplayShow: Identifiable {
@@ -354,27 +344,8 @@ struct ParkScheduleDay: Codable, Identifiable {
         return name
     }
 
-    private static let formatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
-    private static let formatterNoFrac: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
-    var openingDate: Date? {
-        guard let s = openingTime else { return nil }
-        return Self.formatter.date(from: s) ?? Self.formatterNoFrac.date(from: s)
-    }
-
-    var closingDate: Date? {
-        guard let s = closingTime else { return nil }
-        return Self.formatter.date(from: s) ?? Self.formatterNoFrac.date(from: s)
-    }
+    var openingDate: Date? { APIDate.parse(openingTime) }
+    var closingDate: Date? { APIDate.parse(closingTime) }
 
     var isExtraHours: Bool { type == "EXTRA_HOURS" }
     var isTicketedEvent: Bool { type == "TICKETED_EVENT" }

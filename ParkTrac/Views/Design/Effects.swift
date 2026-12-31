@@ -93,7 +93,7 @@ struct FlowingBorder: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay {
-            TimelineView(.animation(paused: reduceMotion)) { context in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 let angle = reduceMotion ? 35 : (t / period).truncatingRemainder(dividingBy: 1) * 360
                 let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -101,7 +101,10 @@ struct FlowingBorder: ViewModifier {
                                                center: .center, angle: .degrees(angle))
                 ZStack {
                     shape.strokeBorder(gradient, lineWidth: lineWidth)
-                    shape.strokeBorder(gradient, lineWidth: lineWidth * 3).blur(radius: 6).opacity(0.55)
+                    // The glow is two faint wide strokes: a blur here would be redone on every
+                    // frame, behind whatever is scrolling
+                    shape.strokeBorder(gradient, lineWidth: lineWidth * 3.3).opacity(0.28)
+                    shape.strokeBorder(gradient, lineWidth: lineWidth * 6.6).opacity(0.12)
                 }
             }
             .allowsHitTesting(false)
@@ -127,22 +130,23 @@ struct LiquidMetal: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
-            let phase = reduceMotion ? 0.3 : (context.date.timeIntervalSinceReferenceDate / period).truncatingRemainder(dividingBy: 1)
-            content
-                .foregroundStyle(LinearGradient(colors: base, startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    // The sheen: a narrow white band swept across, masked to the content's own shape.
+        content
+            .foregroundStyle(LinearGradient(colors: base, startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                // The sheen: a narrow white band swept across, masked to the content's own shape.
+                // Only the band is redrawn as it moves.
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+                    let phase = reduceMotion ? 0.3 : (context.date.timeIntervalSinceReferenceDate / period).truncatingRemainder(dividingBy: 1)
                     LinearGradient(stops: [
                         .init(color: .white.opacity(0), location: max(0, phase * 1.6 - 0.45)),
                         .init(color: .white.opacity(0.85), location: max(0, phase * 1.6 - 0.3)),
                         .init(color: .white.opacity(0), location: max(0, phase * 1.6 - 0.15)),
                     ], startPoint: .leading, endPoint: .trailing)
-                    .mask(content)
-                    .blendMode(.plusLighter)
-                    .allowsHitTesting(false)
                 }
-        }
+                .mask(content)
+                .blendMode(.plusLighter)
+                .allowsHitTesting(false)
+            }
     }
 }
 
@@ -184,7 +188,7 @@ struct ThinkingOrb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             let pulse = 1 + 0.06 * sin(t * 3)
             ZStack {

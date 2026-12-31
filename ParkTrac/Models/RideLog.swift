@@ -231,15 +231,17 @@ enum OnThisDayMemories {
     static func find(logs: [RideLog], resort: String, today: Date = .now, maxYears: Int = 8,
                      calendar: Calendar = .current) -> OnThisDayMemory? {
         let todayComps = calendar.dateComponents([.month, .day], from: today)
-        for yearsAgo in 1...maxYears {
-            guard let target = calendar.date(byAdding: .year, value: -yearsAgo, to: today) else { continue }
-            let targetYear = calendar.component(.year, from: target)
-            let dayLogs = logs.filter { log in
-                guard log.resort == resort else { return false }
-                let c = calendar.dateComponents([.year, .month, .day], from: log.riddenAt)
-                return c.year == targetYear && c.month == todayComps.month && c.day == todayComps.day
+        // One pass over a lifetime of rides (not one per year), sorted by the year they were in
+        var logsByYear: [Int: [RideLog]] = [:]
+        for log in logs where log.resort == resort {
+            let c = calendar.dateComponents([.year, .month, .day], from: log.riddenAt)
+            if let year = c.year, c.month == todayComps.month, c.day == todayComps.day {
+                logsByYear[year, default: []].append(log)
             }
-            guard !dayLogs.isEmpty else { continue }
+        }
+        for yearsAgo in 1...maxYears {
+            guard let target = calendar.date(byAdding: .year, value: -yearsAgo, to: today),
+                  let dayLogs = logsByYear[calendar.component(.year, from: target)] else { continue }
             let parks = Array(Set(dayLogs.map(\.parkName))).sorted()
             let counts = Dictionary(dayLogs.map { ($0.rideName, 1) }, uniquingKeysWith: +)
             let repeatRide = counts.filter { $0.value > 1 }
@@ -267,6 +269,23 @@ enum VisitTripGrouper {
             }
         }
         return groups.compactMap { g in g.first.map { VisitTrip(id: $0.id, days: g) } }
+    }
+
+    /// The rides of the latest trip — the same ones `group(_:).last` finds — from one resort's logs
+    /// sorted newest first. Stops at the trip's first day instead of sorting and grouping a
+    /// lifetime of rides, for screens that ask often.
+    static func latestTripLogs(newestFirst logs: [RideLog], maxGapDays: Int = 2,
+                               calendar: Calendar = .current) -> [RideLog] {
+        var trip: [RideLog] = []
+        var laterDay: Date?
+        for log in logs {
+            let day = calendar.startOfDay(for: log.riddenAt)
+            if let laterDay, day != laterDay,
+               let gap = calendar.dateComponents([.day], from: day, to: laterDay).day, gap > maxGapDays + 1 { break }
+            trip.append(log)
+            laterDay = day
+        }
+        return trip
     }
 
     /// The most recent trip vs. the one before it, both counted only through the current trip's

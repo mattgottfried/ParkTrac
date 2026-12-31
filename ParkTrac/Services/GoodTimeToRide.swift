@@ -1,5 +1,4 @@
 import Foundation
-import SwiftData
 import UserNotifications
 
 // MARK: - Rule (pure, unit tested)
@@ -90,6 +89,30 @@ enum GoodTimeToRide {
         return Deal(rideId: rideId, wait: wait, usual: usual)
     }
 
+    /// One operating ride to judge
+    struct Input {
+        let rideId: String
+        let wait: Int?
+        /// The server's typical wait at this hour
+        let community: Int?
+    }
+
+    /// Every ride's usual wait, and the ones that are a deal right now.
+    static func evaluate(_ rides: [Input], history: [String: [(date: Date, wait: Int)]], now: Date = .now,
+                         calendar: Calendar = .current) -> (deals: [String: Deal], usuals: [String: Usual]) {
+        var deals: [String: Deal] = [:]
+        var usuals: [String: Usual] = [:]
+        for ride in rides {
+            guard let usual = Self.usual(samples: history[ride.rideId] ?? [], community: ride.community,
+                                         now: now, calendar: calendar) else { continue }
+            usuals[ride.rideId] = usual
+            if let deal = Self.deal(rideId: ride.rideId, wait: ride.wait, isOperating: true, usual: usual) {
+                deals[ride.rideId] = deal
+            }
+        }
+        return (deals, usuals)
+    }
+
     static func median(_ values: [Int]) -> Int? {
         guard !values.isEmpty else { return nil }
         let sorted = values.sorted()
@@ -122,47 +145,46 @@ final class GoodTimeService {
     func deal(for rideId: String) -> GoodTimeToRide.Deal? { deals[rideId] }
     func usual(for rideId: String) -> GoodTimeToRide.Usual? { usuals[rideId] }
 
+    /// Newest `update` — an older one still reading history mustn't overwrite it
+    @ObservationIgnored private var updateCount = 0
+
     /// Recompute from recorded history. `mustDo` rides also get a notification (once per ride per day).
+    /// The history and the medians are worked out off the main thread.
     @MainActor
-    func update(rides: [DisplayRide], mustDo: Set<String>, context: ModelContext, notify: Bool = true) {
+    func update(rides: [DisplayRide], mustDo: Set<String>, notify: Bool = true) async {
+        updateCount += 1
+        let turn = updateCount
         let operating = rides.filter { $0.isOperating && $0.waitMinutes != nil }
         guard !operating.isEmpty else {
-            deals = [:]
-            usuals = [:]
+            show(deals: [:], usuals: [:])
             return
         }
-        // 14 days is plenty for "usual at this time" and keeps the fetch small
-        let since = Date.now.addingTimeInterval(-14 * 86_400)
-        let ids = Set(operating.map(\.id))
-        let descriptor = FetchDescriptor<WaitTimeRecord>(predicate: #Predicate { $0.recordedAt >= since })
-        let records = ((try? context.fetch(descriptor)) ?? []).filter { ids.contains($0.rideId) }
-        var byRide: [String: [(date: Date, wait: Int)]] = [:]
-        for r in records {
-            guard let wait = r.waitMinutes, r.status == "OPERATING" || r.status.isEmpty else { continue }
-            byRide[r.rideId, default: []].append((date: r.recordedAt, wait: wait))
-        }
-
-        var next: [String: GoodTimeToRide.Deal] = [:]
-        var nextUsuals: [String: GoodTimeToRide.Usual] = [:]
         let hour = Calendar.current.component(.hour, from: .now)
-        for ride in operating {
-            let community = CommunityHistoryService.shared.waitsByHour(rideId: ride.id, parkId: ride.parkId)[hour]
-            guard let usual = GoodTimeToRide.usual(samples: byRide[ride.id] ?? [], community: community) else { continue }
-            nextUsuals[ride.id] = usual
-            if let deal = GoodTimeToRide.deal(rideId: ride.id, wait: ride.waitMinutes,
-                                              isOperating: ride.isOperating, usual: usual) {
-                next[ride.id] = deal
-            }
+        let inputs = operating.map { ride in
+            GoodTimeToRide.Input(
+                rideId: ride.id, wait: ride.waitMinutes,
+                community: CommunityHistoryService.shared.waitsByHour(rideId: ride.id, parkId: ride.parkId)[hour])
         }
-        deals = next
-        usuals = nextUsuals
+        // 14 days is plenty for "usual at this time"
+        let history = await WaitHistoryStore.shared.samples(for: Set(operating.map(\.id)), days: 14, operatingOnly: true)
+        let result = await Task.detached(priority: .userInitiated) {
+            GoodTimeToRide.evaluate(inputs, history: history)
+        }.value
+        guard turn == updateCount else { return }
+        show(deals: result.deals, usuals: result.usuals)
 
         guard notify, Self.alertsEnabled else { return }
         for ride in operating where mustDo.contains(ride.id) {
-            guard let deal = next[ride.id], !Self.alreadyNotifiedToday(rideId: ride.id) else { continue }
+            guard let deal = result.deals[ride.id], !Self.alreadyNotifiedToday(rideId: ride.id) else { continue }
             Self.markNotified(rideId: ride.id)
             NotificationService.shared.fireGoodTimeToRide(rideId: ride.id, rideName: ride.name, deal: deal)
         }
+    }
+
+    /// Only publishes real changes, so an unchanged refresh doesn't redraw the ride list
+    private func show(deals next: [String: GoodTimeToRide.Deal], usuals nextUsuals: [String: GoodTimeToRide.Usual]) {
+        if deals != next { deals = next }
+        if usuals != nextUsuals { usuals = nextUsuals }
     }
 
     /// Must-Do deals first (biggest saving first), then others — for the Wait Times strip.

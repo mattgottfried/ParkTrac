@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 
 /// Waits are lowest right at rope drop — for a guest without a return-time pass, being first
 /// at the gate for the day's Must-Dos is the single best lever left. This times your starred
@@ -16,12 +15,12 @@ enum RopeDropPlan {
 
 struct RopeDropPlanView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
 
     @State private var stops: [PlannedStop] = []
     @State private var openTime: Date?
+    @State private var hasLoaded = false
     @State private var parkName = ""
     @State private var crowdHistory = CrowdHistoryService.shared
 
@@ -41,6 +40,10 @@ struct RopeDropPlanView: View {
                     } description: {
                         Text("Star a few rides as Must-Do and they'll show up here, timed from park open.")
                     }
+                } else if !hasLoaded {
+                    ThinkingOrb(size: 24)
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
                 } else if let openTime {
                     Section {
                         Label("\(parkName) opens at \(openTime.formatted(date: .omitted, time: .shortened))",
@@ -85,7 +88,7 @@ struct RopeDropPlanView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .task { build() }
+            .task { await build() }
         }
     }
 
@@ -108,7 +111,9 @@ struct RopeDropPlanView: View {
         .padding(.vertical, 2)
     }
 
-    private func build() {
+    @MainActor
+    private func build() async {
+        defer { hasLoaded = true }
         guard let park = viewModel.filterPark ?? viewModel.currentParks.first else { return }
         parkName = park.name
         let today = viewModel.schedule(for: park, on: .now)
@@ -120,8 +125,8 @@ struct RopeDropPlanView: View {
         let mustDoRides = viewModel.allRides.filter { appState.wishList.contains($0.id) && $0.parkId == park.id }
         guard !mustDoRides.isEmpty else { stops = []; return }
 
-        let planRides = PlanInputs.planRides(mustDoRides, parks: viewModel.currentParks,
-                                             fallbackParkName: park.name, resort: resort, context: context)
+        let planRides = await PlanInputs.planRides(mustDoRides, parks: viewModel.currentParks,
+                                                   fallbackParkName: park.name, resort: resort)
         let ordered = RopeDropPlan.order(planRides)
         let plan = DayPlanBuilder.build(ordered: ordered, fixed: [], start: open, end: close)
         stops = plan.stops

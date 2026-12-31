@@ -240,12 +240,7 @@ struct VisitHistoryView: View {
 private struct VisitDayRow: View {
     let visit: VisitDay
 
-    private var dateStr: String {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .none
-        return f.string(from: visit.id)
-    }
+    private var dateStr: String { visit.id.formatted(date: .abbreviated, time: .omitted) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

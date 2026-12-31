@@ -23,8 +23,8 @@ struct HotelListView: View {
         allHotels.filter { $0.resort == appState.selectedResort.rawValue }
     }
 
-    private var filtered: [HotelStay] {
-        resortHotels
+    private func filtered(_ hotels: [HotelStay]) -> [HotelStay] {
+        let matches = hotels
             .filter {
                 switch visitedFilter {
                 case .all: return true
@@ -33,16 +33,15 @@ struct HotelListView: View {
                 }
             }
             .filter { tierFilter == nil || $0.tier == tierFilter }
-            .sorted { lhs, rhs in
-                switch sortOrder {
-                case .name:
-                    return lhs.hotelName.localizedCompare(rhs.hotelName) == .orderedAscending
-                case .rating:
-                    return (lhs.averageRating ?? -1) > (rhs.averageRating ?? -1)
-                case .dateVisited:
-                    return (lhs.checkIn ?? .distantPast) > (rhs.checkIn ?? .distantPast)
-                }
-            }
+
+        switch sortOrder {
+        case .name:
+            return matches.sorted(byKey: \.hotelName) { $0.localizedCompare($1) == .orderedAscending }
+        case .rating:
+            return matches.sorted(byKey: { $0.averageRating ?? -1 }, >)
+        case .dateVisited:
+            return matches.sorted(byKey: { $0.checkIn ?? .distantPast }, >)
+        }
     }
 
     private var hasActiveFilters: Bool {
@@ -50,10 +49,13 @@ struct HotelListView: View {
     }
 
     var body: some View {
+        // Worked out once per redraw, not at each place they're used
+        let resortHotels = resortHotels
+        let filtered = filtered(resortHotels)
         List {
             BucketListHeader(selectedTab: $selectedTab)
 
-            hotelStatsStrip
+            hotelStatsStrip(resortHotels)
                 .padding(.bottom, 8)
                 .bucketHeaderRow()
 
@@ -133,45 +135,24 @@ struct HotelListView: View {
 
     // MARK: - Stats strip
 
-    private var hotelStatsStrip: some View {
-        let resort = appState.selectedResort.rawValue
-        let isDisney = appState.selectedResort == .disney
+    private func hotelStatsStrip(_ hotels: [HotelStay]) -> some View {
+        let counts = VisitedCount.byGroup(hotels, group: \.tier, isVisited: \.isVisited)
+        let cards: [(label: String, tiers: [String], color: Color)] = switch appState.selectedResort {
+        case .disney:
+            [("Deluxe / DVC", ["Deluxe", "Disney Vacation Club"], .purple),
+             ("Moderate", ["Moderate"], .orange),
+             ("Value", ["Value"], .green)]
+        case .universal:
+            [("Premier", ["Premier"], .purple), ("Preferred", ["Preferred"], .orange), ("Standard", ["Standard"], .green)]
+        case .seaworld:
+            Self.tiers(for: .seaworld).map { ($0, [$0], .purple) }
+        }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                if isDisney {
-                    hotelStatCard(label: "Deluxe / DVC",
-                        visited: allHotels.filter { $0.resort == resort && ($0.tier == "Deluxe" || $0.tier == "Disney Vacation Club") && $0.isVisited }.count,
-                        total: allHotels.filter { $0.resort == resort && ($0.tier == "Deluxe" || $0.tier == "Disney Vacation Club") }.count,
-                        color: .purple)
-                    hotelStatCard(label: "Moderate",
-                        visited: allHotels.filter { $0.resort == resort && $0.tier == "Moderate" && $0.isVisited }.count,
-                        total: allHotels.filter { $0.resort == resort && $0.tier == "Moderate" }.count,
-                        color: .orange)
-                    hotelStatCard(label: "Value",
-                        visited: allHotels.filter { $0.resort == resort && $0.tier == "Value" && $0.isVisited }.count,
-                        total: allHotels.filter { $0.resort == resort && $0.tier == "Value" }.count,
-                        color: .green)
-                } else if appState.selectedResort != .universal {
-                    // SeaWorld: one card per tier
-                    ForEach(Self.tiers(for: appState.selectedResort), id: \.self) { tier in
-                        hotelStatCard(label: tier,
-                            visited: allHotels.filter { $0.resort == resort && $0.tier == tier && $0.isVisited }.count,
-                            total: allHotels.filter { $0.resort == resort && $0.tier == tier }.count,
-                            color: .purple)
-                    }
-                } else {
-                    hotelStatCard(label: "Premier",
-                        visited: allHotels.filter { $0.resort == resort && $0.tier == "Premier" && $0.isVisited }.count,
-                        total: allHotels.filter { $0.resort == resort && $0.tier == "Premier" }.count,
-                        color: .purple)
-                    hotelStatCard(label: "Preferred",
-                        visited: allHotels.filter { $0.resort == resort && $0.tier == "Preferred" && $0.isVisited }.count,
-                        total: allHotels.filter { $0.resort == resort && $0.tier == "Preferred" }.count,
-                        color: .orange)
-                    hotelStatCard(label: "Standard",
-                        visited: allHotels.filter { $0.resort == resort && $0.tier == "Standard" && $0.isVisited }.count,
-                        total: allHotels.filter { $0.resort == resort && $0.tier == "Standard" }.count,
-                        color: .green)
+                ForEach(cards, id: \.label) { card in
+                    let tiers = card.tiers.compactMap { counts[$0] }
+                    hotelStatCard(label: card.label, visited: tiers.map(\.visited).reduce(0, +),
+                                  total: tiers.map(\.total).reduce(0, +), color: card.color)
                 }
             }
             .padding(.horizontal)
