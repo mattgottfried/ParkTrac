@@ -42,31 +42,31 @@ struct ContentView: View {
             Divider()
 
             TabView(selection: tabSelection) {
-                ParkMapView()
+                TabRoot { ParkMapView() }.equatable()
                     .tabItem {
                         Label("Wait Times", systemImage: "clock.fill")
                     }
                     .tag(AppTab.waitTimes)
 
-                DayPlannerView()
+                TabRoot { DayPlannerView() }.equatable()
                     .tabItem {
                         Label("My Day", systemImage: "list.bullet.clipboard")
                     }
                     .tag(AppTab.myDay)
 
-                BucketListView()
+                TabRoot { BucketListView() }.equatable()
                     .tabItem {
                         Label("Bucket List", systemImage: "checklist")
                     }
                     .tag(AppTab.bucketList)
 
-                StatsView()
+                TabRoot { StatsView() }.equatable()
                     .tabItem {
                         Label("Stats", systemImage: "chart.bar.fill")
                     }
                     .tag(AppTab.stats)
 
-                SettingsView()
+                TabRoot { SettingsView() }.equatable()
                     .tabItem {
                         Label("Settings", systemImage: "gearshape.fill")
                     }
@@ -155,6 +155,18 @@ struct ContentView: View {
             router.showSmartPlanner = true
         }
     }
+}
+
+// MARK: - Tab root
+
+/// Always "equal", so switching tabs (or a banner coming and going) redraws `ContentView` without
+/// redrawing all five tabs. Each tab still updates from what it reads itself.
+private struct TabRoot<Content: View>: View, Equatable {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true }
 }
 
 // MARK: - Storage Warning Banner

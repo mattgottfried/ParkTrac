@@ -15,6 +15,7 @@
 		AA000000000000000000002D /* WaitTimesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002C /* WaitTimesViewModel.swift */; };
 		AA000000000000000000002F /* ParkMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002E /* ParkMapView.swift */; };
 		AA0000000000000000000033 /* RideCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000032 /* RideCardView.swift */; };
+		AA00000000000000000001E4 /* RideListPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001E5 /* RideListPanel.swift */; };
 		AA00000000000000000001CB /* ParkBingoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001CC /* ParkBingoSheet.swift */; };
 		AA0000000000000000000035 /* RideDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000034 /* RideDetailSheet.swift */; };
 		AA0000000000000000000037 /* RidePredictionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000036 /* RidePredictionView.swift */; };
@@ -68,6 +69,7 @@
 		AA000000000000000000019C /* ParkingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000019D /* ParkingService.swift */; };
 		AA00000000000000000001BB /* ParkingLayoutData.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001BC /* ParkingLayoutData.swift */; };
 		AA00000000000000000001A0 /* GoodTimeToRide.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001A1 /* GoodTimeToRide.swift */; };
+		AA00000000000000000001E2 /* WaitHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001E3 /* WaitHistoryStore.swift */; };
 		AA00000000000000000001A2 /* TripService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001A3 /* TripService.swift */; };
 		AA00000000000000000001A6 /* DayPlanBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001A7 /* DayPlanBuilder.swift */; };
 		AA00000000000000000001B2 /* CommunityHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001B3 /* CommunityHistory.swift */; };
@@ -177,6 +179,7 @@
 		AA000000000000000000002C /* WaitTimesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitTimesViewModel.swift; sourceTree = "<group>"; };
 		AA000000000000000000002E /* ParkMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkMapView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000032 /* RideCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideCardView.swift; sourceTree = "<group>"; };
+		AA00000000000000000001E5 /* RideListPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideListPanel.swift; sourceTree = "<group>"; };
 		AA00000000000000000001CC /* ParkBingoSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkBingoSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000034 /* RideDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideDetailSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000036 /* RidePredictionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePredictionView.swift; sourceTree = "<group>"; };
@@ -231,6 +234,7 @@
 		AA000000000000000000019D /* ParkingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkingService.swift; sourceTree = "<group>"; };
 		AA00000000000000000001BC /* ParkingLayoutData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkingLayoutData.swift; sourceTree = "<group>"; };
 		AA00000000000000000001A1 /* GoodTimeToRide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoodTimeToRide.swift; sourceTree = "<group>"; };
+		AA00000000000000000001E3 /* WaitHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitHistoryStore.swift; sourceTree = "<group>"; };
 		AA00000000000000000001A3 /* TripService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripService.swift; sourceTree = "<group>"; };
 		AA00000000000000000001A7 /* DayPlanBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayPlanBuilder.swift; sourceTree = "<group>"; };
 		AA00000000000000000001B3 /* CommunityHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityHistory.swift; sourceTree = "<group>"; };
@@ -428,6 +432,7 @@
 				AA000000000000000000019D /* ParkingService.swift */,
 				AA00000000000000000001BC /* ParkingLayoutData.swift */,
 				AA00000000000000000001A1 /* GoodTimeToRide.swift */,
+				AA00000000000000000001E3 /* WaitHistoryStore.swift */,
 				AA00000000000000000001A3 /* TripService.swift */,
 				AA00000000000000000001A7 /* DayPlanBuilder.swift */,
 				AA00000000000000000001B3 /* CommunityHistory.swift */,
@@ -479,6 +484,7 @@
 			children = (
 				AA000000000000000000002E /* ParkMapView.swift */,
 				AA0000000000000000000032 /* RideCardView.swift */,
+				AA00000000000000000001E5 /* RideListPanel.swift */,
 				AA00000000000000000001CC /* ParkBingoSheet.swift */,
 				AA0000000000000000000034 /* RideDetailSheet.swift */,
 				AA0000000000000000000195 /* LightningLaneSection.swift */,
@@ -768,6 +774,7 @@
 				AA000000000000000000002D /* WaitTimesViewModel.swift in Sources */,
 				AA000000000000000000002F /* ParkMapView.swift in Sources */,
 				AA0000000000000000000033 /* RideCardView.swift in Sources */,
+				AA00000000000000000001E4 /* RideListPanel.swift in Sources */,
 				AA00000000000000000001CB /* ParkBingoSheet.swift in Sources */,
 				AA0000000000000000000035 /* RideDetailSheet.swift in Sources */,
 				AA0000000000000000000037 /* RidePredictionView.swift in Sources */,
@@ -818,6 +825,7 @@
 				AA000000000000000000019C /* ParkingService.swift in Sources */,
 				AA00000000000000000001BB /* ParkingLayoutData.swift in Sources */,
 				AA00000000000000000001A0 /* GoodTimeToRide.swift in Sources */,
+				AA00000000000000000001E2 /* WaitHistoryStore.swift in Sources */,
 				AA00000000000000000001A2 /* TripService.swift in Sources */,
 				AA00000000000000000001A6 /* DayPlanBuilder.swift in Sources */,
 				AA00000000000000000001B2 /* CommunityHistory.swift in Sources */,

@@ -320,6 +320,7 @@ struct SettingsView: View {
         try? context.delete(model: WaitTimeRecord.self)
         try? context.delete(model: DowntimeRecord.self)
         try? context.save()
+        Task { await WaitHistoryStore.shared.reset() }
     }
 
     private func resetDiningHistory() {

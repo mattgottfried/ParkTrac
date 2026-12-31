@@ -177,44 +177,95 @@ enum RideMetadata {
     static func hasSingleRider(name: String, resort: ParkGroup) -> Bool {
         // Disney parks don't run single rider; SeaWorld doesn't publish any
         guard resort == .universal else { return false }
-        let key = normalize(name)
-        return singleRiderRides.contains(key) || singleRiderRides.contains(where: { $0.count >= 10 && key.contains($0) })
+        return singleRiderMemo.value(for: name) {
+            let key = normalize(name)
+            return singleRiderRides.contains(key) || singleRiderRides.contains(where: { $0.count >= 10 && key.contains($0) })
+        }
     }
 
     /// Mostly indoors, so it keeps running (and you stay dry) in the rain.
     static func isIndoor(name: String, resort: ParkGroup) -> Bool {
-        let key = normalize(name)
-        if indoorOverrides.contains(key) || indoorOverrides.contains(where: { $0.count >= 10 && key.contains($0) }) {
-            return true
+        let override = indoorMemo.value(for: name) {
+            let key = normalize(name)
+            return indoorOverrides.contains(key) || indoorOverrides.contains(where: { $0.count >= 10 && key.contains($0) })
         }
-        return info(for: name, resort: resort)?.isIndoorByType ?? false
+        return override || (info(for: name, resort: resort)?.isIndoorByType ?? false)
     }
 
     /// Lowercased letters and digits only, so "Indiana Jones® Adventure: Temple…" and
     /// "Indiana Jones Adventure - Temple…" compare equal.
     static func normalize(_ name: String) -> String {
-        String(name.lowercased().unicodeScalars
-            .filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII }
-            .map(Character.init))
+        // Bytes, not Characters: anything outside a–z / 0–9 (accents, ®, punctuation) is dropped
+        String(decoding: name.lowercased().utf8.filter { (97...122).contains($0) || (48...57).contains($0) },
+               as: UTF8.self)
     }
 
     /// Finds a ride's metadata by its themeparks.wiki name: exact, then punctuation-insensitive,
     /// then (for longer names) an API name that contains a known name, e.g. "Expedition Everest - Legend of the Forbidden Mountain".
+    ///
+    /// Called several times per ride card while scrolling, so the answer (including "not found")
+    /// is remembered per name — the tables never change while the app runs.
     static func info(for name: String, resort: ParkGroup) -> RideInfo? {
-        let table = catalog(for: resort)
-        if let exact = table[name] { return exact }
-        let key = normalize(name)
-        guard !key.isEmpty else { return nil }
-        var containsMatch: (length: Int, info: RideInfo)?
-        for (candidate, info) in table {
-            let c = normalize(candidate)
-            if c == key { return info }
-            // Longest contained name wins; short names are too ambiguous to match inside others
-            if c.count >= 10, key.contains(c), c.count > (containsMatch?.length ?? 0) {
-                containsMatch = (c.count, info)
-            }
+        switch resort {
+        case .disney, .universal: return orlandoMemo.value(for: name) { orlandoIndex.info(for: name) }
+        case .seaworld:           return seaworldMemo.value(for: name) { seaworldIndex.info(for: name) }
         }
-        return containsMatch?.info
+    }
+
+    // MARK: Lookup cache
+
+    private static let orlandoIndex = RideNameIndex(rideMetadata)
+    private static let seaworldIndex = RideNameIndex(seaWorldRideMetadata)
+    private static let orlandoMemo = LookupMemo<RideInfo?>()
+    private static let seaworldMemo = LookupMemo<RideInfo?>()
+    private static let singleRiderMemo = LookupMemo<Bool>()
+    private static let indoorMemo = LookupMemo<Bool>()
+}
+
+/// A metadata table with its names normalized once, instead of on every lookup.
+struct RideNameIndex {
+    private let table: [String: RideInfo]
+    private let byKey: [String: RideInfo]
+    /// Names long enough to be matched inside a longer API name, longest first
+    private let contained: [(key: String, info: RideInfo)]
+
+    init(_ table: [String: RideInfo]) {
+        self.table = table
+        // Sorted so two names that normalize the same always resolve the same way
+        let normalized = table.sorted { $0.key < $1.key }.map { (key: RideMetadata.normalize($0.key), info: $0.value) }
+        byKey = Dictionary(normalized.map { ($0.key, $0.info) }, uniquingKeysWith: { first, _ in first })
+        contained = normalized.filter { $0.key.count >= 10 }.sorted { a, b in
+            a.key.count == b.key.count ? a.key < b.key : a.key.count > b.key.count
+        }
+    }
+
+    func info(for name: String) -> RideInfo? {
+        if let exact = table[name] { return exact }
+        let key = RideMetadata.normalize(name)
+        guard !key.isEmpty else { return nil }
+        if let match = byKey[key] { return match }
+        // Longest contained name wins; short names are too ambiguous to match inside others
+        return contained.first { key.contains($0.key) }?.info
+    }
+}
+
+/// Remembers the answer to a lookup that never changes while the app runs. Safe from any thread
+/// (Siri and background refresh look rides up too).
+final class LookupMemo<Value> {
+    private var values: [String: Value] = [:]
+    private let lock = NSLock()
+
+    func value(for key: String, make: () -> Value) -> Value {
+        lock.lock()
+        let known = values[key]
+        lock.unlock()
+        if let known { return known }
+        // Worked out outside the lock: at worst two threads do the same small job once
+        let value = make()
+        lock.lock()
+        values[key] = value
+        lock.unlock()
+        return value
     }
 }
 

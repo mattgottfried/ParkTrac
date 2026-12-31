@@ -50,7 +50,7 @@ final class CommunityHistoryService {
     func waitsByHour(rideId: String, parkId: String, now: Date = .now) -> [Int: Int] {
         guard let cached = cache[parkId],
               let zone = TimeZone(identifier: cached.timeZoneId),
-              cached.day == Self.dayKey(now, timeZone: zone).day else { return [:] }
+              cached.day == WaitTimesViewModel.dayString(now, in: zone) else { return [:] }
         return cached.summary.waitsByHour(rideId: rideId)
     }
 
@@ -82,6 +82,7 @@ final class CommunityHistoryService {
     /// Fetches each park's summary once per park-local day.
     func refreshIfNeeded(parkIds: [String], timeZone: TimeZone) async {
         let today = Self.dayKey(.now, timeZone: timeZone)
+        var hasNew = false
         for parkId in parkIds where cache[parkId]?.day != today.day && !inFlight.contains(parkId) {
             guard let url = ThrillTrackServer.url("v1/history", query: [
                 URLQueryItem(name: "parkId", value: parkId),
@@ -93,8 +94,10 @@ final class CommunityHistoryService {
             guard let result, (result.1 as? HTTPURLResponse)?.statusCode == 200,
                   let summary = Self.decode(result.0) else { continue }
             cache[parkId] = Cached(day: today.day, timeZoneId: timeZone.identifier, summary: summary)
+            hasNew = true
         }
-        if let data = try? JSONEncoder().encode(cache) {
+        // It's a big file: write it only when something was fetched, not after every refresh
+        if hasNew, let data = try? JSONEncoder().encode(cache) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
         }
     }

@@ -5,7 +5,8 @@ import SwiftData
 // MARK: - Ride Annotation Model
 
 final class RidePointAnnotation: MKPointAnnotation {
-    let ride: DisplayRide
+    /// Kept current on every refresh, so tapping a pin opens the ride as it is now
+    var ride: DisplayRide
     init(ride: DisplayRide) {
         self.ride = ride
         super.init()
@@ -67,6 +68,44 @@ enum MapFocus: Equatable {
 
 // MARK: - Custom UIKit Annotation View
 
+/// What a ride pin shows (pure, unit tested). A pin is laid out again only when this changes —
+/// most waits stay the same from one refresh, or one map move, to the next.
+struct RidePinContent: Equatable {
+    enum Tint { case short, medium, long, noWait, down, closed }
+
+    let text: String
+    let tint: Tint
+    let isOperating: Bool
+    let name: String
+    let spokenStatus: String
+
+    init(_ ride: DisplayRide) {
+        if ride.status == "DOWN" {
+            (text, tint) = ("⚠", .down)
+        } else if !ride.isOperating {
+            (text, tint) = ("✕", .closed)
+        } else if let minutes = ride.waitMinutes {
+            (text, tint) = ("\(minutes)", minutes < 30 ? .short : minutes < 60 ? .medium : .long)
+        } else {
+            (text, tint) = ("—", .noWait)
+        }
+        isOperating = ride.isOperating
+        name = ride.name
+        spokenStatus = ride.spokenStatus
+    }
+
+    var color: UIColor {
+        switch tint {
+        case .short:  return .systemGreen
+        case .medium: return UIColor(red: 1, green: 0.75, blue: 0, alpha: 1)
+        case .long:   return .systemRed
+        case .noWait: return .systemBlue
+        case .down:   return UIColor(red: 1, green: 0.55, blue: 0, alpha: 1)
+        case .closed: return .systemGray
+        }
+    }
+}
+
 final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegate {
     static let reuseID = "RideAnnotationView"
 
@@ -77,17 +116,22 @@ final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelega
     var onTap: (() -> Void)?
     /// Long-press menu (same actions as the ride card's context menu), built on demand
     var menuProvider: (() -> UIMenu?)?
-    /// Last configuration, so a Dynamic Type change can re-lay out the pin.
-    private var current: (ride: DisplayRide, theme: ParkTheme)?
+    /// What's laid out now (a Dynamic Type change lays it out again)
+    private var shown: RidePinContent?
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         setup()
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: RideAnnotationView, _: UITraitCollection) in
-            if let current = view.current { view.configure(ride: current.ride, theme: current.theme) }
+            if let shown = view.shown { view.layOut(shown) }
         }
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        shown = nil
+    }
 
     private func setup() {
         isOpaque = false
@@ -119,48 +163,29 @@ final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelega
         accessibilityHint = "Shows wait predictions and details"
     }
 
-    func configure(ride: DisplayRide, theme: ParkTheme) {
-        current = (ride, theme)
-        let bg: UIColor
-        let text: UIColor
-        let labelText: String
+    func configure(ride: DisplayRide) {
+        let content = RidePinContent(ride)
+        guard content != shown else { return }
+        layOut(content)
+    }
 
-        if ride.status == "DOWN" {
-            bg = UIColor(red: 1, green: 0.55, blue: 0, alpha: 1)
-            text = .white
-            labelText = "⚠"
-        } else if !ride.isOperating {
-            bg = UIColor.systemGray
-            text = .white
-            labelText = "✕"
-        } else if let m = ride.waitMinutes {
-            if m < 30 {
-                bg = UIColor.systemGreen
-            } else if m < 60 {
-                bg = UIColor(red: 1, green: 0.75, blue: 0, alpha: 1)
-            } else {
-                bg = UIColor.systemRed
-            }
-            text = .white
-            labelText = "\(m)"
-        } else {
-            bg = UIColor.systemBlue
-            text = .white
-            labelText = "—"
-        }
-
-        bubble.backgroundColor = bg
-        label.textColor = text
-        label.text = labelText
+    private func layOut(_ content: RidePinContent) {
+        shown = content
+        let color = content.color
+        bubble.backgroundColor = color
+        label.textColor = .white
+        label.text = content.text
 
         // Size — the number follows Dynamic Type (capped so pins don't swallow the map)
         let font = UIFontMetrics(forTextStyle: .caption1)
             .scaledFont(for: .systemFont(ofSize: 13, weight: .bold), maximumPointSize: 22)
         label.font = font
-        let textWidth = ceil((labelText as NSString).size(withAttributes: [.font: font]).width)
+        let textWidth = ceil((content.text as NSString).size(withAttributes: [.font: font]).width)
         let bubbleW = max(40, textWidth + 16)
         let bubbleH = max(28, ceil(font.lineHeight) + 10)
         bubble.frame = CGRect(x: 0, y: 0, width: bubbleW, height: bubbleH)
+        // Without a path, every pin's shadow is worked out again on each frame the map moves
+        bubble.layer.shadowPath = UIBezierPath(roundedRect: bubble.bounds, cornerRadius: 10).cgPath
         label.frame   = bubble.bounds.insetBy(dx: 4, dy: 2)
         centerOffset = CGPoint(x: 0, y: -(bubbleH + 5) / 2 - 5)
 
@@ -169,14 +194,15 @@ final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelega
         pointer.transform = .identity
         pointer.frame = CGRect(x: bubbleW/2 - 5, y: bubbleH - 3, width: 10, height: 10)
         pointer.transform = CGAffineTransform(rotationAngle: .pi / 4)
-        pointer.backgroundColor = bg
+        pointer.backgroundColor = color
         pointer.layer.cornerRadius = 1
 
-        frame = CGRect(x: 0, y: 0, width: bubbleW, height: bubbleH + 5)
-        alpha = ride.isOperating ? 1.0 : 0.6
+        // Size only: MapKit owns where the pin is
+        bounds = CGRect(x: 0, y: 0, width: bubbleW, height: bubbleH + 5)
+        alpha = content.isOperating ? 1.0 : 0.6
 
-        accessibilityLabel = ride.name
-        accessibilityValue = ride.spokenStatus
+        accessibilityLabel = content.name
+        accessibilityValue = content.spokenStatus
     }
 
     @objc private func tapped() { onTap?() }
@@ -200,7 +226,6 @@ final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelega
 struct StyledMapUIView: UIViewRepresentable {
     @Binding var region: MKCoordinateRegion
     var rides: [DisplayRide]
-    var theme: ParkTheme
     var isSatellite: Bool
     var onSelectRide: (DisplayRide) -> Void
     var makeMenu: (DisplayRide) -> UIMenu? = { _ in nil }
@@ -242,6 +267,8 @@ struct StyledMapUIView: UIViewRepresentable {
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
+        context.coordinator.parent = self
+
         // Satellite toggle
         if isSatellite != context.coordinator.isSatellite {
             context.coordinator.isSatellite = isSatellite
@@ -274,22 +301,29 @@ struct StyledMapUIView: UIViewRepresentable {
             }
         }
 
-        // Sync annotations
-        let existing = map.annotations.compactMap { $0 as? RidePointAnnotation }
+        // Ride pins: add and remove what changed, refresh the rest
+        let annotations = map.annotations
+        let existing = annotations.compactMap { $0 as? RidePointAnnotation }
+        let current = Dictionary(rides.filter { $0.coordinate != nil }.map { ($0.id, $0) },
+                                 uniquingKeysWith: { first, _ in first })
         let existingIds = Set(existing.map(\.ride.id))
-        let newIds = Set(rides.filter { $0.coordinate != nil }.map(\.id))
-
-        map.removeAnnotations(existing.filter { !newIds.contains($0.ride.id) })
-        map.addAnnotations(rides.filter { $0.coordinate != nil && !existingIds.contains($0.id) }
-            .map { RidePointAnnotation(ride: $0) })
+        let gone = existing.filter { current[$0.ride.id] == nil }
+        if !gone.isEmpty { map.removeAnnotations(gone) }
+        let new = current.values.filter { !existingIds.contains($0.id) }
+        if !new.isEmpty { map.addAnnotations(new.map { RidePointAnnotation(ride: $0) }) }
+        for annotation in existing {
+            guard let ride = current[annotation.ride.id] else { continue }
+            annotation.ride = ride
+            (map.view(for: annotation) as? RideAnnotationView)?.configure(ride: ride)
+        }
 
         // Car pin: replace when the spot moves or is cleared
-        let oldCar = map.annotations.compactMap { $0 as? ParkingPointAnnotation }
+        let oldCar = annotations.compactMap { $0 as? ParkingPointAnnotation }
         let newCoord = parkingSpot?.coordinate
-        let carUnchanged = oldCar.count == 1 && newCoord.map {
+        let carUnchanged = (oldCar.isEmpty && newCoord == nil) || (oldCar.count == 1 && newCoord.map {
             oldCar[0].coordinate.latitude == $0.latitude && oldCar[0].coordinate.longitude == $0.longitude
                 && oldCar[0].title == parkingSpot?.title
-        } == true
+        } == true)
         if !carUnchanged {
             map.removeAnnotations(oldCar)
             if let newCoord, let spot = parkingSpot {
@@ -298,14 +332,6 @@ struct StyledMapUIView: UIViewRepresentable {
                 car.title = spot.title
                 map.addAnnotation(car)
             }
-        }
-
-        // Refresh visible annotations for wait-time updates
-        for ann in map.annotations {
-            guard let ra = ann as? RidePointAnnotation,
-                  let view = map.view(for: ann) as? RideAnnotationView,
-                  let updated = rides.first(where: { $0.id == ra.ride.id }) else { continue }
-            view.configure(ride: updated, theme: theme)
         }
     }
 
@@ -333,9 +359,11 @@ struct StyledMapUIView: UIViewRepresentable {
             }
             guard let ra = annotation as? RidePointAnnotation else { return nil }
             let view = map.dequeueReusableAnnotationView(withIdentifier: RideAnnotationView.reuseID, for: annotation) as! RideAnnotationView
-            view.configure(ride: ra.ride, theme: parent.theme)
-            view.onTap = { [weak self] in self?.parent.onSelectRide(ra.ride) }
-            view.menuProvider = { [weak self] in self?.parent.makeMenu(ra.ride) }
+            view.configure(ride: ra.ride)
+            view.onTap = { [weak self, weak ra] in
+                if let ra { self?.parent.onSelectRide(ra.ride) }
+            }
+            view.menuProvider = { [weak self, weak ra] in ra.flatMap { self?.parent.makeMenu($0.ride) } }
             return view
         }
 
@@ -363,53 +391,26 @@ struct StyledMapUIView: UIViewRepresentable {
 
 // MARK: - Main Park Map View
 
-// MARK: - Show Tab enum
-private enum BottomTab: String { case rides, shows }
-
-/// Sheets opened from a ride card's long-press menu.
-private enum RideMenuAction: Identifiable {
-    case addToPlan(DisplayRide)
-    case alert(DisplayRide)
-
-    var id: String {
-        switch self {
-        case .addToPlan(let ride): return "plan-\(ride.id)"
-        case .alert(let ride):     return "alert-\(ride.id)"
-        }
-    }
-}
-
 struct ParkMapView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.scenePhase) private var scenePhaseValue
     @Environment(\.modelContext) private var modelContext
     @Environment(WaitTimesViewModel.self) private var viewModel
-    @Query(sort: \RideLog.riddenAt) private var allRideLogs: [RideLog]
-    @State private var showParkBingo = false
-    @State private var showWrapUp = false
-    @State private var locationService = LocationService()
+    /// What the panel and this screen share: the open ride, menus and sheets
+    @State private var screen = MapScreenState()
+    @State private var locationService = LocationService.shared
     @State private var recenterRequest = 0
     @State private var showLocationDenied = false
     @State private var region: MKCoordinateRegion = ParkGroup.disney.defaultRegion
-    @State private var selectedRide: DisplayRide?
-    @State private var panelExpanded: Bool = false
-    /// Live finger offset while dragging the panel header (springs back to 0 on release)
-    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.35, dampingFraction: 0.8)))
-    private var panelDrag: CGFloat = 0
+    /// The map keeps its place when you come back from another tab
+    @State private var hasAppeared = false
     @State private var mapStyleIsHybrid: Bool = false
     @State private var lastAutoZoomedParkId: String? = nil
-    @AppStorage("waitTimesBottomTab") private var showTab: BottomTab = .rides
-    @State private var showMustDoOnly: Bool = false
     @AppStorage("rideSort") private var rideSort: RideSort = .longestWait
-    @AppStorage("hideClosedRides") private var hideClosed: Bool = false
-    @AppStorage("singleRiderOnly") private var singleRiderOnly: Bool = false
-    /// 0 = no limit
-    @AppStorage("maxWaitFilter") private var maxWait: Int = 0
-    @State private var rideAction: RideMenuAction?
     @State private var showTipBoard = false
+    /// "Need a break?" suggestion, worked out when the button is tapped
+    @State private var restStopText = ""
     @State private var showRestStop = false
-    /// Bumped only when the user taps to refresh, so the success haptic doesn't fire on the 60s auto-refresh.
-    @State private var userRefreshCount = 0
     /// Status per ride from the previous refresh, to spot rides that just went DOWN
     @State private var lastStatuses: [String: String] = [:]
     /// Bumped when a Must-Do ride goes DOWN → warning haptic
@@ -418,16 +419,13 @@ struct ParkMapView: View {
     /// prevents the 60s auto-refresh from restarting it every cycle.
     @State private var lastRopeDropKey: String? = nil
 
-    var theme: ParkTheme { viewModel.selectedGroup.theme }
-
     var body: some View {
         ZStack(alignment: .top) {
             StyledMapUIView(
                 region: $region,
                 rides: viewModel.ridesWithLocation,
-                theme: theme,
                 isSatellite: mapStyleIsHybrid,
-                onSelectRide: { selectedRide = $0 },
+                onSelectRide: { screen.selectedRide = $0 },
                 makeMenu: { pinMenu(for: $0) },
                 parkingSpot: ParkingService.shared.spot(for: appState.selectedResort),
                 onSelectParking: { DeepLinkRouter.shared.open(.parking) },
@@ -461,6 +459,8 @@ struct ParkMapView: View {
                     .accessibilityLabel("Tip Board")
                     // Rest stop: somewhere indoor and seated, no standby line
                     Button {
+                        restStopText = restStopSuggestion.map(RestStopSuggestion.text)
+                            ?? "No indoor rest spot found right now — check back after the next refresh."
                         showRestStop = true
                     } label: {
                         Image(systemName: "figure.seated.side.air.distribution")
@@ -541,17 +541,17 @@ struct ParkMapView: View {
 
                         // Must-Do only
                         Button {
-                            showMustDoOnly.toggle()
+                            screen.mustDoOnly.toggle()
                         } label: {
-                            Image(systemName: showMustDoOnly ? "star.fill" : "star")
+                            Image(systemName: screen.mustDoOnly ? "star.fill" : "star")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(showMustDoOnly ? Color.yellow : Color.primary)
+                                .foregroundStyle(screen.mustDoOnly ? Color.yellow : Color.primary)
                                 .padding(9)
                                 .background(.regularMaterial, in: Circle())
                                 .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                         }
-                        .accessibilityLabel(showMustDoOnly ? "Showing Must-Dos only" : "Show Must-Dos only")
-                        .accessibilityAddTraits(showMustDoOnly ? .isSelected : [])
+                        .accessibilityLabel(screen.mustDoOnly ? "Showing Must-Dos only" : "Show Must-Dos only")
+                        .accessibilityAddTraits(screen.mustDoOnly ? .isSelected : [])
 
                         Spacer()
                     }
@@ -562,16 +562,7 @@ struct ParkMapView: View {
             .padding(.top, 8)
         }
         .overlay(alignment: .bottom) {
-            GeometryReader { geo in
-                VStack(spacing: 0) {
-                    Spacer()
-                    rideListPanel
-                        .frame(height: PanelDrag.height(expanded: panelExpanded, drag: panelDrag,
-                                                        collapsed: 320, full: geo.size.height * 0.82))
-                        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: panelExpanded)
-                }
-            }
-            .ignoresSafeArea(edges: .bottom)
+            RideListPanel(screen: screen, location: locationService)
         }
         .task {
             mapStyleIsHybrid = appState.defaultMapIsSatellite
@@ -579,9 +570,18 @@ struct ParkMapView: View {
                 rideSort = appState.sortRidesAlphabetically ? .name : .longestWait
             }
             viewModel.rideSort = rideSort
+            let resortChanged = viewModel.selectedGroup != appState.selectedResort
             viewModel.selectedGroup = appState.selectedResort
-            region = appState.selectedResort.defaultRegion
-            await viewModel.loadAllParks()
+            if resortChanged || !hasAppeared {
+                hasAppeared = true
+                region = appState.selectedResort.defaultRegion
+            } else {
+                autoSelectParkFromRegion()
+            }
+            // Just refreshed? Then coming back to this tab needn't load everything again
+            if resortChanged || viewModel.allRides.isEmpty || viewModel.lastRefreshed.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
+                await viewModel.loadAllParks()
+            }
             viewModel.startAutoRefresh()
             locationService.requestAndStart()
             syncRopeDropActivity()
@@ -642,7 +642,9 @@ struct ParkMapView: View {
                 parkNames: Dictionary(viewModel.currentParks.map { ($0.id, $0.name) },
                                       uniquingKeysWith: { first, _ in first }))
             WaitTimeRecorder.shared.record(rides: viewModel.allRides, context: modelContext)
-            GoodTimeService.shared.update(rides: viewModel.allRides, mustDo: appState.wishList, context: modelContext)
+            let liveRides = viewModel.allRides
+            let mustDos = appState.wishList
+            Task { await GoodTimeService.shared.update(rides: liveRides, mustDo: mustDos) }
             // Must-Do down / back-up alerts (server pushes when Instant Alerts is on)
             MustDoDownService.shared.update(rides: viewModel.allRides, mustDo: appState.wishList,
                                             resort: viewModel.selectedGroup, context: modelContext,
@@ -695,22 +697,18 @@ struct ParkMapView: View {
         .sheet(isPresented: $showTipBoard) {
             TipBoardView()
         }
-        .sheet(isPresented: $showWrapUp) {
-            ParkWrapUpSheet(rides: wrapUpPicks) { ride in selectedRide = ride }
+        .sheet(isPresented: $screen.showWrapUp) {
+            ParkWrapUpSheet(screen: screen, resort: viewModel.selectedGroup)
         }
-        .sheet(isPresented: $showParkBingo) {
-            if let bingo = parkBingo {
-                ParkBingoSheet(title: bingo.title, ridden: bingo.ridden, remaining: bingo.remaining,
-                               byType: typeBingo, byThrill: thrillBingo)
-            }
+        .sheet(isPresented: $screen.showParkBingo) {
+            ParkBingoScreen(resort: viewModel.selectedGroup)
         }
         .alert("Need a Break?", isPresented: $showRestStop) {
             Button("OK") {}
         } message: {
-            Text(restStopSuggestion.map(RestStopSuggestion.text)
-                 ?? "No indoor rest spot found right now — check back after the next refresh.")
+            Text(restStopText)
         }
-        .sheet(item: $rideAction) { action in
+        .sheet(item: $screen.rideAction) { action in
             switch action {
             case .addToPlan(let ride):
                 AddPlanItemView(resort: viewModel.selectedGroup.rawValue, prefillRide: ride,
@@ -720,21 +718,17 @@ struct ParkMapView: View {
             }
         }
         .sensoryFeedback(.selection, trigger: viewModel.filterPark?.id)
-        .sensoryFeedback(.selection, trigger: showMustDoOnly)
-        .sensoryFeedback(.selection, trigger: showTab)
-        .sensoryFeedback(.success, trigger: userRefreshCount)
+        .sensoryFeedback(.selection, trigger: screen.mustDoOnly)
+        .sensoryFeedback(.success, trigger: screen.userRefreshCount)
         .sensoryFeedback(.warning, trigger: mustDoDownCount)
-        .sheet(item: $selectedRide) { ride in
-            let parkName = viewModel.currentParks.first(where: { $0.id == ride.parkId })?.name ?? ""
-            RideDetailSheet(ride: ride, theme: theme, parkGroup: viewModel.selectedGroup, parkName: parkName)
+        .sheet(item: $screen.selectedRide) { ride in
+            RideDetailSheet(ride: ride, theme: viewModel.selectedGroup.theme, parkGroup: viewModel.selectedGroup,
+                            parkName: parkName(for: ride))
         }
     }
 
-    // MARK: - Walking time
-
-    private func walkMinutes(to ride: DisplayRide) -> Int? {
-        guard let me = locationService.userCoordinate, let there = ride.coordinate else { return nil }
-        return WalkEstimate.minutes(from: me, to: there)
+    private func parkName(for ride: DisplayRide) -> String {
+        viewModel.currentParks.first(where: { $0.id == ride.parkId })?.name ?? ""
     }
 
     // MARK: - Must-Do downtime
@@ -759,7 +753,7 @@ struct ParkMapView: View {
         guard let id = router.pendingRideId else { return }
         if let ride = viewModel.allRides.first(where: { $0.id == id }) {
             router.pendingRideId = nil
-            selectedRide = ride
+            screen.selectedRide = ride
         } else if viewModel.lastRefreshed != nil && !viewModel.isLoading {
             // Loaded and still not found (e.g. other resort) — drop it rather than pop up later
             router.pendingRideId = nil
@@ -850,31 +844,7 @@ struct ParkMapView: View {
         }
     }
 
-    // MARK: - Bottom Panel
-
-    /// Minutes until rides start closing at the focused park, nil unless a single park is in
-    /// focus and its close is within `ClosingSoon.leadMinutes`.
-    private var closingSoonMinutes: Int? {
-        guard let park = viewModel.filterPark else { return nil }
-        return ClosingSoon.minutesUntilClose(schedule: viewModel.todaySchedule(for: park))
-    }
-
-    /// "Quietest around 9 AM, busiest around 2 PM" for the focused park, from community history.
-    private var quietestHourText: String? {
-        guard let park = viewModel.filterPark else { return nil }
-        let schedule = viewModel.todaySchedule(for: park)
-        guard let open = schedule.compactMap(\.openingDate).min(),
-              let close = schedule.compactMap(\.closingDate).max() else { return nil }
-        let cal = Calendar.current
-        let openHour = cal.component(.hour, from: open)
-        let closeHour = max(openHour, cal.component(.hour, from: close))
-        let waits = viewModel.allRides
-            .filter { $0.parkId == park.id }
-            .map { CommunityHistoryService.shared.waitsByHour(rideId: $0.id, parkId: park.id) }
-            .filter { !$0.isEmpty }
-        guard let result = QuietestHour.compute(rideWaitsByHour: waits, openHours: openHour...closeHour) else { return nil }
-        return QuietestHour.headline(quiet: result.quiet, busy: result.busy)
-    }
+    // MARK: - Rest stop
 
     /// Somewhere indoor and seated right now — a show starting soon, else the shortest-wait
     /// indoor ride. Uses whichever parks are in scope (the focused park, or the whole resort).
@@ -890,474 +860,7 @@ struct ParkMapView: View {
         return RestStopSuggestion.pick(shows: shows, rides: rides, resort: viewModel.selectedGroup)
     }
 
-    /// Ride names ridden since the current trip started (not lifetime) — trips are inferred from
-    /// gaps between logged days, same as Visit History. `parkName` nil = every park at the resort.
-    private func currentTripRiddenNames(parkName: String?) -> Set<String> {
-        let cal = Calendar.current
-        let resortLogs = allRideLogs.filter { $0.resort == viewModel.selectedGroup.rawValue }
-        var byDay: [Date: [RideLog]] = [:]
-        for log in resortLogs { byDay[cal.startOfDay(for: log.riddenAt), default: []].append(log) }
-        let visitDays = byDay.map { VisitDay(id: $0.key, resort: viewModel.selectedGroup.rawValue, entries: $0.value) }
-        guard let trip = VisitTripGrouper.group(visitDays).last else { return [] }
-        let entries = trip.days.flatMap(\.entries)
-        let scoped = parkName.map { name in entries.filter { $0.parkName == name } } ?? entries
-        return Set(scoped.map(\.rideName))
-    }
-
-    /// Park Bingo when a single park is in focus, else Resort Bingo across every park in the group.
-    private var parkBingo: (title: String, ridden: [String], remaining: [String])? {
-        let park = viewModel.filterPark
-        let roster = viewModel.rideRoster(for: park)
-        guard !roster.isEmpty else { return nil }
-        let title = park?.name ?? "\(viewModel.selectedGroup.rawValue) (All Parks)"
-        let progress = ParkBingo.progress(roster: roster, riddenThisTrip: currentTripRiddenNames(parkName: park?.name))
-        return (title, progress.ridden, progress.remaining)
-    }
-
-    /// "One last ride?" when the resort's close is within `ParkWrapUp.leadMinutes` — short waits
-    /// on rides you haven't logged yet today.
-    private var wrapUpPicks: [DisplayRide] {
-        let schedule = viewModel.todaySchedule(forResort: viewModel.selectedGroup)
-        guard ClosingSoon.minutesUntilClose(schedule: schedule, leadMinutes: ParkWrapUp.leadMinutes) != nil else { return [] }
-        let riddenToday = Set(allRideLogs
-            .filter { $0.resort == viewModel.selectedGroup.rawValue && Calendar.current.isDateInToday($0.riddenAt) }
-            .map(\.rideId))
-        let candidates = viewModel.allRides.map { (id: $0.id, waitMinutes: $0.waitMinutes, isOperating: $0.isOperating) }
-        let pickedIds = ParkWrapUp.picks(rides: candidates, riddenTodayIds: riddenToday)
-        let byId = Dictionary(viewModel.allRides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return pickedIds.compactMap { byId[$0] }
-    }
-
-    /// Breakdown of the current Bingo scope by ride type ("Coasters: 3 of 7") — only rides with
-    /// known metadata are categorized.
-    private var typeBingo: [(type: RideType, ridden: Int, total: Int)] {
-        guard let bingo = parkBingo else { return [] }
-        let typed = (bingo.ridden + bingo.remaining).compactMap { name -> (name: String, type: RideType)? in
-            RideMetadata.info(for: name, resort: viewModel.selectedGroup).map { (name, $0.type) }
-        }
-        return TypeBingo.progress(roster: typed, riddenThisTrip: Set(bingo.ridden))
-    }
-
-    /// Same scope as `typeBingo`, bucketed by thrill level instead.
-    private var thrillBingo: [(level: ThrillLevel, ridden: Int, total: Int)] {
-        guard let bingo = parkBingo else { return [] }
-        let leveled = (bingo.ridden + bingo.remaining).compactMap { name -> (name: String, level: ThrillLevel)? in
-            RideMetadata.info(for: name, resort: viewModel.selectedGroup).map { (name, $0.thrill) }
-        }
-        return ThrillBingo.progress(roster: leveled, riddenThisTrip: Set(bingo.ridden))
-    }
-
-    private var panelHeader: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(viewModel.filterPark?.name ?? viewModel.selectedGroup.rawValue)
-                        .font(.headline)
-                    if let level = viewModel.currentCrowdLevel {
-                        Label(level.rawValue, systemImage: level.systemImage)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(level.color)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(level.color.opacity(0.12), in: Capsule())
-                    }
-                }
-                if let avg = viewModel.currentAverageWait, let park = viewModel.filterPark {
-                    ParkComparisonView(parkName: park.name, parkId: park.id, currentAvgWait: avg)
-                }
-                if let headsUp = (viewModel.filterPark.map { [$0.id] } ?? viewModel.currentParks.map(\.id))
-                    .compactMap({ ParkyStore.shared.conditions[$0]?.headsUp }).first {
-                    Label(headsUp, systemImage: "cloud.bolt.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.purple, in: Capsule())
-                }
-                if !viewModel.parkyParkIds.isEmpty {
-                    // Required by Parky's API terms wherever its data shows
-                    Link("Live data from parkypass.com", destination: URL(string: "https://parkypass.com/")!)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                if viewModel.isOffline {
-                    Label("Offline — no live wait times", systemImage: "wifi.slash")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.gray, in: Capsule())
-                }
-                if let minutes = closingSoonMinutes {
-                    Label(minutes <= 1 ? "Rides closing very soon" : "Rides closing in about \(minutes) min",
-                          systemImage: "clock.badge.exclamationmark.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.orange, in: Capsule())
-                }
-                if !wrapUpPicks.isEmpty {
-                    Button {
-                        showWrapUp = true
-                    } label: {
-                        Label("One Last Ride?", systemImage: "sparkles")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Color.purple, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let quietestHourText {
-                    Text(quietestHourText)
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                if let bingo = parkBingo {
-                    Button {
-                        showParkBingo = true
-                    } label: {
-                        Label("\(viewModel.filterPark == nil ? "Resort" : "Park") Bingo: \(bingo.ridden.count) of \(bingo.ridden.count + bingo.remaining.count) this trip",
-                              systemImage: "checklist")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.purple)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let refreshed = viewModel.lastRefreshed {
-                    TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                        let minutesOld = Int(ctx.date.timeIntervalSince(refreshed) / 60)
-                        if minutesOld >= 5 {
-                            // Wait times refresh on their own every minute; this is the manual nudge
-                            Button {
-                                Task {
-                                    await viewModel.refresh()
-                                    userRefreshCount += 1
-                                }
-                            } label: {
-                                Label("Wait times from \(minutesOld) min ago — tap to refresh",
-                                      systemImage: "exclamationmark.triangle.fill")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(Color.orange, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Text("Updated \(refreshed, style: .relative) ago")
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-            Spacer()
-            if viewModel.isLoading { ThinkingOrb(size: 12) }
-        }
-        .padding(.horizontal).padding(.bottom, 6)
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.subheadline)
-                    .accessibilityHidden(true)
-                TextField("Search rides", text: Bindable(viewModel).searchText)
-                    .font(.subheadline).autocorrectionDisabled()
-                if !viewModel.searchText.isEmpty {
-                    Button { viewModel.searchText = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(Color(.systemFill), in: RoundedRectangle(cornerRadius: 10))
-
-            filterMenu
-        }
-        .padding(.horizontal).padding(.top, 4).padding(.bottom, 6)
-    }
-
-    /// List-only filters. Kept out of `viewModel.filteredRides` so crowd level / average wait
-    /// still reflect the whole park.
-    /// Rides whose wait is well below usual right now — Must-Dos first
-    @ViewBuilder
-    private var goodTimeStrip: some View {
-        let picks = GoodTimeService.shared.ranked(rides: displayedRides, mustDo: appState.wishList)
-        if !picks.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.green)
-                    Text("Good Time to Ride").foregroundStyle(.primary)
-                }
-                .font(.subheadline.weight(.bold))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(picks, id: \.ride.id) { pick in
-                            Button { selectedRide = pick.ride } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(alignment: .top, spacing: 4) {
-                                        if appState.wishList.contains(pick.ride.id) {
-                                            Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption)
-                                        }
-                                        Text(pick.ride.name)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(2)
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    Spacer(minLength: 0)
-                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                        Text("\(pick.deal.wait) min")
-                                            .font(.title3.weight(.bold))
-                                            .foregroundStyle(.green)
-                                        Text("usually \(pick.deal.usual.minutes)")
-                                            .font(.caption.weight(.medium))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .frame(width: 160, alignment: .leading)
-                                .frame(minHeight: 78)
-                                .padding(12)
-                                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(Color.green.opacity(0.5), lineWidth: 1.5))
-                                .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(pick.ride.name), \(pick.deal.wait) minutes, \(pick.deal.longText)")
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 6)
-        }
-    }
-
-    /// Shortest absolute waits right now — a ride doesn't need a long "usual" to belong here,
-    /// just a short line, so this catches things `goodTimeStrip` can't.
-    private var easyWinsStrip: some View {
-        let goodTimeIds = Set(GoodTimeService.shared.ranked(rides: displayedRides, mustDo: appState.wishList).map(\.ride.id))
-        let picks = EasyWins.pick(rides: displayedRides, excluding: goodTimeIds)
-        return Group {
-            if !picks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bolt.fill").foregroundStyle(.blue)
-                        Text("Easy Wins").foregroundStyle(.primary)
-                    }
-                    .font(.subheadline.weight(.bold))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(picks) { ride in
-                                Button { selectedRide = ride } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        HStack(alignment: .top, spacing: 4) {
-                                            if appState.wishList.contains(ride.id) {
-                                                Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption)
-                                            }
-                                            Text(ride.name)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                        }
-                                        Spacer(minLength: 0)
-                                        Text("\(ride.waitMinutes ?? 0) min")
-                                            .font(.title3.weight(.bold))
-                                            .foregroundStyle(.blue)
-                                    }
-                                    .frame(width: 140, alignment: .leading)
-                                    .frame(minHeight: 78)
-                                    .padding(12)
-                                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .stroke(Color.blue.opacity(0.4), lineWidth: 1.5))
-                                    .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(ride.name), \(ride.waitMinutes ?? 0) minute wait")
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 6)
-            }
-        }
-    }
-
-    /// Short wait and a short walk from here right now — Easy Wins narrowed by actual distance.
-    private var nearbyShortStrip: some View {
-        let excludeIds = Set(GoodTimeService.shared.ranked(rides: displayedRides, mustDo: appState.wishList).map(\.ride.id))
-            .union(EasyWins.pick(rides: displayedRides, excluding: []).map(\.id))
-        let candidates = displayedRides.map { ride in
-            (id: ride.id, waitMinutes: ride.waitMinutes, isOperating: ride.isOperating, walkMinutes: walkMinutes(to: ride))
-        }
-        let pickedIds = NearbyShort.pick(rides: candidates, excluding: excludeIds)
-        let byId = Dictionary(displayedRides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let picks = pickedIds.compactMap { byId[$0] }
-        return Group {
-            if !picks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "figure.walk").foregroundStyle(.teal)
-                        Text("Nearby & Short").foregroundStyle(.primary)
-                    }
-                    .font(.subheadline.weight(.bold))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(picks) { ride in
-                                Button { selectedRide = ride } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text(ride.name)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(2)
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        Spacer(minLength: 0)
-                                        HStack(spacing: 6) {
-                                            Text("\(ride.waitMinutes ?? 0) min")
-                                                .font(.title3.weight(.bold))
-                                                .foregroundStyle(.teal)
-                                            if let walk = walkMinutes(to: ride) {
-                                                Label("\(walk)m", systemImage: "figure.walk")
-                                                    .font(.caption2).foregroundStyle(.secondary)
-                                            }
-                                        }
-                                    }
-                                    .frame(width: 140, alignment: .leading)
-                                    .frame(minHeight: 78)
-                                    .padding(12)
-                                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .stroke(Color.teal.opacity(0.4), lineWidth: 1.5))
-                                    .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(ride.name), \(ride.waitMinutes ?? 0) minute wait, \(walkMinutes(to: ride).map(String.init) ?? "unknown") minute walk")
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 6)
-            }
-        }
-    }
-
-    /// A quick list of currently-down rides, so you don't walk over to one that's broken.
-    private var downRidesStrip: some View {
-        let downRides = displayedRides.filter { $0.status == "DOWN" }
-        return Group {
-            if !downRides.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        Text("Down Right Now").foregroundStyle(.primary)
-                    }
-                    .font(.subheadline.weight(.bold))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(downRides) { ride in
-                                Button { selectedRide = ride } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text(ride.name)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(2)
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        Spacer(minLength: 0)
-                                        Label("Down", systemImage: "exclamationmark.triangle.fill")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.orange)
-                                        if let back = ParkyStore.shared.reliability[ride.id]?.backText {
-                                            Text(back.prefix(1).uppercased() + back.dropFirst())
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    .frame(width: 140, alignment: .leading)
-                                    .frame(minHeight: 78)
-                                    .padding(12)
-                                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .stroke(Color.orange.opacity(0.4), lineWidth: 1.5))
-                                    .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(ride.name), currently down")
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 6)
-            }
-        }
-    }
-
-    private var displayedRides: [DisplayRide] {
-        viewModel.filteredRides.filter { ride in
-            if showMustDoOnly && !appState.wishList.contains(ride.id) { return false }
-            if hideClosed && !ride.isOperating && !ride.isUnposted { return false }
-            if maxWait > 0 {
-                guard ride.isOperating else { return false }
-                if let m = ride.waitMinutes, m > maxWait { return false }
-            }
-            if singleRiderOnly && !RideMetadata.hasSingleRider(name: ride.name, resort: viewModel.selectedGroup) {
-                return false
-            }
-            return true
-        }
-    }
-
-    private var listFiltersActive: Bool { hideClosed || maxWait > 0 || singleRiderOnly }
-
-    private func parkName(for ride: DisplayRide) -> String {
-        viewModel.currentParks.first(where: { $0.id == ride.parkId })?.name ?? ""
-    }
-
-    private var filterMenu: some View {
-        Menu {
-            Picker("Sort", selection: $rideSort) {
-                ForEach(RideSort.allCases) { Text($0.label).tag($0) }
-            }
-            Section {
-                Toggle("Hide Closed Rides", isOn: $hideClosed)
-                Picker("Max Wait", selection: $maxWait) {
-                    Text("Any Wait").tag(0)
-                    ForEach([15, 30, 45, 60], id: \.self) { Text("≤ \($0) min").tag($0) }
-                }
-                if viewModel.selectedGroup == .universal {
-                    Toggle("Single Rider Only", isOn: $singleRiderOnly)
-                }
-            }
-            if listFiltersActive {
-                Button("Clear Filters", role: .destructive) { clearListFilters() }
-            }
-        } label: {
-            Image(systemName: listFiltersActive
-                  ? "line.3.horizontal.decrease.circle.fill"
-                  : "line.3.horizontal.decrease.circle")
-                .font(.title3)
-        }
-        .accessibilityLabel("Sort and filter rides")
-    }
-
-    private func clearListFilters() {
-        hideClosed = false
-        maxWait = 0
-        singleRiderOnly = false
-    }
-
-    /// UIKit version of `rideContextMenu` for long-pressing a map pin.
+    /// The ride card's long-press menu (`RideRow`), as UIKit for a map pin.
     private func pinMenu(for ride: DisplayRide) -> UIMenu {
         let isMustDo = appState.wishList.contains(ride.id)
         return UIMenu(title: ride.name, children: [
@@ -1366,216 +869,14 @@ struct ParkMapView: View {
                 appState.toggleWish(ride.id)
             },
             UIAction(title: "Add to My Day", image: UIImage(systemName: "calendar.badge.plus")) { _ in
-                rideAction = .addToPlan(ride)
+                screen.rideAction = .addToPlan(ride)
             },
             UIAction(title: "Set Wait Alert", image: UIImage(systemName: "bell.badge")) { _ in
-                rideAction = .alert(ride)
+                screen.rideAction = .alert(ride)
             },
             UIAction(title: "Details & Rode It", image: UIImage(systemName: "info.circle")) { _ in
-                selectedRide = ride
+                screen.selectedRide = ride
             },
         ])
-    }
-
-    @ViewBuilder
-    private func rideContextMenu(for ride: DisplayRide) -> some View {
-        let isMustDo = appState.wishList.contains(ride.id)
-        Button {
-            appState.toggleWish(ride.id)
-        } label: {
-            Label(isMustDo ? "Remove from Must-Do" : "Add to Must-Do",
-                  systemImage: isMustDo ? "star.slash" : "star")
-        }
-        Button {
-            rideAction = .addToPlan(ride)
-        } label: {
-            Label("Add to My Day", systemImage: "calendar.badge.plus")
-        }
-        Button {
-            rideAction = .alert(ride)
-        } label: {
-            Label("Set Wait Alert", systemImage: "bell.badge")
-        }
-        Button {
-            selectedRide = ride
-        } label: {
-            Label("Details & Rode It", systemImage: "info.circle")
-        }
-    }
-
-    private var rideListPanel: some View {
-        VStack(spacing: 0) {
-            // The whole top of the panel (grabber + park name + crowd/updated line) drags or taps
-            // to expand/collapse — not just the little grabber bar
-            VStack(spacing: 0) {
-                Capsule()
-                    .fill(.secondary.opacity(0.5))
-                    .frame(width: 40, height: 5)
-                    .padding(.top, 8).padding(.bottom, 6)
-                panelHeader
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { panelExpanded.toggle() }
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 6, coordinateSpace: .global)
-                    .updating($panelDrag) { value, state, _ in state = value.translation.height }
-                    .onEnded { value in
-                        panelExpanded = PanelDrag.shouldExpand(wasExpanded: panelExpanded,
-                                                               translation: value.translation.height,
-                                                               predicted: value.predictedEndTranslation.height)
-                    }
-            )
-            .accessibilityAction(named: panelExpanded ? "Collapse list" : "Expand list") {
-                panelExpanded.toggle()
-            }
-
-            // Park Hours Header
-            // Only for a specific park — zoomed out to the whole resort there's no single park's hours
-            if let park = viewModel.filterPark {
-                ParkHoursHeaderView(
-                    park: park,
-                    schedule: viewModel.todaySchedule(for: park),
-                    theme: theme,
-                    timeZone: viewModel.selectedGroup.timeZone
-                )
-                .padding(.horizontal)
-            }
-
-            // Rides / Shows segmented control
-            Picker("Tab", selection: $showTab) {
-                Text("Rides").tag(BottomTab.rides)
-                Text("Shows").tag(BottomTab.shows)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.top, 4)
-
-            if showTab == .rides {
-                searchBar
-            }
-
-            Divider()
-
-            if showTab == .shows {
-                ShowsListView(shows: viewModel.currentShows, theme: theme, timeZone: viewModel.selectedGroup.timeZone,
-                              resort: viewModel.selectedGroup,
-                              parkName: { id in viewModel.currentParks.first { $0.id == id }?.name ?? "" })
-            } else if viewModel.isLoadingParks || (viewModel.isLoading && viewModel.allRides.isEmpty) {
-                VStack(spacing: 14) {
-                    ThinkingOrb(size: 24)
-                    Text("Loading wait times…")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorMsg = viewModel.errorMessage, viewModel.allRides.isEmpty {
-                VStack(spacing: 16) {
-                    Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
-                    Text(errorMsg).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button("Try Again") { Task { await viewModel.retry() } }.buttonStyle(.borderedProminent)
-                }
-                .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if displayedRides.isEmpty && listFiltersActive && !viewModel.filteredRides.isEmpty {
-                ContentUnavailableView {
-                    Label("No Rides Match Your Filters", systemImage: "line.3.horizontal.decrease.circle")
-                } description: {
-                    Text("Try a longer max wait or show closed rides.")
-                } actions: {
-                    Button("Clear Filters") { clearListFilters() }
-                        .buttonStyle(.borderedProminent)
-                }
-            } else if displayedRides.isEmpty {
-                ContentUnavailableView(
-                    showMustDoOnly ? "No Must-Do Rides" : "No Rides",
-                    systemImage: showMustDoOnly ? "star" : "figure.walk",
-                    description: Text(showMustDoOnly
-                        ? "Star rides in their detail page to add to your Must-Do list."
-                        : (viewModel.searchText.isEmpty ? "Loading wait times…" : "No rides match \"\(viewModel.searchText)\"."))
-                )
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            NextUpCard(resort: viewModel.selectedGroup)
-                            downRidesStrip
-                            goodTimeStrip
-                            easyWinsStrip
-                            nearbyShortStrip
-                            ForEach(displayedRides) { ride in
-                                RideCardView(ride: ride, theme: theme, walkMinutes: walkMinutes(to: ride),
-                                             returnPassShort: viewModel.selectedGroup.returnPassNames.short,
-                                             returnPassName: viewModel.selectedGroup.returnPassNames.free,
-                                             resort: viewModel.selectedGroup,
-                                             goodTime: GoodTimeService.shared.deal(for: ride.id),
-                                             usual: GoodTimeService.shared.usual(for: ride.id),
-                                             trend: viewModel.waitTrends[ride.id],
-                                             showsReturnPass: ReturnTimeAvailability.showsReturnTime(
-                                                 resort: viewModel.selectedGroup, expressType: appState.universalExpressType),
-                                             isMustDo: appState.wishList.contains(ride.id))
-                                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .onTapGesture { selectedRide = ride }
-                                    .contextMenu { rideContextMenu(for: ride) }
-                                    // Same shortcuts as the long-press menu, for VoiceOver's Actions rotor
-                                    .accessibilityAction { selectedRide = ride }
-                                    .accessibilityAction(named: appState.wishList.contains(ride.id)
-                                                         ? "Remove from Must-Do" : "Add to Must-Do") {
-                                        appState.toggleWish(ride.id)
-                                    }
-                                    .accessibilityAction(named: "Add to My Day") { rideAction = .addToPlan(ride) }
-                                    .accessibilityAction(named: "Set Wait Alert") { rideAction = .alert(ride) }
-                            }
-                        }
-                        .padding(.horizontal).padding(.vertical, 8)
-                    }
-                    .onChange(of: DeepLinkRouter.shared.waitTimesReselectCount) { _, _ in
-                        if let first = displayedRides.first {
-                            withAnimation { proxy.scrollTo(first.id, anchor: .top) }
-                        }
-                    }
-                }
-            }
-        }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: -2)
-    }
-}
-
-/// Short waits on rides not yet logged today, offered as the park's close approaches.
-private struct ParkWrapUpSheet: View {
-    let rides: [DisplayRide]
-    let onSelect: (DisplayRide) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if rides.isEmpty {
-                    ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle",
-                                           description: Text("Nothing short and un-ridden right now."))
-                } else {
-                    ForEach(rides) { ride in
-                        Button {
-                            onSelect(ride)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                Text(ride.name).foregroundStyle(.primary)
-                                Spacer()
-                                Text("\(ride.waitMinutes ?? 0) min")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("One Last Ride?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } }
-            }
-        }
-        .presentationDetents([.medium])
     }
 }

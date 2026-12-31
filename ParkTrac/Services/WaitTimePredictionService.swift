@@ -45,6 +45,8 @@ struct WaitTimePredictionService {
 
     // MARK: - Per-Ride Prediction
 
+    /// Reads every record for the ride: call it through `WaitHistoryStore.prediction`, which runs
+    /// off the main thread.
     static func predict(
         rideId: String,
         parkGroup: ParkGroup,
@@ -165,32 +167,17 @@ struct WaitTimePredictionService {
 
     /// Returns % busier (positive) or lighter (negative) vs expected for this park,
     /// day-of-week, and time. Falls back to community baseline when personal history < 10 pts.
+    /// - Parameter history: all rides at this park, same weekday ± 2h (`WaitHistoryStore.parkAverage`)
     static func parkComparison(
         parkName: String,
-        parkId: String,
         currentAvgWait: Double,
-        context: ModelContext
+        history: (average: Double, count: Int),
+        currentHour: Int = Calendar.current.component(.hour, from: .now)
     ) -> Double? {
-        let calendar = Calendar.current
-        let now = Date()
-        let currentHour = calendar.component(.hour, from: now)
-        let currentWeekday = calendar.component(.weekday, from: now)
-
-        // Try personal history first (all rides for this park, same weekday ± 2h)
-        let predicate = #Predicate<WaitTimeRecord> { $0.parkId == parkId }
-        let records = (try? context.fetch(FetchDescriptor<WaitTimeRecord>(predicate: predicate))) ?? []
-
-        let sameContext = records.filter { record in
-            let h = calendar.component(.hour, from: record.recordedAt)
-            let wd = calendar.component(.weekday, from: record.recordedAt)
-            return wd == currentWeekday && abs(h - currentHour) <= 2 && record.waitMinutes != nil
-        }
-
-        if sameContext.count >= 10 {
-            let sum = sameContext.compactMap(\.waitMinutes).reduce(0, +)
-            let historicalAvg = Double(sum) / Double(sameContext.count)
-            guard historicalAvg > 0 else { return nil }
-            return (currentAvgWait - historicalAvg) / historicalAvg * 100
+        // Try personal history first
+        if history.count >= 10 {
+            guard history.average > 0 else { return nil }
+            return (currentAvgWait - history.average) / history.average * 100
         }
 
         // Fall back to community baseline

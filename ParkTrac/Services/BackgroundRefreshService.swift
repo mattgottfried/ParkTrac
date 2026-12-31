@@ -73,7 +73,7 @@ struct BackgroundRefreshService {
         // Must-Do "good time to ride" nudges in the background too (≈hourly)
         let mustDo = Set((NSUbiquitousKeyValueStore.default.array(forKey: "wishList") as? [String])
                          ?? UserDefaults.standard.stringArray(forKey: "wishList") ?? [])
-        GoodTimeService.shared.update(rides: allRides, mustDo: mustDo, context: context)
+        await GoodTimeService.shared.update(rides: allRides, mustDo: mustDo)
         // Lightning Lane watches get background coverage too (≈hourly, iOS decides)
         LightningLaneWatchService.shared.check(rides: allRides)
         ReopenWatchService.shared.check(rides: allRides)

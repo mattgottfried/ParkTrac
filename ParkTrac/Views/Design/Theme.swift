@@ -82,9 +82,10 @@ struct CardStyle: ViewModifier {
         content
             .padding(padding ?? 0)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            // Shadow on the shape, not the card: a view shadow is redrawn from everything inside it
+            .background(Theme.card.shadow(.drop(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 14, y: 6)),
+                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline))
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 14, y: 6)
     }
 }
 

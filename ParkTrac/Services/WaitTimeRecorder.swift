@@ -54,12 +54,13 @@ final class WaitTimeRecorder {
                 closeOpenDowntime(for: ride.id, at: now, context: context)
             }
 
-            UserDefaults.standard.set(currentStatus, forKey: key)
+            if previousStatus != currentStatus { UserDefaults.standard.set(currentStatus, forKey: key) }
         }
 
-        pruneIfDue(now: now, context: context)
+        // Most refreshes record nothing new (one snapshot per ride per 10 min)
+        if context.hasChanges { try? context.save() }
 
-        try? context.save()
+        pruneIfDue(now: now, container: context.container)
     }
 
     private func closeOpenDowntime(for rideId: String, at date: Date, context: ModelContext) {
@@ -74,11 +75,17 @@ final class WaitTimeRecorder {
 
     // MARK: - Pruning
 
-    private func pruneIfDue(now: Date, context: ModelContext) {
+    /// Deleting weeks-old rows can take a while, so it runs in the background with its own context.
+    private func pruneIfDue(now: Date, container: ModelContainer) {
         let lastPrune = UserDefaults.standard.object(forKey: "lastTelemetryPruneAt") as? Date
         guard lastPrune.map({ now.timeIntervalSince($0) >= Self.pruneInterval }) ?? true else { return }
         UserDefaults.standard.set(now, forKey: "lastTelemetryPruneAt")
+        Task.detached(priority: .background) {
+            Self.prune(now: now, context: ModelContext(container))
+        }
+    }
 
+    private nonisolated static func prune(now: Date, context: ModelContext) {
         let cutoff = Calendar.current.date(byAdding: .day, value: -90, to: now) ?? now.addingTimeInterval(-90 * 86400)
 
         // Wait time snapshots older than 90 days
@@ -102,5 +109,7 @@ final class WaitTimeRecorder {
         }
         let orphans = (try? context.fetch(FetchDescriptor<DowntimeRecord>(predicate: orphanPredicate))) ?? []
         for record in orphans { context.delete(record) }
+
+        try? context.save()
     }
 }

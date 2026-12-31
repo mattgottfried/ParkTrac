@@ -2,25 +2,21 @@ import SwiftUI
 import SwiftData
 
 struct WaitAccuracyCard: View {
-    @Query private var allLogs: [RideLog]
+    @Query(filter: #Predicate<RideLog> { $0.actualWaitMinutes != nil && $0.waitMinutes != nil })
+    private var allTimedLogs: [RideLog]
     @Environment(AppState.self) private var appState
 
     private var timedLogs: [RideLog] {
-        allLogs.filter { $0.actualWaitMinutes != nil && $0.waitMinutes != nil }
-            .filter { $0.resort == appState.selectedResort.rawValue }
+        let resort = appState.selectedResort.rawValue
+        return allTimedLogs.filter { $0.resort == resort }
     }
 
-    private var avgPosted: Double? {
-        guard !timedLogs.isEmpty else { return nil }
-        return Double(timedLogs.compactMap(\.waitMinutes).reduce(0, +)) / Double(timedLogs.count)
-    }
-
-    private var avgActual: Double? {
-        guard !timedLogs.isEmpty else { return nil }
-        return Double(timedLogs.compactMap(\.actualWaitMinutes).reduce(0, +)) / Double(timedLogs.count)
+    private func average(_ minutes: [Int]) -> Double {
+        Double(minutes.reduce(0, +)) / Double(max(1, minutes.count))
     }
 
     var body: some View {
+        let timedLogs = timedLogs
         // Only show when there's data
         if timedLogs.count >= 1 {
             VStack(alignment: .leading, spacing: 12) {
@@ -32,7 +28,9 @@ struct WaitAccuracyCard: View {
                     Text("Time \(3 - timedLogs.count) more ride\(3 - timedLogs.count == 1 ? "" : "s") to see accuracy stats")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } else if let posted = avgPosted, let actual = avgActual {
+                } else {
+                    let posted = average(timedLogs.compactMap(\.waitMinutes))
+                    let actual = average(timedLogs.compactMap(\.actualWaitMinutes))
                     HStack(spacing: 16) {
                         statPill(value: String(format: "%.0f min", posted), label: "Avg Posted", color: .blue)
                         statPill(value: String(format: "%.0f min", actual), label: "Avg Actual", color: .orange)

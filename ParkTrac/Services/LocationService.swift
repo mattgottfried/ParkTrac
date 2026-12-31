@@ -3,6 +3,10 @@ import CoreLocation
 
 @Observable
 final class LocationService: NSObject, CLLocationManagerDelegate {
+    /// The map's. Starting a new location manager is slow, so the map screen doesn't make its own
+    /// (`@State` would make a spare one each time the tabs are redrawn).
+    static let shared = LocationService()
+
     var userCoordinate: CLLocationCoordinate2D?
     var authorizationStatus: CLAuthorizationStatus = .notDetermined
 

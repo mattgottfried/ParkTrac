@@ -289,23 +289,10 @@ extension RideInfo: Equatable {
 
 enum PlanInputs {
     /// Each ride's own expected wait by hour: this phone's history, else live wait × park curve.
-    /// This phone's recorded waits for these rides over the last `days` days
-    @MainActor
-    static func history(for ids: Set<String>, days: Int, context: ModelContext) -> [String: [(date: Date, wait: Int)]] {
-        let since = Date.now.addingTimeInterval(-Double(days) * 86_400)
-        let records = ((try? context.fetch(FetchDescriptor<WaitTimeRecord>(
-            predicate: #Predicate { $0.recordedAt >= since }))) ?? []).filter { ids.contains($0.rideId) }
-        var history: [String: [(date: Date, wait: Int)]] = [:]
-        for r in records {
-            if let w = r.waitMinutes { history[r.rideId, default: []].append((date: r.recordedAt, wait: w)) }
-        }
-        return history
-    }
-
     @MainActor
     static func planRides(_ rides: [DisplayRide], parks: [ParkEntity], fallbackParkName: String,
-                          resort: ParkGroup? = nil, context: ModelContext) -> [PlanRide] {
-        let history = history(for: Set(rides.map(\.id)), days: RideProfile.historyDays, context: context)
+                          resort: ParkGroup? = nil) async -> [PlanRide] {
+        let history = await WaitHistoryStore.shared.samples(for: Set(rides.map(\.id)), days: RideProfile.historyDays)
         return rides.map { ride -> PlanRide in
             let park = parks.first { $0.id == ride.parkId }?.name ?? fallbackParkName
             var curve: [Int: Double] = [:]
@@ -445,16 +432,22 @@ final class ItineraryService {
         persist()
     }
 
+    /// Newest re-plan — an older one still waiting for history mustn't overwrite it
+    @ObservationIgnored private var replanCount = 0
+
     /// Re-plan from now. Called after every foreground refresh (ParkMapView) and when the plan changes.
+    /// Recorded waits are read off the main thread, so `live` updates a moment after this returns.
     @MainActor
     func replan(viewModel: WaitTimesViewModel, resort: ParkGroup, location currentLocation: CLLocationCoordinate2D?,
                 context: ModelContext) {
         if let currentLocation { lastLocation = currentLocation }
         let location = currentLocation ?? lastLocation
+        replanCount += 1
+        let turn = replanCount
         promoteIfDue()
         guard var it = active(for: resort) else {
-            live = nil
-            suggestions = []
+            if live != nil { live = nil }
+            if !suggestions.isEmpty { suggestions = [] }
             // Plan ended (maybe on the other phone) or it's a new day
             if itinerary.map({ !$0.isToday() }) ?? true { LiveActivityManager.endParkDay() }
             return
@@ -471,13 +464,31 @@ final class ItineraryService {
             persist()
         }
 
-        let now = Date.now
         let parks = viewModel.parksByGroup[resort] ?? []
         let fallbackPark = parks.first?.name ?? ""
         let rideById = Dictionary(viewModel.allRides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let remaining = it.remainingRides.compactMap { rideById[$0.id] }.filter(\.isOperating)
-        let planRides = PlanInputs.planRides(remaining, parks: parks, fallbackParkName: fallbackPark,
-                                             resort: resort, context: context)
+        let picks = it.remainingRides.map(\.id)
+        let remaining = picks.compactMap { rideById[$0] }.filter(\.isOperating)
+        Task {
+            let planRides = await PlanInputs.planRides(remaining, parks: parks, fallbackParkName: fallbackPark,
+                                                       resort: resort)
+            guard turn == replanCount else { return }   // a newer re-plan is on its way
+            guard let current = active(for: resort), current.remainingRides.map(\.id) == picks else {
+                // Ticked off, skipped or ended meanwhile (Lock Screen, the other phone) — start over
+                replan(viewModel: viewModel, resort: resort, location: currentLocation, context: context)
+                return
+            }
+            schedule(current, planRides: planRides, parks: parks, fallbackPark: fallbackPark,
+                     viewModel: viewModel, resort: resort, location: location, context: context)
+        }
+    }
+
+    /// Times the remaining rides around shows, dining and close, and updates everything showing the plan.
+    @MainActor
+    private func schedule(_ it: DayItinerary, planRides: [PlanRide], parks: [ParkEntity], fallbackPark: String,
+                          viewModel: WaitTimesViewModel, resort: ParkGroup, location: CLLocationCoordinate2D?,
+                          context: ModelContext) {
+        let now = Date.now
 
         // Set times: picked shows' next showing, dining, meals/breaks from the notes
         let showIds = Set(it.shows.map(\.id))

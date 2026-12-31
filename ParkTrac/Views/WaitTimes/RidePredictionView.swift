@@ -1,6 +1,5 @@
 import SwiftUI
 import Charts
-import SwiftData
 
 struct RidePredictionView: View {
     /// Chart annotations stay compact but still follow Dynamic Type
@@ -8,8 +7,6 @@ struct RidePredictionView: View {
     let ride: DisplayRide
     let parkGroup: ParkGroup
     let parkName: String
-    @Environment(\.modelContext) private var modelContext
-
     @Environment(WaitTimesViewModel.self) private var viewModel
 
     @State private var prediction: PredictionResult?
@@ -41,20 +38,20 @@ struct RidePredictionView: View {
             }
         }
         .task {
-            prediction = WaitTimePredictionService.predict(
-                rideId: ride.id,
-                parkGroup: parkGroup,
-                parkName: parkName,
-                currentStatus: ride.status,
-                context: modelContext
-            )
+            // All of the reading happens off the main thread, so the sheet slides up smoothly
             let parks = viewModel.parksByGroup[parkGroup] ?? []
-            profile = PlanInputs.planRides([ride], parks: parks, fallbackParkName: parkName, context: modelContext)
+            let typical = CommunityHistoryService.shared.waitsByHour(rideId: ride.id, parkId: ride.parkId)
+            let expected = await PlanInputs.planRides([ride], parks: parks, fallbackParkName: parkName)
                 .first?.waitByHour ?? [:]
-            let history = PlanInputs.history(for: [ride.id], days: 14, context: modelContext)
-            community = CommunityHistoryService.shared.waitsByHour(rideId: ride.id, parkId: ride.parkId)
+            let history = await WaitHistoryStore.shared.samples(for: [ride.id], days: 14)
+            let result = await WaitHistoryStore.shared.prediction(rideId: ride.id, parkGroup: parkGroup,
+                                                                  parkName: parkName, currentStatus: ride.status)
+            guard !Task.isCancelled else { return }
+            community = typical
+            profile = expected
             // This phone's own history first, else what the server has seen at this hour on this weekday
-            usualNow = GoodTimeToRide.usual(samples: history[ride.id] ?? [], community: community[currentHour])?.minutes
+            usualNow = GoodTimeToRide.usual(samples: history[ride.id] ?? [], community: typical[currentHour])?.minutes
+            prediction = result
         }
     }
 

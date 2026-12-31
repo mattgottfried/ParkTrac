@@ -294,20 +294,30 @@ final class ParkyStore {
 
     func loadPredictions(parkIds: [String], day: Date) async {
         let key = EpicDay.key(day)
+        var found: [String: [Int: Int]] = [:]
         for id in parkIds {
             for r in await ParkyClient.shared.bestTimes(parkId: id, date: key) {
                 var hours: [Int: Int] = [:]
                 for (h, w) in r.hours { if let hour = Int(h) { hours[hour] = w } }
-                predictions[key, default: [:]][r.rideId] = hours
+                found[r.rideId] = hours
             }
         }
+        // One update, and only for real changes: writing ride by ride redrew every screen showing these
+        let merged = (predictions[key] ?? [:]).merging(found) { _, new in new }
+        if merged != predictions[key] ?? [:] { predictions[key] = merged }
     }
 
     func refresh(parkIds: [String]) async {
+        var rides: [String: RideReliability] = [:]
+        var parks: [String: ParkConditions] = [:]
         for id in parkIds {
-            for r in await ParkyClient.shared.reliability(parkId: id) { reliability[r.rideId] = r }
-            if let c = await ParkyClient.shared.conditions(parkId: id) { conditions[id] = c }
+            for r in await ParkyClient.shared.reliability(parkId: id) { rides[r.rideId] = r }
+            if let c = await ParkyClient.shared.conditions(parkId: id) { parks[id] = c }
         }
+        let allRides = reliability.merging(rides) { _, new in new }
+        if allRides != reliability { reliability = allRides }
+        let allParks = conditions.merging(parks) { _, new in new }
+        if allParks != conditions { conditions = allParks }
     }
 
     /// True when any of these parks wants indoor routing right now (lightning / storms)

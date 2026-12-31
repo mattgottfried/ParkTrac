@@ -104,6 +104,7 @@ final class LightningLaneWatchService {
     /// only if an even earlier return shows up later.
     @MainActor
     func check(rides: [DisplayRide]) {
+        guard !watches.isEmpty else { return }
         let before = watches
         watches = watches.filter(\.isToday)
         guard !watches.isEmpty else {

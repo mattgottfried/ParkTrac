@@ -8,13 +8,16 @@ struct RideDetailSheet: View {
     let ride: DisplayRide
     let theme: ParkTheme
     let parkGroup: ParkGroup
-    var parkName: String = ""
+    let parkName: String
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
-    @Query private var allRideLogs: [RideLog]
+    /// Your logs of this ride
+    @Query private var logs: [RideLog]
+    /// Rides at this resort timed with the stopwatch
+    @Query private var timedLogs: [RideLog]
     @Query private var allAlerts: [RideAlert]
     @Query(filter: #Predicate<PlanItem> { $0.kind == "aap" && !$0.isDone }) private var openAccessReturns: [PlanItem]
 
@@ -25,13 +28,22 @@ struct RideDetailSheet: View {
     @State private var showToast = false
     @State private var toastMessage = ""
 
-    private var rideCount: Int {
-        allRideLogs.filter { $0.rideId == ride.id }.count
+    /// The database picks out the few logs this sheet needs — loading every ride ever logged
+    /// made it slow to open
+    init(ride: DisplayRide, theme: ParkTheme, parkGroup: ParkGroup, parkName: String = "") {
+        self.ride = ride
+        self.theme = theme
+        self.parkGroup = parkGroup
+        self.parkName = parkName
+        let rideId = ride.id
+        let resort = parkGroup.rawValue
+        _logs = Query(filter: #Predicate<RideLog> { $0.rideId == rideId })
+        _timedLogs = Query(filter: #Predicate<RideLog> {
+            $0.resort == resort && $0.waitMinutes != nil && $0.actualWaitMinutes != nil
+        })
     }
 
-    private var firstRiddenDate: Date? {
-        FirstRidden.date(allRideLogs.filter { $0.rideId == ride.id }.map(\.riddenAt))
-    }
+    private var firstRiddenDate: Date? { FirstRidden.date(logs.map(\.riddenAt)) }
 
     /// Whether logging this ride right now would land within 15 min of today's actual park open —
     /// feeds the Rope Dropper badge. Needs a live schedule lookup, so only computed here, not
@@ -127,21 +139,20 @@ struct RideDetailSheet: View {
     /// How long you really wait vs the posted time, from your Rode It! stopwatch logs at this resort
     private var realWait: (minutes: Int, source: String)? {
         guard ride.isOperating, let posted = ride.waitMinutes, posted > 0 else { return nil }
-        let timed = allRideLogs
-            .filter { $0.resort == parkGroup.rawValue }
-            .compactMap { log -> WaitReality.Timed? in
-                guard let p = log.waitMinutes, let a = log.actualWaitMinutes else { return nil }
-                return WaitReality.Timed(rideId: log.rideId, posted: p, actual: a)
-            }
+        let timed = timedLogs.compactMap { log -> WaitReality.Timed? in
+            guard let p = log.waitMinutes, let a = log.actualWaitMinutes else { return nil }
+            return WaitReality.Timed(rideId: log.rideId, posted: p, actual: a)
+        }
         guard let adjustment = WaitReality.adjustment(for: ride.id, timed: timed),
               adjustment.isWorthShowing(posted: posted) else { return nil }
         return (minutes: adjustment.actual(posted: posted), source: adjustment.sourceText)
     }
 
     var body: some View {
+        let realWait = realWait
         ScrollView {
             VStack(spacing: 16) {
-                header
+                header(realWait: realWait)
                 actionRow
                 if let rel = ParkyStore.shared.reliability[ride.id] {
                     Label(rel.summary, systemImage: "wrench.and.screwdriver")
@@ -270,7 +281,7 @@ struct RideDetailSheet: View {
     // MARK: - Header
 
     /// Wait tile (same as the ride card) + name, park, status line and the Must-Do star.
-    private var header: some View {
+    private func header(realWait: (minutes: Int, source: String)?) -> some View {
         HStack(alignment: .top, spacing: 14) {
             WaitTile(ride: ride, size: tileSize, numberSize: tileNumberSize, unit: "min wait")
 
@@ -295,8 +306,8 @@ struct RideDetailSheet: View {
                         .foregroundStyle(.teal)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if rideCount > 0 {
-                    Label("Ridden \(rideCount) time\(rideCount == 1 ? "" : "s")\(firstRiddenDate.map { " · first \($0.formatted(.dateTime.month(.wide).year()))" } ?? "")",
+                if !logs.isEmpty {
+                    Label("Ridden \(logs.count) time\(logs.count == 1 ? "" : "s")\(firstRiddenDate.map { " · first \($0.formatted(.dateTime.month(.wide).year()))" } ?? "")",
                           systemImage: "checkmark.seal.fill")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.green)

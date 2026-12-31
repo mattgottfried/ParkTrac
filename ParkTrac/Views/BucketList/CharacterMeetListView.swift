@@ -18,8 +18,8 @@ struct CharacterMeetListView: View {
         allCharacters.filter { $0.resort == appState.selectedResort.rawValue }
     }
 
-    private var filtered: [CharacterMeet] {
-        resortCharacters
+    private func filtered(_ characters: [CharacterMeet]) -> [CharacterMeet] {
+        characters
             .filter { searchText.isEmpty || $0.character.localizedCaseInsensitiveContains(searchText) }
             .filter {
                 switch metFilter {
@@ -33,6 +33,9 @@ struct CharacterMeetListView: View {
     private var hasActiveFilters: Bool { metFilter != .all }
 
     var body: some View {
+        // Worked out once per redraw, not at each place they're used
+        let resortCharacters = resortCharacters
+        let filtered = filtered(resortCharacters)
         List {
             BucketListHeader(selectedTab: $selectedTab)
 
@@ -140,7 +143,8 @@ private struct CharacterMeetRow: View {
 
             Spacer()
 
-            if !character.photoData.isEmpty {
+            // Checking for photos loads them, so only look where there can be some
+            if character.isMet && !character.photoData.isEmpty {
                 Image(systemName: "photo.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)

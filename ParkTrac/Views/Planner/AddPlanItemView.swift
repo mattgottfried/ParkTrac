@@ -194,7 +194,7 @@ struct AddPlanItemView: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .task(id: selectedRideIds) { computeBest() }
+            .task(id: selectedRideIds) { await computeBest() }
             .sheet(isPresented: $showLocationPicker) {
                 let alwaysTrue = Binding<Bool>(get: { true }, set: { _ in })
                 LocationPickerView(resort: resort, category: "Food", selectedPark: $diningPark,
@@ -364,14 +364,22 @@ struct AddPlanItemView: View {
         }
     }
 
-    private func computeBest() {
-        bestHour = nil
-        bestWait = nil
-        defer { if bestHour == nil && when == .best { when = .anytime } }
-        guard selectedRideIds.count == 1, let ride = selectedRides.first, ride.isOperating else { return }
+    @MainActor
+    private func computeBest() async {
+        let best = await bestLaterHour()
+        guard !Task.isCancelled else { return }   // the selection changed; its own run decides
+        bestHour = best?.hour
+        bestWait = best?.wait
+        if best == nil && when == .best { when = .anytime }
+    }
+
+    /// The hour later today that's worth waiting for, when exactly one open ride is picked
+    @MainActor
+    private func bestLaterHour() async -> (hour: Int, wait: Int)? {
+        guard selectedRideIds.count == 1, let ride = selectedRides.first, ride.isOperating else { return nil }
         let parkList = waitTimesVM.parksByGroup[group] ?? []
-        let profile = PlanInputs.planRides([ride], parks: parkList, fallbackParkName: fallbackPark,
-                                           resort: group, context: context).first?.waitByHour ?? [:]
+        let profile = await PlanInputs.planRides([ride], parks: parkList, fallbackParkName: fallbackPark,
+                                                 resort: group).first?.waitByHour ?? [:]
         let closing = parkList.first { $0.id == ride.parkId }
             .map { waitTimesVM.todaySchedule(for: $0) }?
             .filter { !$0.isTicketedEvent }
@@ -380,10 +388,8 @@ struct AddPlanItemView: View {
         let nowHour = Calendar.current.component(.hour, from: .now)
         let call = WaitForecast.call(profile: profile, nowHour: nowHour, currentWait: ride.waitMinutes,
                                      lastHour: WaitForecast.lastHour(closing: closing) ?? 21)
-        if case .waitUntil(let hour, let wait, _) = call {
-            bestHour = hour
-            bestWait = wait
-        }
+        if case .waitUntil(let hour, let wait, _) = call { return (hour, wait) }
+        return nil
     }
 
     // MARK: Shows
