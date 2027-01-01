@@ -97,17 +97,22 @@ struct EntryDetailView: View {
     }
 }
 
-/// Edit, Repeat, Delete: the same three at the bottom of every entry.
+private extension View {
+    /// Edit, in the corner of every entry, so it's there without scrolling.
+    func editButton(_ edit: @escaping () -> Void) -> some View {
+        toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Edit", action: edit).accessibilityIdentifier("editEntry") } }
+    }
+}
+
+/// Repeat and Delete: the same two at the bottom of every entry.
 private struct EntryButtons: View {
     let key: String
     var canRepeat = true
-    let edit: () -> Void
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Section {
-            Button("Edit", systemImage: "pencil", action: edit).accessibilityIdentifier("editEntry")
             if canRepeat { Button("Log It Again", systemImage: "plus.square.on.square") { EntryActions.duplicate(key, in: context) } }
             Button("Delete", systemImage: "trash", role: .destructive) {
                 EntryActions.delete(key, in: context)
@@ -176,10 +181,11 @@ private struct VisitEntryView: View {
                 LabeledContent(holders.count > 1 ? "Passes Used" : "Pass Used", value: NameList.format(holders.map(store.name)))
                 if !visit.typedNote.isEmpty { LabeledContent("Note", value: visit.typedNote) }
             }
-            EntryButtons(key: RecordKeys.shared.key(visit)) { isEditing = true }
+            EntryButtons(key: RecordKeys.shared.key(visit))
         }
         .canvasBackground()
         .navigationTitle("Visit")
+        .editButton { isEditing = true }
         .sheet(isPresented: $isEditing) { EditSheet { VisitLogView(editing: visit, onDone: $0) } }
     }
 
@@ -256,10 +262,11 @@ private struct PurchaseEntryView: View {
             if !purchase.isRefund, !purchase.isSavingOnly, purchase.category != SpendCategory.parking {
                 Section { Button("Log a Refund", systemImage: "arrow.uturn.backward") { EntryActions.refund(purchase) } }
             }
-            EntryButtons(key: RecordKeys.shared.key(purchase)) { isEditing = true }
+            EntryButtons(key: RecordKeys.shared.key(purchase))
         }
         .canvasBackground()
         .navigationTitle(purchase.category)
+        .editButton { isEditing = true }
         .sheet(isPresented: $isEditing) {
             EditSheet { done in
                 if purchase.isSavingOnly { SavingLogView(editing: purchase, onDone: done) }
@@ -345,10 +352,11 @@ private struct RideEntryView: View {
                 Section { Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityLabel("Ride photo") }
             }
             if !ride.notes.isEmpty { Section { LabeledContent("Note", value: ride.notes) } }
-            EntryButtons(key: RecordKeys.shared.key(ride), canRepeat: false) { isEditing = true }
+            EntryButtons(key: RecordKeys.shared.key(ride), canRepeat: false)
         }
         .canvasBackground()
         .navigationTitle("Ride")
+        .editButton { isEditing = true }
         .sheet(isPresented: $isEditing) { EditSheet { RideEditForm(ride: ride, onDone: $0) } }
     }
 }
