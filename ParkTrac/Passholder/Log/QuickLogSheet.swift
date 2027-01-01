@@ -21,6 +21,8 @@ struct QuickLogSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close).accessibilityIdentifier("cancelLog") } }
             .navigationDestination(for: LogRequest.self) { request in
                 LogForm(action: request.action ?? .visit, prefill: request.prefill, onDone: close)
+                    // Back goes to the menu; this closes Log altogether
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cancel", action: close).accessibilityIdentifier("cancelLog") } }
             }
         }
         .presentationDragIndicator(.visible)
@@ -65,6 +67,7 @@ private struct QuickLogMenu: View {
         let recents = store.book.recentPurchases(resort: resort.rawValue, limit: 5)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                ResortMenu()
                 VisitQuickCard(openForm: { open(.visit, $0) }, onDone: onDone)
                     .id(resort)
 
@@ -96,7 +99,6 @@ private struct QuickLogMenu: View {
         .background(Theme.canvas.ignoresSafeArea())
         .navigationTitle("Log")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .primaryAction) { ResortMenu() } }
     }
 
     private func tile(_ action: LogAction) -> some View {
@@ -157,7 +159,8 @@ struct VisitQuickCard: View {
     @State private var errorText: String?
 
     var body: some View {
-        Group {
+        // Not a Group: an empty one is no view at all, so `onAppear` would never run to fill it
+        VStack(spacing: 0) {
             if let draft {
                 let check = draft.check(in: store.book)
                 VStack(alignment: .leading, spacing: 14) {
@@ -238,7 +241,7 @@ struct VisitQuickCard: View {
 
     private func subtitle(_ draft: VisitDraft, _ check: VisitRules.Check) -> String {
         if case .duplicate = check { return "Visit logged today" }
-        return "Today · " + NameList.format(draft.holders.map(store.name))
+        return "Today · " + NameList.format(VisitRules.adding(draft.holders, check: check).map(store.name))
     }
 
     private func breakdown(_ draft: VisitDraft, _ check: VisitRules.Check) -> String {

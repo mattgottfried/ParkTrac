@@ -10,6 +10,7 @@ struct TripsView: View {
         NavigationStack(path: $router.tripsPath) {
             ScrollView {
                 VStack(spacing: 16) {
+                    ResortMenu().frame(maxWidth: .infinity, alignment: .leading)
                     TripHero()
                     NextUpCard(resort: appState.selectedResort)
                     group("Plan") {
@@ -43,10 +44,7 @@ struct TripsView: View {
             }
             .background(Theme.canvas.ignoresSafeArea())
             .navigationTitle("My Trips")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { ResortMenu() }
-                ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
-            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { ProfileButton() } }
             .appDestinations()
         }
     }

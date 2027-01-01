@@ -32,6 +32,7 @@ struct HomeView: View {
     private let prefs = PassholderPrefs.shared
     @State private var showsCustomize = false
     @State private var recent: [ActivityItem] = []
+    @State private var milestone: SavingsMilestone?
 
     var body: some View {
         @Bindable var router = DeepLinkRouter.shared
@@ -52,12 +53,10 @@ struct HomeView: View {
             }
             .background(Theme.canvas.ignoresSafeArea())
             .background(ActivitySource(items: $recent, days: 45))
+            .background(MilestoneSource(milestone: $milestone))
             .navigationTitle("Home")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { ResortMenu() }
-                ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
-            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { ProfileButton() } }
             .appDestinations()
         }
         .sheet(isPresented: $showsCustomize) {
@@ -74,7 +73,7 @@ struct HomeView: View {
         case .savings:    HomeSavings()
         case .quickLog:   HomeQuickLog()
         case .today:      HomeToday(items: recent)
-        case .milestones: HomeMilestone()
+        case .milestones: if let milestone { HomeMilestone(milestone: milestone) }
         case .upcoming:   HomeUpcoming()
         case .park:       HomePark()
         case .recent:     HomeRecent(items: recent)
@@ -90,10 +89,17 @@ private struct HomeHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(greeting).displayFont(30, relativeTo: .largeTitle).accessibilityAddTraits(.isHeader)
-            Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.subheadline).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack { date; Spacer(minLength: 12); ResortMenu() }
+                VStack(alignment: .leading, spacing: 4) { date; ResortMenu() }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
+    }
+
+    private var date: some View {
+        Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.subheadline).foregroundStyle(.secondary)
     }
 
     private var greeting: String {
@@ -140,9 +146,8 @@ private struct NoPassCard: View {
             CardTitle("Have an annual pass?")
             Text("Add it and ThrillTrack shows what it saves you and when it's paid for itself. Without one you can still log visits, spending and rides.")
                 .font(.subheadline).foregroundStyle(.secondary)
-            NavigationLink(value: AppRoute.passes) { Text("Add a Pass").frame(maxWidth: .infinity, minHeight: 32) }
+            NavigationLink(value: AppRoute.passes) { Text("Add a Pass").foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 32) }
                 .buttonStyle(.borderedProminent)
-                .foregroundStyle(Theme.accentInk)
                 .accessibilityIdentifier("homeAddPass")
         }
         .cardStyle()
@@ -190,6 +195,7 @@ private struct HomeQuickLog: View {
 private struct HomeToday: View {
     let items: [ActivityItem]
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let store = SavingsStore.shared
 
     var body: some View {
@@ -200,7 +206,8 @@ private struct HomeToday: View {
                 CardTitle(title: "Today") {
                     if today.count > 3 { NavigationLink("See All", value: AppRoute.activity(todayFilter)) }
                 }
-                HStack(alignment: .top, spacing: 12) {
+                let figures = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                figures {
                     figure(Money.text(day.totalValue), "Saved", Theme.gain)
                     figure(Money.text(day.spent), "Spent", .primary)
                     figure("\(today.filter { $0.kind == .ride }.count)", "Rides", .primary)
@@ -237,35 +244,43 @@ private struct HomeToday: View {
 
 /// The latest milestone you haven't put away yet. No notification: it waits here.
 private struct HomeMilestone: View {
-    private let store = SavingsStore.shared
+    let milestone: SavingsMilestone
     private let prefs = PassholderPrefs.shared
-    @State private var milestone: SavingsMilestone?
 
     var body: some View {
-        Group {
-            if let milestone, !prefs.seenMilestones.contains(milestone.id) {
-                HStack(spacing: 12) {
-                    IconBadge(symbol: milestone.symbol, tint: Theme.accent, size: 44).accessibilityHidden(true)
-                    NavigationLink(value: AppRoute.milestones) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(milestone.title).font(.headline)
-                            Text(milestone.date.formatted(date: .long, time: .omitted)).font(.caption).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+        if !prefs.seenMilestones.contains(milestone.id) {
+            HStack(spacing: 12) {
+                IconBadge(symbol: milestone.symbol, tint: Theme.accent, size: 44).accessibilityHidden(true)
+                NavigationLink(value: AppRoute.milestones) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(milestone.title).font(.headline)
+                        Text(milestone.date.formatted(date: .long, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    Button {
-                        withAnimation { prefs.markMilestonesSeen([milestone.id]) }
-                    } label: {
-                        Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel("Dismiss")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .cardStyle()
+                .buttonStyle(.plain)
+                Button {
+                    withAnimation { prefs.markMilestonesSeen([milestone.id]) }
+                } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Dismiss")
             }
+            .cardStyle()
         }
-        .onChange(of: store.book, initial: true) { _, book in
+    }
+}
+
+/// Finds the milestone for Home, behind the screen like `ActivitySource`. The card itself can't:
+/// with nothing to show it isn't a view, so it would never look.
+private struct MilestoneSource: View {
+    @Binding var milestone: SavingsMilestone?
+    private let store = SavingsStore.shared
+    private let prefs = PassholderPrefs.shared
+
+    var body: some View {
+        Color.clear.onChange(of: store.book, initial: true) { _, book in
             let recent = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
             let reached = book.milestones()
             milestone = reached.first { $0.date >= recent && !prefs.seenMilestones.contains($0.id) }
@@ -337,7 +352,9 @@ private struct HomePark: View {
         VStack(alignment: .leading, spacing: 10) {
             CardTitle(title: "At \(resort.shortName)") { Button("Open Map") { DeepLinkRouter.shared.open(.waitTimes) } }
             if parks.isEmpty {
-                if viewModel.isLoadingParks || viewModel.isLoading {
+                // Only say there's nothing once that's known: before the first load starts, or while
+                // another resort is loading, it's still being checked
+                if viewModel.isLoadingParks || !viewModel.parkListFailures.contains(resort) {
                     HStack(spacing: 10) { ThinkingOrb(size: 14); Text("Checking the parks…").font(.subheadline).foregroundStyle(.secondary) }
                         .frame(minHeight: 44)
                 } else {
@@ -439,6 +456,7 @@ struct CustomizeHomeView: View {
             }
         }
         .environment(\.editMode, .constant(.active))
+        .canvasBackground()
         .navigationTitle("Customize Home")
         .navigationBarTitleDisplayMode(.inline)
     }

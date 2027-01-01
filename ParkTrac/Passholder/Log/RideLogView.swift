@@ -79,7 +79,6 @@ struct RideLogView: View {
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search rides")
         .navigationTitle("Log a Ride")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .primaryAction) { ResortMenu() } }
         .sheet(item: $detailRide) { ride in
             LogRideSheet(ride: ride, parkName: viewModel.currentParks.first { $0.id == ride.parkId }?.name ?? "", resort: resort.rawValue)
         }
