@@ -99,8 +99,9 @@ final class LogCenter {
     }
 
     private(set) var saved: Saved?
-    /// Undo couldn't be saved
-    var undoFailed = false
+    /// Something couldn't be saved after its screen had closed. `ContentView` shows it.
+    enum Problem { case undo, pass }
+    var problem: Problem?
     @ObservationIgnored private var undoAction: (() throws -> Void)?
     @ObservationIgnored private var timeout: Task<Void, Never>?
 
@@ -129,7 +130,7 @@ final class LogCenter {
     func undo() {
         let action = undoAction
         dismiss()
-        do { try action?() } catch { undoFailed = true }
+        do { try action?() } catch { problem = .undo }
     }
 
     func dismiss() {

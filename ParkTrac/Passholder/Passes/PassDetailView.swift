@@ -53,7 +53,10 @@ struct PassDetailView: View {
             // The badge means "has ever broken even", so it's only ever turned on
             if years.contains(where: \.summary.hasPaidOff) { PennyPincher.markBrokeEven() }
         }
-        .onDisappear { if !editor.isMine { try? context.save() } }
+        .onDisappear {
+            guard !editor.isMine, context.hasChanges else { return }
+            do { try context.save() } catch { LogCenter.shared.problem = .pass }
+        }
         .sheet(item: $change) { change in
             RenewPassSheet(resortLabel: resort.shortName, tierOptions: PassEditor.tiers(resort, current: details.tierRaw).filter { $0 != "None" },
                            tierLabel: { PassDetails.tierName($0, resort: resort) }, currentTierRaw: details.tierRaw, oldCost: details.cost,

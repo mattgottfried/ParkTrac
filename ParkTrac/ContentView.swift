@@ -105,10 +105,15 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .alert("Couldn't Undo", isPresented: $log.undoFailed) {
+        .alert(log.problem == .pass ? "Pass Not Saved" : "Couldn't Undo",
+               isPresented: Binding(get: { log.problem != nil }, set: { if !$0 { log.problem = nil } }),
+               presenting: log.problem) { _ in
             Button("OK") {}
-        } message: {
-            Text("The entry is still saved. You can change or delete it in Activity.")
+        } message: { problem in
+            switch problem {
+            case .undo: Text("The entry is still saved. You can change or delete it in Activity.")
+            case .pass: Text("Your change is still showing but isn't stored yet. Open the pass and go back to try again.")
+            }
         }
     }
 
