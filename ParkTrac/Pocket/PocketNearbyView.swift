@@ -180,20 +180,6 @@ struct PocketPlaceView: View {
     var pin: PocketPin? = nil
     @State private var draft: PocketDraft?
 
-    private var basis: String {
-        switch (resort, place.eligible) {
-        case (_, false):
-            return "This kind of place usually doesn't take the pass discount. Ask before you pay."
-        case (.disney, true):
-            return place.category == "Food" ? "Table service and character dining usually take it. Some places give a different percent."
-                                            : "Shops Disney runs usually take it. Many give 10% or 15% instead of the full rate."
-        case (.universal, true):
-            return "Places Universal runs usually take it."
-        case (.seaworld, true):
-            return "SeaWorld lists no exceptions except outside brands, so this is expected, not confirmed."
-        }
-    }
-
     var body: some View {
         PocketReader { book in
             let cards = book.passes.filter { $0.resort == resort }
@@ -208,7 +194,7 @@ struct PocketPlaceView: View {
                               systemImage: place.eligible ? "tag.fill" : "tag.slash")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(place.eligible ? AnyShapeStyle(Theme.gain) : AnyShapeStyle(.secondary))
-                        Text(basis).font(.footnote).pocketQuiet()
+                        Text(PocketCatalog.basis(place, resort: resort)).font(.footnote).pocketQuiet()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .pocketCard()
@@ -218,9 +204,12 @@ struct PocketPlaceView: View {
                             Text("With Your Pass").font(.headline)
                             if cards.isEmpty { Text("No \(resort.shortName) pass is set up.").font(.subheadline).pocketQuiet() }
                             ForEach(cards) { card in
-                                let percent = PocketMath.percent(card.tier.rates.rate(place.category))
-                                LabeledContent("\(card.holderName), \(card.tier.name)", value: percent > 0 ? "\(percent)%" : "None on file")
-                                    .font(.subheadline)
+                                let offer = PocketCatalog.offer(at: place, resort: resort, tier: card.tier)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    LabeledContent("\(card.holderName), \(card.tier.name)", value: offer.percent > 0 ? "\(offer.percent)%" : "None")
+                                        .font(.subheadline)
+                                    if !offer.note.isEmpty { Text(offer.note).font(.footnote).pocketQuiet() }
+                                }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

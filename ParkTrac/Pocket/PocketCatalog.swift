@@ -1,5 +1,11 @@
 import Foundation
 
+struct PocketOffer: Equatable {
+    /// 0 = none
+    let percent: Int
+    let note: String
+}
+
 /// Every restaurant and shop the app lists at each resort, with whether the pass discount is expected
 /// there. Names come from the Bucket List seeds and the purchase form's location picker.
 enum PocketCatalog {
@@ -30,6 +36,26 @@ enum PocketCatalog {
             return seed.category == "Table Service" || seed.category == "Character Dining"
         case nil:
             return false
+        }
+    }
+
+    /// What a pass gets at a place, and anything to know about it
+    static func offer(at place: PocketPlace, resort: ParkGroup, tier: PocketPassCard.Tier) -> PocketOffer {
+        PocketOffer(percent: place.eligible ? PocketMath.percent(tier.rates.rate(place.category)) : 0, note: "")
+    }
+
+    /// Where the "discount expected" mark on a place comes from
+    static func basis(_ place: PocketPlace, resort: ParkGroup) -> String {
+        switch (resort, place.eligible) {
+        case (_, false):
+            return "This kind of place usually doesn't take the pass discount. Ask before you pay."
+        case (.disney, true):
+            return place.category == "Food" ? "Table service and character dining usually take it. Some places give a different percent."
+                                            : "Shops Disney runs usually take it. Many give 10% or 15% instead of the full rate."
+        case (.universal, true):
+            return "Places Universal runs usually take it."
+        case (.seaworld, true):
+            return "SeaWorld lists no exceptions except outside brands, so this is expected, not confirmed."
         }
     }
 

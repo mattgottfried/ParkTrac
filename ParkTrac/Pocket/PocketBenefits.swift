@@ -111,6 +111,9 @@ enum PocketBenefits {
         }
     }
 
+    /// Read in full in a browser
+    private static let disneyPage = PocketBenefit.Check.confirmed(source: "disneyworld.disney.go.com", date: "Jan 1, 2027")
+    private static let universalPage = PocketBenefit.Check.confirmed(source: "universalorlando.com", date: "Jan 1, 2027")
     private static let searched = PocketBenefit.Check.excerpt(date: "Jan 1, 2027")
     private static let seaworldPage = PocketBenefit.Check.confirmed(source: "seaworld.com", date: "Dec 2026")
 
@@ -127,20 +130,21 @@ enum PocketBenefits {
     private static let disney: [PocketBenefit] = [
         PocketBenefit(id: "disney-dining", resort: .disney, kind: .dining,
                       title: "\(PocketMath.percent(PassDiscountRates.disneyFoodRate(.pixieDust)))% off select dining",
-                      detail: "Food and nonalcoholic drinks at listed restaurants, every tier. A few places give more.",
-                      exclusions: "Alcohol, tax, gratuity, special events and dining packages.",
-                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: searched,
+                      detail: "Food and nonalcoholic drinks at listed restaurants, every tier. Joffrey's gives 20%.",
+                      exclusions: "Alcohol, tax, gratuity, special events and dining packages. Some places only at lunch.",
+                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: disneyPage,
                       link: URL(string: "https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/dining-discounts/")),
         PocketBenefit(id: "disney-stores", resort: .disney, kind: .stores,
                       title: "\(PocketMath.percent(PassDiscountRates.disneyMerchRate(.pixieDust)))% off select merchandise",
                       detail: "At shops Disney owns and runs, every tier.",
-                      exclusions: "Many listed shops give 10% or 15% instead. Check the sign or ask first.",
-                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: searched,
-                      link: URL(string: "https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/")),
+                      exclusions: "Many shops run by others give 10% or 15% instead, and some nothing.",
+                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: disneyPage,
+                      link: URL(string: "https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/merchandise-discounts/")),
         PocketBenefit(id: "disney-springs", resort: .disney, kind: .dining, title: "Disney Springs dining",
-                      detail: "This app's older list says 10% at select restaurants.",
-                      minimumTier: DisneyPassTier.pixieDust.rawValue,
-                      check: .unverified("No source on file. Ask the restaurant before you order.")),
+                      detail: "10% at many restaurants and counters, every tier.",
+                      exclusions: "Some only at lunch, on weekdays or on entrées.",
+                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: disneyPage,
+                      link: URL(string: "https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/dining-discounts/")),
         PocketBenefit(id: "disney-parking", resort: .disney, kind: .parking, title: "Standard theme park parking included",
                       detail: "Show your pass and photo ID at the parking entrance. Preferred parking costs the difference.",
                       exclusions: "One standard vehicle a day, when there's space.",
@@ -174,14 +178,15 @@ enum PocketBenefits {
 
     private static let universal: [PocketBenefit] = [
         PocketBenefit(id: "universal-dining", resort: .universal, kind: .dining, title: "Food discount",
-                      detail: rateText(universalTiers, name: \.displayName, rate: PassDiscountRates.universalFoodRate) + ". Show your pass before you order.",
-                      exclusions: "Discounts at the hotels cover food and nonalcoholic drinks at select restaurants, not holidays or special events.",
-                      minimumTier: UniversalPassTier.preferred.rawValue,
-                      check: .unverified("The rate Pass Savings uses. No source on file for food in the parks."),
+                      detail: rateText(universalTiers, name: \.displayName, rate: PassDiscountRates.universalFoodRate)
+                          + " in the parks and at CityWalk, where Bronze gets 10%. 10% for every pass at listed hotel restaurants.",
+                      exclusions: "Alcohol, tax and tip. At the hotels, not on holidays or for special events.",
+                      minimumTier: UniversalPassTier.seasonal.rawValue, check: universalPage,
                       link: officialPage(.universal)),
         PocketBenefit(id: "universal-stores", resort: .universal, kind: .stores, title: "Merchandise discount",
-                      detail: rateText(universalTiers, name: \.displayName, rate: PassDiscountRates.universalMerchRate) + ".",
-                      minimumTier: UniversalPassTier.preferred.rawValue, check: searched, link: officialPage(.universal)),
+                      detail: rateText(universalTiers, name: \.displayName, rate: PassDiscountRates.universalMerchRate)
+                          + " at Universal's own shops. Bronze gets 10% at CityWalk only.",
+                      minimumTier: UniversalPassTier.seasonal.rawValue, check: universalPage, link: officialPage(.universal)),
         PocketBenefit(id: "universal-parking", resort: .universal, kind: .parking, title: "Parking at the garages",
                       detail: "Platinum: valet and Prime free. Gold: self-parking free, 50% off valet and Prime. Silver: 50% off self-parking.",
                       exclusions: "Not at the hotels. Bronze has no parking discount.",

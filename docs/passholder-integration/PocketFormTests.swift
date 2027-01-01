@@ -29,6 +29,22 @@ final class PocketFormTests: XCTestCase {
         }
     }
 
+    /// The calculator and Discounts Near Me show what that place gives, not the pass's general rate
+    func testAPlaceShowsItsOwnDiscount() throws {
+        func percent(_ name: String, _ resort: ParkGroup, _ tier: PocketPassCard.Tier) throws -> Int {
+            let place = try XCTUnwrap(PocketCatalog.places(resort).first { $0.name == name }, name)
+            return PocketCatalog.offer(at: place, resort: resort, tier: tier).percent
+        }
+        XCTAssertEqual(try percent("The LEGO Store", .disney, .disney(.sorcerer)), 10)
+        XCTAssertEqual(try percent("World of Disney", .disney, .disney(.sorcerer)), 20)
+        XCTAssertEqual(try percent("Bigfire", .universal, .universal(.seasonal)), 10)
+        XCTAssertEqual(try percent("Bigfire", .universal, .universal(.power)), 0)
+        XCTAssertEqual(try percent("Mythos Restaurant", .universal, .universal(.premier)), 15)
+        for resort in ParkGroup.allCases {
+            for place in PocketCatalog.places(resort) { XCTAssertFalse(PocketCatalog.basis(place, resort: resort).isEmpty) }
+        }
+    }
+
     func testPlacesAndVisitsPrefill() {
         let lunch = PocketPurchaseDraft(resort: .disney, category: "Food", place: "Le Cellier", holder: sam, date: noon).prefill
         XCTAssertEqual(lunch.location, "Le Cellier")

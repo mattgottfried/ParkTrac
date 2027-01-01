@@ -48,7 +48,12 @@ private struct PocketCalculatorForm: View {
     private var cards: [PocketPassCard] { passes.filter { $0.resort == resort } }
     private var card: PocketPassCard? { cards.first { $0.holder == holder } ?? cards.first }
     private var rates: PocketRates { card?.tier.rates ?? .none }
-    private var standard: Int { PocketMath.percent(rates.rate(category)) }
+    /// What this pass gets at the place the calculator was opened from
+    private var offer: PocketOffer? {
+        guard let place, let card else { return nil }
+        return PocketCatalog.offer(at: place, resort: resort, tier: card.tier)
+    }
+    private var standard: Int { offer?.percent ?? PocketMath.percent(rates.rate(category)) }
 
     /// nil = nothing to work with yet
     private var percent: Decimal? {
@@ -79,6 +84,7 @@ private struct PocketCalculatorForm: View {
 
     private var noRate: String {
         guard let card else { return "No pass is set up for \(resort.shortName). Pick a percent from the sign or your receipt." }
+        if let offer { return "\(offer.note.isEmpty ? "No discount expected here" : offer.note). Pick a percent only if the sign or your receipt shows one." }
         return "No standard \(category == "Food" ? "food" : "merchandise") discount is on file for \(card.tier.name). Pick a percent only if the sign or your receipt shows one."
     }
 
@@ -165,7 +171,7 @@ private struct PocketCalculatorForm: View {
 
     private var percents: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(standard > 0 ? "\(card?.tier.name ?? "Your pass") gets \(standard)% here, before tax" : noRate)
+            Text(standard > 0 ? offer.map(\.note).flatMap { $0.isEmpty ? nil : $0 } ?? "\(card?.tier.name ?? "Your pass") gets \(standard)% here, before tax" : noRate)
                 .font(.footnote)
                 .pocketQuiet()
             ViewThatFits(in: .horizontal) {

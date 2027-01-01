@@ -10,7 +10,7 @@ Where things went:
 Please try:
 • Log a visit. Is the suggested park right? Is the ticket value what you'd expect?
 • Visit a second park the same day. It should add no second ticket.
-• Log lunch. Was the discount right on your receipt?
+• Log lunch and pick the restaurant. Was the discount right on your receipt?
 • Undo, right after saving.
 • Savings: do the totals look right for each pass? Tap any total to see what's in it.
 • My Trips > Activity: find an old purchase, fix it, and check the totals change.
@@ -21,6 +21,7 @@ Please try:
 Works differently now:
 • Savings are split into confirmed (on your receipt) and estimated. Older purchases count as estimated until you confirm them.
 • Changing your pass later no longer changes old savings.
+• The suggested discount depends on the restaurant or shop, from Disney's and Universal's own lists (read January 1, 2027). If a place isn't on them, the form says so.
 • Spending's "This Trip" now counts only the current trip.
 • The app opens on the resort you're at instead of asking.
 • Light or dark follows your iPhone. Settings > Look can put back the old way.
@@ -29,7 +30,7 @@ PASSHOLDER TOOLS — at the bottom of Savings, and in Settings.
 • A bar at the top on park days: today's value, spending and rides. End Visit puts it away.
 • Discount Calculator: 79.99 at 20% should save $16.00. Log Purchase opens the form filled in.
 • Activity Calendar: tap any day to see and fix what you logged.
-• Pass Wallet, Benefits, Discounts Near Me, Search and Records. Totals should match Savings.
+• Pass Wallet, Benefits, Discounts Near Me, Search and Records. Totals should match Savings, and a place's discount should match the purchase form.
 • Display & Setup: layouts (they arrange Home too), Hide Amounts, Outdoor Contrast.
 
 MORE RELIABLE AND MORE PRIVATE

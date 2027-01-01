@@ -18,6 +18,15 @@ struct PocketPassCard: Identifiable, Equatable {
             }
         }
 
+        /// As saved
+        var raw: String {
+            switch self {
+            case .disney(let tier):    return tier.rawValue
+            case .universal(let tier): return tier.rawValue
+            case .seaworld(let tier):  return tier.rawValue
+            }
+        }
+
         var isNone: Bool {
             switch self {
             case .disney(let tier):    return tier == .none

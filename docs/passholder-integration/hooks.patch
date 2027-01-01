@@ -111,18 +111,20 @@ index 88ef208..8e9eba0 100644
          .cardStyle(padding: 6)
      }
 diff --git a/ParkTrac/Pocket/PocketCatalog.swift b/ParkTrac/Pocket/PocketCatalog.swift
-index 684973e..80b83ba 100644
+index 5924ae1..52b3a12 100644
 --- a/ParkTrac/Pocket/PocketCatalog.swift
 +++ b/ParkTrac/Pocket/PocketCatalog.swift
-@@ -8,29 +8,8 @@ enum PocketCatalog {
+@@ -13,49 +13,23 @@ enum PocketCatalog {
+ 
      static func places(_ resort: ParkGroup) -> [PocketPlace] { all[resort] ?? [] }
  
-     /// Does a place usually take the pass discount? nil = it isn't on the app's lists, so ask.
+-    /// Does a place usually take the pass discount? nil = it isn't on the app's lists, so ask.
 -    /// The location picker uses this too.
 -    ///
 -    /// Universal: everywhere Universal runs, CityWalk included. Disney food: table service and
 -    /// character dining only. Disney merchandise: every listed shop. SeaWorld publishes no list of
 -    /// exceptions, so only its outside brands are left out.
++    /// Does a place take the pass discount? nil = the parks' lists don't say, so ask.
      static func isEligible(location: String, park: String, category: String, resort: String) -> Bool? {
 -        guard !location.isEmpty else { return nil }
 -        if location == outdoorCart { return false }
@@ -144,7 +146,33 @@ index 684973e..80b83ba 100644
 +        DiscountRules.isEligible(location: location, park: park, category: category, resort: resort)
      }
  
-     /// Built once: the lists never change while the app runs.
+-    /// What a pass gets at a place, and anything to know about it
++    /// What a pass gets at a place, and why
+     static func offer(at place: PocketPlace, resort: ParkGroup, tier: PocketPassCard.Tier) -> PocketOffer {
+-        PocketOffer(percent: place.eligible ? PocketMath.percent(tier.rates.rate(place.category)) : 0, note: "")
++        let found = DiscountRules.suggestion(resort: resort, tierRaw: tier.raw, category: place.category, location: place.name, park: place.park)
++        return PocketOffer(percent: NSDecimalNumber(decimal: found.rate * 100).intValue, note: found.reason)
+     }
+ 
+     /// Where the "discount expected" mark on a place comes from
+     static func basis(_ place: PocketPlace, resort: ParkGroup) -> String {
+-        switch (resort, place.eligible) {
+-        case (_, false):
+-            return "This kind of place usually doesn't take the pass discount. Ask before you pay."
+-        case (.disney, true):
+-            return place.category == "Food" ? "Table service and character dining usually take it. Some places give a different percent."
+-                                            : "Shops Disney runs usually take it. Many give 10% or 15% instead of the full rate."
+-        case (.universal, true):
+-            return "Places Universal runs usually take it."
+-        case (.seaworld, true):
+-            return "SeaWorld lists no exceptions except outside brands, so this is expected, not confirmed."
++        switch (resort, isEligible(location: place.name, park: place.park, category: place.category, resort: resort.rawValue)) {
++        case (.seaworld, _): return "SeaWorld publishes its discounts but not which places take part. Ask before you pay."
++        case (_, nil):       return "\(resort.shortName)'s lists don't say. Ask before you pay."
++        default:             return "From \(resort.shortName)'s own list, read \(PlaceDiscounts.checked)."
+         }
+     }
+ 
 diff --git a/ParkTrac/Services/DeepLinkRouter.swift b/ParkTrac/Services/DeepLinkRouter.swift
 index e87a7e9..aa4fd35 100644
 --- a/ParkTrac/Services/DeepLinkRouter.swift

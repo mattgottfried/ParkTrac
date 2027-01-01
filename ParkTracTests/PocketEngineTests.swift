@@ -468,7 +468,7 @@ final class PocketEngineTests: XCTestCase {
         func eligible(_ name: String, _ park: String, _ category: String, _ resort: ParkGroup) -> Bool? {
             PocketCatalog.isEligible(location: name, park: park, category: category, resort: resort.rawValue)
         }
-        XCTAssertEqual(eligible(PocketCatalog.outdoorCart, "EPCOT", "Food", .universal), false)
+        XCTAssertEqual(eligible(PocketCatalog.outdoorCart, "EPCOT", "Food", .disney), false)
         XCTAssertEqual(eligible("1900 Park Fare", "Grand Floridian Resort", "Food", .disney), true)
         XCTAssertEqual(eligible("ABC Commissary", "Hollywood Studios", "Food", .disney), false)
         XCTAssertEqual(eligible("Chick-fil-A", "SeaWorld Orlando", "Food", .seaworld), false)
