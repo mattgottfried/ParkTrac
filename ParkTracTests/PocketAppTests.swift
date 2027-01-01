@@ -131,6 +131,10 @@ final class PocketAppTests: XCTestCase {
         XCTAssertTrue(hhn.isIncluded(in: card(.universal, tier: .universal(.premier))))
         XCTAssertFalse(hhn.isIncluded(in: card(.universal, tier: .universal(.preferred))))
         XCTAssertFalse(hhn.isIncluded(in: card(.disney, tier: .disney(.incredi))))
+        let member = try XCTUnwrap(PocketBenefits.all.first { $0.id == "universal-lounge" })
+        XCTAssertTrue(member.isIncluded(in: card(.universal, tier: .universal(.seasonal))), "the lounge is for every pass")
+        let stores = try XCTUnwrap(PocketBenefits.all.first { $0.id == "universal-stores" })
+        XCTAssertFalse(stores.isIncluded(in: card(.universal, tier: .universal(.seasonal))), "Bronze gets no shop discount")
         let lounge = try XCTUnwrap(PocketBenefits.all.first { $0.id == "disney-lounges" })
         XCTAssertFalse(lounge.isIncluded(in: card(.disney, tier: .disney(.incredi))), "nothing on file is never a perk you have")
     }

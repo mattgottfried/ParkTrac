@@ -22,6 +22,7 @@ Works differently now:
 • Savings are split into confirmed (on your receipt) and estimated. Older purchases count as estimated until you confirm them.
 • Changing your pass later no longer changes old savings.
 • The suggested discount depends on the restaurant or shop, from Disney's and Universal's own lists (read January 1, 2027). If a place isn't on them, the form says so.
+• Carts, trucks, kiosks, stands and Starbucks no longer count on the Bucket List. You can still pick them for a purchase, and anything saved on one is kept.
 • The pass perks list was checked too: every Disney pass includes parking, PhotoPass is a paid add-on, and Early Entry is only for hotel guests.
 • Spending's "This Trip" now counts only the current trip.
 • The app opens on the resort you're at instead of asking.
