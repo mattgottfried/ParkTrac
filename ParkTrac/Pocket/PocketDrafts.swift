@@ -47,7 +47,7 @@ extension PocketPurchaseDraft {
     }
 
     static func at(_ hotel: HotelStay, resort: ParkGroup) -> PocketPurchaseDraft {
-        PocketPurchaseDraft(resort: resort, category: "Other", place: hotel.hotelName)
+        PocketPurchaseDraft(resort: resort, category: PocketFormText.hotelCategory, place: hotel.hotelName)
     }
 
     /// nil = an offer you don't spend money on (a perk, parking)
@@ -223,6 +223,12 @@ final class PocketRouter {
 
     func open(_ tool: PocketTool?) { route = Route(tool: tool) }
     func open(_ pin: PocketPin) { route = Route(pin: pin) }
+
+    /// Whether this link's screen would open underneath the tools sheet
+    func covers(_ link: DeepLink) -> Bool {
+        if case .tools = link { return false }
+        return route != nil
+    }
 
     /// Leaves for another part of the app. Inside a tab rather than the sheet, it goes right away.
     func leave(for link: DeepLink) { leave { DeepLinkRouter.shared.open(link) } }

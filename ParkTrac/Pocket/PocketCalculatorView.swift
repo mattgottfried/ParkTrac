@@ -229,6 +229,7 @@ private struct PocketCalculatorForm: View {
                     .keyboardType(.decimalPad)
                     .focused($focus, equals: field)
                     .accessibilityLabel(title)
+                    .accessibilityIdentifier("calculator-\(title)")
             }
             .font(.system(big ? .largeTitle : .title3, design: .rounded).weight(.bold))
             .monospacedDigit()

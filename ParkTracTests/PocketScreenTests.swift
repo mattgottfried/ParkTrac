@@ -5,7 +5,7 @@ import XCTest
 
 /// Draws every passholder screen in a window, with nothing saved and with a year of records, so a
 /// crash or a hang shows up here. With POCKET_SHOTS set to a folder it also saves pictures
-/// (.github/workflows/passholder-screens.yml).
+/// (.github/workflows/passholder-tools.yml).
 @MainActor
 final class PocketScreenTests: XCTestCase {
     private static let folder = ProcessInfo.processInfo.environment["POCKET_SHOTS"]
@@ -21,7 +21,7 @@ final class PocketScreenTests: XCTestCase {
         keep(state, \.selectedResort); keep(state, \.hasCompletedOnboarding); keep(state, \.tripBudgets)
         keep(state, \.disneyPassTier); keep(state, \.disneyPassCost); keep(state, \.disneyPassExpiry)
         keep(state, \.universalPassTier); keep(state, \.universalPassCost); keep(state, \.universalPassExpiry); keep(state, \.universalPassEpic)
-        keep(state, \.seaworldPassTier)
+        keep(state, \.seaworldPassTier); keep(state, \.raterOneLabel); keep(state, \.raterTwoLabel)
         keep(preferences, \.layout); keep(preferences, \.hidesAmounts); keep(preferences, \.highContrast)
         keep(preferences, \.showsBar); keep(preferences, \.isBarOpen); keep(preferences, \.setupDone); keep(preferences, \.passColors)
         let ask = UserDefaults.standard.object(forKey: LaunchResort.askKey)
@@ -40,6 +40,7 @@ final class PocketScreenTests: XCTestCase {
         let day = { PocketMath.calendar.date(byAdding: .day, value: $0, to: .now) }
         state.selectedResort = .disney
         state.hasCompletedOnboarding = true
+        state.raterOneLabel = "Alex"; state.raterTwoLabel = "Sam"
         state.disneyPassTier = .sorcerer; state.disneyPassCost = 1099; state.disneyPassExpiry = day(118)
         state.universalPassTier = .preferred; state.universalPassCost = 749; state.universalPassExpiry = day(22); state.universalPassEpic = true
         state.seaworldPassTier = .none
@@ -98,9 +99,9 @@ final class PocketScreenTests: XCTestCase {
         context.insert(PurchaseLog(amount: 24.3, category: "Food", resort: ParkGroup.disney.rawValue, note: "Connections Eatery"))
         context.insert(DiningReservation(restaurantName: "Space 220", resort: ParkGroup.disney.rawValue,
                                          date: now.addingTimeInterval(2 * 3600), partySize: 2))
-        let tonga = BucketRestaurant(name: "Space 220", park: "EPCOT", resort: ParkGroup.disney.rawValue, category: "Table Service",
+        let dinner = BucketRestaurant(name: "Space 220", park: "EPCOT", resort: ParkGroup.disney.rawValue, category: "Table Service",
                                      isVisited: true, mattRating: 5, wifeRating: 4)
-        context.insert(tonga)
+        context.insert(dinner)
         try context.save()
         return container
     }
@@ -180,12 +181,20 @@ final class PocketScreenTests: XCTestCase {
         let container = try demoContainer(), state = demoState()
         let quote = try XCTUnwrap(PocketMath.quote(subtotal: 79.99, percent: 20, tax: 4.16))
         let rates = PocketPassCard.Tier.disney(.sorcerer).rates
-        try await draw("form-purchase", screen(AddPurchaseView(draft: .quote(quote, resort: .disney, category: "Merchandise", rates: rates, place: "Emporium")),
-                                               state: state, container: container), height: 1100)
-        try await draw("form-visit", screen(AddVisitSavingSheet(draft: PocketVisitDraft(resort: .disney, park: "EPCOT", hint: "You're at EPCOT now.")),
-                                            state: state, container: container), height: 1300)
         let saved = try XCTUnwrap(container.mainContext.fetch(FetchDescriptor<VisitSaving>()).first)
-        try await draw("form-visit-edit", screen(AddVisitSavingSheet(editing: saved), state: state, container: container), height: 1300)
+        let bought = try XCTUnwrap(container.mainContext.fetch(FetchDescriptor<PurchaseLog>()).first)
+        let drafts: [(String, PocketDraft)] = [
+            ("form-purchase", .purchase(.quote(quote, resort: .disney, category: "Merchandise", rates: rates, place: "Emporium"))),
+            ("form-purchase-again", .again(bought)),
+            ("form-purchase-edit", .editPurchase(bought)),
+            ("form-visit", .visit(PocketVisitDraft(resort: .disney, park: "EPCOT", hint: "You're at EPCOT now."))),
+            ("form-visit-edit", .editVisit(saved)),
+            ("form-reservation", .reservation(resort: .disney)),
+        ]
+        for (name, draft) in drafts {
+            let sheet = PocketDraftSheet(draft: draft, appState: state, viewModel: WaitTimesViewModel())
+            try await draw(name, sheet.modelContainer(container).tint(Theme.accent), height: 1300)
+        }
         let place = try XCTUnwrap(PocketCatalog.places(.disney).first { $0.eligible && $0.category == "Food" })
         try await draw("place", screen(PocketPlaceView(place: place, resort: .disney), state: state, container: container), height: 1000)
     }

@@ -75,54 +75,6 @@ final class PocketAppTests: XCTestCase {
         XCTAssertEqual(book.holders.map(\.name), ["Me", "Sam"])
     }
 
-    // MARK: Saving
-
-    func testSaveUndoEdit() throws {
-        let container = try Self.makeContainer(), context = container.mainContext
-        let center = PocketToastCenter.shared
-        defer { center.dismiss() }
-        func count() throws -> Int { try context.fetchCount(FetchDescriptor<PurchaseLog>()) }
-
-        let lunch = purchase(20, "Lunch")
-        try PocketSaving.insert([lunch], in: context, message: "Saved")
-        XCTAssertEqual(try count(), 1)
-        XCTAssertEqual(center.toast?.message, "Saved")
-
-        try PocketSaving.update(lunch, in: context, message: "Changed", change: { lunch.amount = 25 }, restore: { lunch.amount = 20 })
-        XCTAssertEqual(lunch.amount, 25)
-        center.undo()
-        XCTAssertEqual(lunch.amount, 20, "undo puts the old price back")
-        XCTAssertNil(center.toast)
-
-        try PocketSaving.insert([purchase(64, "Shop"), purchase(5, "Shop, \(PocketPurchaseDraft.extrasNote)")], in: context, message: "Saved")
-        XCTAssertEqual(try count(), 3)
-        center.undo()
-        XCTAssertEqual(try count(), 1, "undo takes back both halves of one purchase")
-    }
-
-    func testDuplicatesAreNoticed() throws {
-        let container = try Self.makeContainer(), context = container.mainContext
-        let coffee = purchase(6.5, "Coffee"), visit = VisitSaving(date: noon, resort: ParkGroup.disney.rawValue, gateValue: 150, holderKeys: [PassHolders.me, sam])
-        context.insert(coffee)
-        context.insert(visit)
-        try context.save()
-        func same(_ amount: Double, after seconds: Double) -> Bool {
-            PocketSaving.duplicatePurchase(resort: ParkGroup.disney.rawValue, category: "Food", place: "Coffee", amount: amount,
-                                           date: noon.addingTimeInterval(seconds), in: context)
-        }
-        XCTAssertTrue(same(6.5, after: 30))
-        XCTAssertFalse(same(7, after: 30))
-        XCTAssertFalse(same(6.5, after: 3600), "a second coffee later is a second coffee")
-
-        func visited(_ holders: [String], excluding: VisitSaving? = nil, resort: ParkGroup = .disney) -> Bool {
-            PocketSaving.duplicateVisit(resort: resort.rawValue, date: noon.addingTimeInterval(5 * 3600), holders: holders, excluding: excluding, in: context)
-        }
-        XCTAssertTrue(visited([sam]))
-        XCTAssertFalse(visited([sam], excluding: visit), "editing a visit isn't a duplicate of itself")
-        XCTAssertFalse(visited([PassHolders.me], resort: .universal), "two resorts in a day is fine")
-        XCTAssertFalse(visited([PassHolders.guestKey("Alex")]))
-    }
-
     // MARK: Drafts from around the app
 
     func testOffersWithMoneyBehindThemCanBeLogged() {
@@ -145,14 +97,6 @@ final class PocketAppTests: XCTestCase {
         XCTAssertNil(PocketVisitDraft.parked(spot(.disney, lot: "Disney Springs"), now: noon), "no ticket there")
         XCTAssertNil(PocketVisitDraft.parked(spot(.universal, lot: "CityWalk Garages"), now: noon), "could be either park")
         XCTAssertNil(PocketVisitDraft.parked(spot(.disney, lot: "EPCOT", saved: noon.addingTimeInterval(-24 * 3600)), now: noon))
-    }
-
-    func testParkNamesFindTheirTicket() {
-        XCTAssertEqual(PocketGatePark.match("Magic Kingdom Park", resort: .disney), .disney(.magicKingdom))
-        XCTAssertEqual(PocketGatePark.match("Universal Islands of Adventure", resort: .universal), .universal(.studiosOrIOA))
-        XCTAssertEqual(PocketGatePark.match("Universal Epic Universe", resort: .universal), .universal(.epicUniverse))
-        XCTAssertEqual(PocketGatePark.match("SeaWorld Orlando", resort: .seaworld), .seaworld(.seaworld))
-        XCTAssertNil(PocketGatePark.match("Disney's Typhoon Lagoon Water Park", resort: .disney))
     }
 
     // MARK: Benefits

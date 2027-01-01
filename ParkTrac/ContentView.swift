@@ -134,6 +134,8 @@ struct ContentView: View {
     private func handle(_ link: DeepLink) {
         // Opened from a notification, Siri, a Home Screen shortcut or a link — go straight there
         showLaunchPicker = false
+        // The tools cover everything, so they close first and then this link opens
+        if PocketRouter.shared.covers(link) { PocketRouter.shared.leave(for: link); return }
         switch link {
         case .waitTimes:
             selectedTab = .waitTimes

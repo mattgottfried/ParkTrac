@@ -78,6 +78,7 @@ private struct PocketToolsScreen: View {
                         ForEach(PocketTool.allCases) { tool in
                             NavigationLink { tool.screen } label: { PocketToolTile(tool: tool) }
                                 .buttonStyle(.jelly(ripple: Theme.accent, radius: Theme.Radius.card))
+                                .accessibilityIdentifier("tool-\(tool.rawValue)")
                         }
                     }
                 }

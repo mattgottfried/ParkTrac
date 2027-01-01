@@ -147,6 +147,7 @@ private struct PocketDayLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("dayBar")
             .accessibilityHint(canOpen ? (isOpen ? "Hides the details" : "Shows today's value, spending and quick actions") : "Opens Passholder Tools")
 
             if active.needsVisit, let suggestion {

@@ -68,6 +68,7 @@ enum PocketGatePark: Equatable {
 
 /// Words that depend on what the forms can save
 enum PocketFormText {
+    static let hotelCategory = "Other"
     static let customRate = "Saved as spending only: Pass Savings works discounts out from your pass's standard rate."
     static let extras = "These get no discount. They're saved as a separate purchase, so your savings stay right."
     static let layouts = "Chooses what Passholder Tools opens with. Every tool stays available in all of them."
