@@ -22,19 +22,20 @@ Opened from Stats, Settings, the day bar, or `thrilltrack://tools` and `thrilltr
 
 ## What was built and tested
 
-On Jan 1, 2027, on a Mac with Xcode 27.3, in iOS 27.3 simulators. "Joined" is this branch plus session 2's at UXHEAD, put together by `combine.sh` in a throwaway folder.
+On Jan 1, 2027, on a Mac with Xcode 27.3, in iOS 27.3 simulators. "Joined" is this branch plus session 2's at ebe0adc, put together by `combine.sh` in a throwaway folder.
 
 | Check | Device | Result |
 |---|---|---|
 | This branch alone: build | Mac | Succeeds |
-| This branch alone: unit tests | iPhone 16 Pro Max | @TOOLSUNIT@ |
+| This branch alone: unit tests | iPhone 16 Pro Max | 575 run at 6242ed2: 573 passed, 1 skipped, 1 failed (the `StorageTests` timing one below). Only a percentage label and tests changed since |
 | `combine.sh` | Mac | Joins cleanly, hooks apply |
 | Joined: build, schemes ParkTrac and ParkTracUITests | Mac | Succeeds |
-| Joined: unit tests, `PocketScreenTests` included | iPhone 16 Pro Max | @JOINUNIT@ |
-| Joined: `PocketFlowTests` | iPhone 16 Pro Max | @POCKET@ |
-| Joined: `PassholderFlowTests` | iPhone 16 Pro Max | @FLOW@ |
-| Joined: pictures looked at (light, dark, large text, Hide Amounts, Outdoor Contrast) | iPhone 16 Pro Max | @LOOK@ |
-| Joined: used by hand with `-demoData typical` and `empty` | iPhone 16 Pro Max | @HANDS@ |
+| Joined: unit tests, `PocketScreenTests` included | iPhone 16 Pro Max | 705 of 705 passed |
+| Joined: `PocketFlowTests` | iPhone 16 Pro Max | 7 of 8 passed together. `testAccessibilityAudit` stopped because Apple's audit tool lost the app between launches (no crash), and passed on its own right after |
+| Joined: `PassholderFlowTests` | iPhone 16 Pro Max | 15 of 15 passed |
+| Joined: pictures looked at (light, dark, large text, Hide Amounts, Outdoor Contrast) | iPhone 16 Pro Max | All looked at. Fixed: amounts, percentages and button words that broke over two lines at large text; the tools page named a different favorite restaurant than Records |
+| Joined: used by hand with `-demoData typical` and `empty` | iPhone 16 Pro Max | `typical`, by hand: switched resort in the calculator, logged from it, undid it, opened a link while the tools were open. `empty` was covered by `testEverythingOpensWithNothingSaved`, not by hand |
+| Updating over an older version, with made-up records in every saved type and photos | iPhone 16 Pro Max | From 7ca9270 (Dec 31) and 7b5adce (Dec 2) to the joined app: every record and photo kept, and the settings stored on the phone. Settings and records synced through iCloud can't be tested in the simulator |
 
 Not checked: an iPad, a real iPhone, and iCloud sync.
 
@@ -47,7 +48,7 @@ Not checked: an iPad, a real iPhone, and iCloud sync.
 
 ## Joining the three branches
 
-Order: reliability (in the base and in session 2's branch already), session 2's `feature/passholder-ux`, then this. The kit fits session 2's branch as of UXHEAD, and needs it: the hooks use its `PlaceDiscounts`.
+Order: reliability (in the base and in session 2's branch already), session 2's `feature/passholder-ux`, then this. The kit fits session 2's branch as of ebe0adc, and needs it: the hooks use its `PlaceDiscounts`.
 
 On a copy of this branch:
 
