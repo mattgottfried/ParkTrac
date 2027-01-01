@@ -212,6 +212,7 @@ private struct EditSheet<Form: View>: View {
             form { dismiss() }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
+        .tint(Theme.accentText)
         .interactiveDismissDisabled()
     }
 }

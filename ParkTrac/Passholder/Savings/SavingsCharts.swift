@@ -22,7 +22,7 @@ private struct ChartCard<Content: View, Rows: View>: View {
                 VStack(spacing: 8) { rows }.padding(.top, 8)
             }
             .font(.subheadline)
-            .tint(Theme.accent)
+            .tint(Theme.accentText)
         }
         .cardStyle()
     }

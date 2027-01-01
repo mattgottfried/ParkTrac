@@ -25,6 +25,8 @@ struct QuickLogSheet: View {
                     .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cancel", action: close).accessibilityIdentifier("cancelLog") } }
             }
         }
+        // Cancel and the form's menus are small gold words
+        .tint(Theme.accentText)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(!path.isEmpty || request.action != nil)
     }

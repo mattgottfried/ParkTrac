@@ -283,6 +283,7 @@ struct ResortMenu: View {
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold))
             }
             .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.accentText)
             .padding(.horizontal, 12)
             .frame(minHeight: 36)
             .background(Theme.raised, in: Capsule())
