@@ -235,6 +235,8 @@ final class PocketScreenTests: XCTestCase {
         UserDefaults.standard.set(false, forKey: LaunchResort.askKey)
         let container = try demoContainer(), preferences = PocketPreferences.shared
         preferences.showsBar = true
+        // Another test may have ended today's visit in this simulator
+        preferences.arrive(at: ParkGroup.disney.rawValue, now: .now.addingTimeInterval(-2 * 3600))
         for isOpen in [false, true] {
             preferences.isBarOpen = isOpen
             try await draw(isOpen ? "bar-open" : "bar", ContentView().modelContainer(container))

@@ -214,6 +214,15 @@ final class PocketEngineTests: XCTestCase {
         XCTAssertEqual(ledger.filtered(to: renewed).totals.visits, 1)
     }
 
+    @MainActor func testFavoriteRestaurantIsTheOneYouRated() {
+        let rated = BucketRestaurant(name: "Space 220", park: "EPCOT", resort: ParkGroup.disney.rawValue, category: "Table Service",
+                                     isVisited: true, mattRating: 5, wifeRating: 4)
+        let ratings = PocketRecords.ratings([rated])
+        XCTAssertEqual(ratings.first?.rating, 4.5)
+        XCTAssertTrue(PocketRecords.ratings([rated], resort: ParkGroup.universal.rawValue).isEmpty)
+        XCTAssertEqual(PocketRecords.favoriteRestaurant(ratings, ledger: PocketLedger(visits: [], purchases: [], rides: [])).text, "Space 220")
+    }
+
     func testEmptyLedger() {
         let empty = PocketLedger()
         XCTAssertTrue(empty.isEmpty)

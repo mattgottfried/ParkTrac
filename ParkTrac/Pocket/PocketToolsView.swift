@@ -271,16 +271,7 @@ private struct PocketToolsScreen: View {
         .pocketCard()
     }
 
-    private var records: some View {
-        let all = PocketRecords.build(ledger: book.ledger, passes: book.passes.map { .init(name: "\($0.resort.shortName) \($0.tier.name)", value: book.recovery($0).value) })
-        let best = all.filter(\.hasValue).prefix(3)
-        return VStack(alignment: .leading, spacing: 0) {
-            if best.isEmpty { Text("Log a visit, a purchase or a ride and your records start here.").font(.subheadline).pocketQuiet().padding(.vertical, 8) }
-            ForEach(best) { PocketRecordRow(record: $0, opens: false) }
-            NavigationLink { PocketRecordsView() } label: { PocketLinkLabel("All Records & Charts", symbol: "chart.bar.fill") }.buttonStyle(.plain)
-        }
-        .pocketCard(padding: 12)
-    }
+    private var records: some View { PocketRecordsSummary(book: book) }
 
     private var planning: some View {
         VStack(alignment: .leading, spacing: 0) {

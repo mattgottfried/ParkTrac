@@ -6,15 +6,7 @@ import SwiftUI
 struct PocketRecordsView: View {
     @AppStorage("pocketRecordsResort") private var resort = ""
     @AppStorage("pocketRecordsHolder") private var holder = ""
-    @Query(filter: #Predicate<BucketRestaurant> { $0.isVisited && ($0.mattRating > 0 || $0.wifeRating > 0) }) private var rated: [BucketRestaurant]
-
-    /// Either person's rating counts; with both, their average
-    private var ratings: [PocketRecords.RatedRestaurant] {
-        rated.filter { ParkGroup(rawValue: $0.resort) != nil && (resort.isEmpty || $0.resort == resort) }.map { restaurant in
-            let given = [restaurant.mattRating, restaurant.wifeRating].filter { $0 > 0 }
-            return .init(name: restaurant.name, rating: given.reduce(0, +) / Double(max(1, given.count)))
-        }
-    }
+    @Query(filter: PocketRecords.ratedFilter) private var rated: [BucketRestaurant]
 
     var body: some View {
         PocketReader { book in
@@ -28,7 +20,7 @@ struct PocketRecordsView: View {
                     }
                     PocketFoldingSection(title: "Personal Records", key: "recordsBests") {
                         PocketRecordList(records: PocketRecords.build(
-                            ledger: ledger, restaurants: ratings,
+                            ledger: ledger, restaurants: PocketRecords.ratings(rated, resort: resort),
                             passes: passes.map { .init(name: "\($0.holderName)'s \($0.resort.shortName) \($0.tier.name)", value: book.recovery($0).value) }),
                                          book: book)
                     }
@@ -60,6 +52,36 @@ struct PocketRecordsView: View {
 }
 
 // MARK: - Records
+
+extension PocketRecords {
+    static let ratedFilter = #Predicate<BucketRestaurant> { $0.isVisited && ($0.mattRating > 0 || $0.wifeRating > 0) }
+
+    /// Either person's rating counts; with both, their average. An empty resort means all of them.
+    static func ratings(_ rated: [BucketRestaurant], resort: String = "") -> [RatedRestaurant] {
+        rated.filter { ParkGroup(rawValue: $0.resort) != nil && (resort.isEmpty || $0.resort == resort) }.map { restaurant in
+            let given = [restaurant.mattRating, restaurant.wifeRating].filter { $0 > 0 }
+            return .init(name: restaurant.name, rating: given.reduce(0, +) / Double(max(1, given.count)))
+        }
+    }
+}
+
+/// The best few on the tools page, with the same answers as the full list
+struct PocketRecordsSummary: View {
+    let book: PocketBook
+    @Query(filter: PocketRecords.ratedFilter) private var rated: [BucketRestaurant]
+
+    var body: some View {
+        let all = PocketRecords.build(ledger: book.ledger, restaurants: PocketRecords.ratings(rated),
+                                      passes: book.passes.map { .init(name: "\($0.resort.shortName) \($0.tier.name)", value: book.recovery($0).value) })
+        let best = all.filter(\.hasValue).prefix(3)
+        VStack(alignment: .leading, spacing: 0) {
+            if best.isEmpty { Text("Log a visit, a purchase or a ride and your records start here.").font(.subheadline).pocketQuiet().padding(.vertical, 8) }
+            ForEach(best) { PocketRecordRow(record: $0, opens: false) }
+            NavigationLink { PocketRecordsView() } label: { PocketLinkLabel("All Records & Charts", symbol: "chart.bar.fill") }.buttonStyle(.plain)
+        }
+        .pocketCard(padding: 12)
+    }
+}
 
 private struct PocketRecordList: View {
     let records: [PocketRecord]
