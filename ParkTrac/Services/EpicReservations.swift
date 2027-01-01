@@ -109,13 +109,23 @@ enum EpicPassMembers {
     /// Members as the app last saved them — for Siri, which runs without the UI.
     @MainActor
     static func current() -> [EpicPassMember] {
+        (try? load()) ?? build(guests: [])
+    }
+
+    /// Throws when the party can't be read, for callers that mustn't mistake that for "no guests"
+    @MainActor
+    static func load() throws -> [EpicPassMember] {
+        build(guests: try PersistenceController.container.mainContext.fetch(FetchDescriptor<Guest>()).map {
+            GuestPass(name: $0.name, hasUniversalPass: $0.hasUniversalPass, tierRaw: $0.universalPassTier, hasEpic: $0.hasEpicUniverse)
+        })
+    }
+
+    /// The Settings pass as last saved, plus these guests
+    private static func build(guests: [GuestPass]) -> [EpicPassMember] {
         let kv = NSUbiquitousKeyValueStore.default, ud = UserDefaults.standard
         let tierRaw = kv.string(forKey: "universalPassTier") ?? ud.string(forKey: "universalPassTier") ?? ""
         let epic = kv.object(forKey: "universalPassEpic") != nil ? kv.bool(forKey: "universalPassEpic") : ud.bool(forKey: "universalPassEpic")
         let rawName = (kv.string(forKey: "raterOneName") ?? "").trimmingCharacters(in: .whitespaces)
-        let guests = ((try? PersistenceController.container.mainContext.fetch(FetchDescriptor<Guest>())) ?? []).map {
-            GuestPass(name: $0.name, hasUniversalPass: $0.hasUniversalPass, tierRaw: $0.universalPassTier, hasEpic: $0.hasEpicUniverse)
-        }
         return build(selfName: rawName.isEmpty ? AppState.defaultRaterOneName : rawName,
                      selfTier: UniversalPassTier(rawValue: tierRaw) ?? .none, selfEpic: epic, guests: guests)
     }
@@ -562,8 +572,11 @@ final class EpicAvailabilityService {
 
     /// Every member of a wish who has a pass segment, by key.
     func segments(for memberKeys: [String]) -> [String] {
-        let members = EpicPassMembers.current()
-        return memberKeys.compactMap { key in
+        Self.segments(for: memberKeys, members: EpicPassMembers.current())
+    }
+
+    static func segments(for memberKeys: [String], members: [EpicPassMember]) -> [String] {
+        memberKeys.compactMap { key in
             members.first { $0.key == key }.flatMap { EpicAvailability.segment(for: $0.tier) }
         }
     }
@@ -582,6 +595,7 @@ final class EpicAvailabilityService {
 
         var fresh: [String: [String: EpicAvailability.Status]] = [:]
         for w in EpicAvailability.windows(for: wishes.map(\.day)) {
+            guard !Task.isCancelled else { return }   // a background refresh out of time; the next one checks
             guard var comps = URLComponents(string: EpicAvailability.endpoint) else { continue }
             comps.queryItems = [URLQueryItem(name: "date", value: w.start), URLQueryItem(name: "days", value: String(w.count))]
             guard let url = comps.url,
@@ -589,6 +603,7 @@ final class EpicAvailabilityService {
                   (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
             fresh.merge(EpicAvailability.parse(data)) { _, new in new }
         }
+        guard !Task.isCancelled else { return }
         lastChecked = .now
         guard !fresh.isEmpty else { return }
         table.merge(fresh) { _, new in new }
