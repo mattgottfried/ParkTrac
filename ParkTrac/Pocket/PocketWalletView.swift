@@ -139,7 +139,7 @@ struct PocketPassFace: View {
             if let fraction = recovery.fraction {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        PocketAmount(value: recovery.value, whole: true).font(.system(.title2, design: .rounded).weight(.bold))
+                        PocketAmount(value: recovery.value, whole: true).font(.system(.title2, design: .rounded).weight(.bold)).fixedSize()
                         PocketText("of \(pocketMoney(recovery.cost, whole: true)) back, est.").font(.caption).foregroundStyle(soft)
                         Spacer(minLength: 4)
                         Text(recovery.isPaidOff ? "Paid Off" : fraction.formatted(.percent.precision(.fractionLength(0))))
@@ -150,7 +150,7 @@ struct PocketPassFace: View {
                 }
             } else {
                 HStack(alignment: .firstTextBaseline) {
-                    PocketAmount(value: recovery.value, whole: true).font(.system(.title2, design: .rounded).weight(.bold))
+                    PocketAmount(value: recovery.value, whole: true).font(.system(.title2, design: .rounded).weight(.bold)).fixedSize()
                     Text("earned, est. Add the price to see progress.").font(.caption).foregroundStyle(soft)
                 }
             }

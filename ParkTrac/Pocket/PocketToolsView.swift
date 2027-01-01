@@ -53,6 +53,7 @@ private struct PocketToolsScreen: View {
     @SceneStorage("pocketCalendarMonth") private var storedMonth = 0.0
     @SceneStorage("pocketToolsPlace") private var place: String?
     @AppStorage("pocketWalletCard") private var cardId = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
 
@@ -122,7 +123,8 @@ private struct PocketToolsScreen: View {
                             + (mine.flatMap { card in
                                 card.expiry.map { [HeroPill(value: "\(max(0, PocketRecovery.daysLeft(expiry: $0)))", label: "Days left")] }
                             } ?? [])) {
-            HStack(spacing: 10) {
+            // One under the other at large text sizes, where side by side breaks the words
+            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
                 Button { draft = .purchase(PocketPurchaseDraft(resort: resort)) } label: { HeroButtonLabel(title: "Purchase", systemImage: "cart.fill") }
                 Button { draft = .visit(visitDraft) } label: { HeroButtonLabel(title: "Visit", systemImage: "ticket.fill") }
             }
