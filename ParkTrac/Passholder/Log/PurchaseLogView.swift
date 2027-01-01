@@ -322,7 +322,7 @@ private struct PurchaseForm: View {
                 try ActivityLogger.updatePurchase(editing, with: draft, in: context)
                 LogCenter.shared.didSave("Purchase updated", detail: detail) {
                     before.restore(editing)
-                    try context.save()
+                    try RecordSaving.save(context)
                 }
             } else {
                 let model = try ActivityLogger.savePurchase(draft, in: context)

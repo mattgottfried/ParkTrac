@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @State private var showResetDiningConfirm = false
     @State private var showClearHistoryConfirm = false
+    @State private var saveFailure: SaveFailure?
     @Query private var allRideLogs: [RideLog]
     @Query private var allPurchases: [PurchaseLog]
     @Query private var allBucketRestaurants: [BucketRestaurant]
@@ -34,6 +35,23 @@ struct SettingsView: View {
         case .localOnly: return "Off — on-device only"
         case .inMemory: return "Temporary — data won't be saved"
         }
+    }
+
+    /// What didn't open this launch, and what that means. nil when everything did.
+    private var storageNote: String? {
+        let report = PersistenceController.report
+        var notes: [String] = []
+        switch report.user {
+        case .cloud: break
+        case .localOnly: notes.append("iCloud is unavailable, so your data is stored on this device only.")
+        case .inMemory: notes.append("Your saved data couldn't be opened, so changes made this session will not be saved. Nothing was deleted: ThrillTrack tries again each time it starts. Close the app completely, check that your device has free storage, then open it again.")
+        }
+        switch report.telemetry {
+        case .onDevice: break
+        case .startedOver: notes.append("The wait-time history on this device couldn't be read, so a new one was started. Your rides, plans and ratings aren't affected.")
+        case .inMemory: notes.append("The wait-time history on this device couldn't be opened, so waits aren't being recorded right now. Your rides, plans and ratings aren't affected.")
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: "\n\n")
     }
 
     private var storageIcon: String {
@@ -323,14 +341,16 @@ struct SettingsView: View {
                         Text(storageDescription)
                             .foregroundStyle(PersistenceController.storageMode == .inMemory ? .red : .secondary)
                     }
+                    if !PersistenceController.report.problems.isEmpty {
+                        ShareLink(item: PersistenceController.report.text(
+                            appVersion: appVersion, lastBackgroundRefresh: BackgroundRefreshOutcome.last()?.summary)) {
+                            Label("Share Storage Details", systemImage: "square.and.arrow.up")
+                        }
+                    }
                 } header: {
                     Text("About")
                 } footer: {
-                    if PersistenceController.storageMode != .cloud {
-                        Text(PersistenceController.storageMode == .inMemory
-                            ? "The data store could not be opened. Changes made this session will not be saved."
-                            : "iCloud is unavailable, so your data is stored on this device only.")
-                    }
+                    if let storageNote { Text(storageNote) }
                 }
             }
             .canvasBackground()
@@ -341,26 +361,36 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }.accessibilityIdentifier("closeSettings")
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
     }
 
     /// Local telemetry only (WaitTimeRecord / DowntimeRecord live in the non-synced store)
     private func clearWaitHistory() {
-        try? context.delete(model: WaitTimeRecord.self)
-        try? context.delete(model: DowntimeRecord.self)
-        try? context.save()
-        Task { await WaitHistoryStore.shared.reset() }
+        do {
+            // Its own context, so this can't touch anything else waiting to be saved
+            let telemetry = ModelContext(context.container)
+            try telemetry.delete(model: WaitTimeRecord.self)
+            try telemetry.delete(model: DowntimeRecord.self)
+            try RecordSaving.save(telemetry)
+            Task { await WaitHistoryStore.shared.reset() }
+        } catch {
+            saveFailure = SaveFailure("Your change", error, hint: "Your wait history wasn't cleared.") { clearWaitHistory() }
+        }
     }
 
     private func resetDiningHistory() {
-        let restaurants = (try? context.fetch(FetchDescriptor<BucketRestaurant>())) ?? []
-        for r in restaurants {
-            r.isVisited = false
-            r.visitDate = nil
-            r.mattRating = 0
-            r.wifeRating = 0
+        do {
+            for r in try context.fetch(FetchDescriptor<BucketRestaurant>()) {
+                r.isVisited = false
+                r.visitDate = nil
+                r.mattRating = 0
+                r.wifeRating = 0
+            }
+            try RecordSaving.save(context)
+        } catch {
+            saveFailure = SaveFailure("Your change", error, hint: "") { resetDiningHistory() }
         }
-        try? context.save()
     }
 }
 
@@ -385,6 +415,11 @@ private struct InstantAlertsSection: View {
                         .foregroundStyle(service.isHealthy ? Color.primary : Color.orange)
                 }
                 .accessibilityElement(children: .combine)
+                if let note = service.coverageNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 if let last = service.lastPushAt {
                     LabeledContent("Last alert sent", value: last.formatted(date: .abbreviated, time: .shortened))
                         .font(.subheadline)
@@ -409,11 +444,15 @@ private struct InstantAlertsSection: View {
                     Button("Use Default") { service.serverURL = InstantAlertsService.defaultServerURL }
                         .font(.footnote)
                 }
+            } else if service.isWaitingToTurnOff {
+                Text("The server hasn't been told yet, so an alert or two can still arrive. ThrillTrack will tell it when there's a connection.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         } header: {
             Text("Instant Alerts")
         } footer: {
-            Text("Lightning Lane watches, wait alerts (with DAS/AAP/RAP buttons) and \"back up\" alerts arrive within about a minute, even when ThrillTrack is closed. Your ThrillTrack alert server checks wait times every minute and sends the notification; it only stores this phone's watches and a push address. When it can't be reached, the app falls back to its own checks.\n\nAlerts are Time Sensitive, so they get through Focus modes like Sleep or Driving — turn that off in iOS Settings → Notifications → ThrillTrack.")
+            Text("Lightning Lane watches, wait alerts (with DAS/AAP/RAP buttons) and \"back up\" alerts arrive within about a minute, even when ThrillTrack is closed. Your ThrillTrack alert server checks wait times every minute and sends the notification. When it can't be reached, the app falls back to its own checks.\n\nThe server stores what your alerts need: the rides, days and times you're watching, your DAS, AAP or RAP if you have one, the names on an Epic Universe watch, your time zone, and a random ID and push address for this phone. Turning Instant Alerts off deletes it. So does not opening ThrillTrack for 30 days, once your alerts are over.\n\nAlerts are Time Sensitive, so they get through Focus modes like Sleep or Driving — turn that off in iOS Settings → Notifications → ThrillTrack.")
         }
     }
 }

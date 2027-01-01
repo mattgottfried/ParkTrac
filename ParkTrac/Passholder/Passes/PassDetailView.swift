@@ -55,7 +55,7 @@ struct PassDetailView: View {
         }
         .onDisappear {
             guard !editor.isMine, context.hasChanges else { return }
-            do { try context.save() } catch { LogCenter.shared.problem = .pass }
+            context.saveOrReport("Your pass")
         }
         .sheet(item: $change) { change in
             RenewPassSheet(resortLabel: resort.shortName, tierOptions: PassEditor.tiers(resort, current: details.tierRaw).filter { $0 != "None" },

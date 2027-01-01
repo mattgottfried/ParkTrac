@@ -8,7 +8,8 @@ struct WaitStopwatchSection: View {
     let postedWait: Int?         // ride.waitMinutes at the moment timing starts
     @Environment(AppState.self) private var appState
     @State private var elapsed: TimeInterval = 0
-    let onSave: (Int, Int) -> Void  // (actualMinutes, postedMinutes)
+    /// (actualMinutes, postedMinutes) → saved. The timer keeps running until it is.
+    let onSave: (Int, Int) -> Bool
 
     private var isTimingThisRide: Bool {
         appState.activeTimerRideId == ride.id
@@ -41,7 +42,7 @@ struct WaitStopwatchSection: View {
                     Button("Done Waiting") {
                         let actualMins = max(1, Int(elapsed / 60))
                         let posted = postedWait ?? 0
-                        onSave(actualMins, posted)
+                        guard onSave(actualMins, posted) else { return }
                         appState.clearTimer()
                         elapsed = 0
                     }

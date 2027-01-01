@@ -49,7 +49,7 @@ struct ReturnTimeBanner: View {
 
                     Button {
                         withAnimation { pass.isDone = true }
-                        try? context.save()
+                        context.saveOrReport("Your return time")
                     } label: {
                         Text("Done")
                             .font(.caption.weight(.semibold))

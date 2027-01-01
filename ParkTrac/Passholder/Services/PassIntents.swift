@@ -14,11 +14,28 @@ private struct PassIntentData {
     let context = PersistenceController.container.mainContext
 
     init() throws {
+        // Nothing real is open, so a total would be wrong and an entry wouldn't last
+        guard PersistenceController.storageMode != .inMemory else { throw PassIntentError.noData }
         let built = SavingsStore.build(visits: try context.fetch(FetchDescriptor<VisitSaving>()),
                                        purchases: try context.fetch(FetchDescriptor<PurchaseLog>()),
                                        periods: try context.fetch(FetchDescriptor<PassPeriod>()),
                                        guests: try context.fetch(FetchDescriptor<Guest>()), appState: appState)
         store.update(book: built.book, people: built.people)
+    }
+}
+
+/// What Siri says when it couldn't be done
+private enum PassIntentError: Error, CustomLocalizedStringResourceConvertible {
+    case noData
+
+    var localizedStringResource: LocalizedStringResource {
+        "ThrillTrack couldn't open your saved data. Check that your device has free storage, open ThrillTrack once, then try again."
+    }
+}
+
+extension ActivityLogger.SaveError: CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource {
+        "ThrillTrack couldn't save this, so it wasn't logged. Check that your device has free storage, then try again."
     }
 }
 

@@ -197,7 +197,8 @@ final class MustDoDownService {
     /// needs a non-optional `Comparable` key.)
     private static func lastDowntimeMinutes(rideId: String, context: ModelContext) -> Int? {
         let predicate = #Predicate<DowntimeRecord> { $0.rideId == rideId && $0.downEnd != nil }
-        let records = (try? context.fetch(FetchDescriptor<DowntimeRecord>(predicate: predicate))) ?? []
+        // The recorder saves in its own context, so look with a fresh one
+        let records = (try? ModelContext(context.container).fetch(FetchDescriptor<DowntimeRecord>(predicate: predicate))) ?? []
         return records.max { ($0.downEnd ?? .distantPast) < ($1.downEnd ?? .distantPast) }?.durationMinutes
     }
 
@@ -217,37 +218,7 @@ final class MustDoDownService {
     }
 }
 
-// MARK: - Server watch payload
-
-/// One watch as the alert server (server/logic.ts) expects it. Field names must match.
-struct ServerWatch: Codable, Equatable {
-    enum Kind: String, Codable { case ll, wait, reopen, down, epic, event }
-
-    var id: String
-    var kind: Kind
-    var rideId: String
-    var rideName: String
-    var parkId: String
-    var parkName: String
-    var resort: String
-    /// Epoch seconds
-    var expiresAt: Double
-    // ll
-    var passLabel: String?
-    var bookingAppName: String?
-    var windowStart: Double?
-    var windowEnd: Double?
-    // wait
-    var threshold: Int?
-    var accessPass: String?
-    // epic — Epic Universe watched day (server checks Parky's Pass Member calendar)
-    var day: String?
-    var segments: [String]?
-    var names: String?
-    // event — a sold-out event night (server checks Parky's event list)
-    var event: String?
-    var resortKey: String?
-}
+// MARK: - Server watch payload (`ServerWatch` is in AlertSyncEngine.swift)
 
 /// A watched Epic Universe day, ready for the server (segments from `EpicAvailability.segment`).
 struct EpicWatchSnapshot {
@@ -342,30 +313,13 @@ enum InstantAlertsPayload {
         }
         return out
     }
-}
 
-// MARK: - Sync API
-
-struct InstantAlertsSyncRequest: Encodable {
-    var deviceId: String
-    var token: String
-    var environment: String
-    var timeZone: String
-    var watches: [ServerWatch]
-}
-
-struct InstantAlertsSyncResponse: Decodable {
-    struct State: Decodable, Equatable {
-        var lastNotifiedStart: Double?
-        var fired: Bool?
-        var isDown: Bool?
+    /// The server takes the first ones up to its limit, so what this phone checks least well goes
+    /// first: event nights (server only), then Epic days, then the rest by how fast they go stale.
+    static func mostImportantFirst(_ watches: [ServerWatch]) -> [ServerWatch] {
+        let order: [ServerWatch.Kind] = [.event, .epic, .ll, .wait, .reopen, .down]
+        return order.flatMap { kind in watches.filter { $0.kind == kind } }
     }
-    var ok: Bool?
-    var error: String?
-    var watching: Int?
-    var states: [String: State]?
-    var lastError: String?
-    var lastPushAt: Double?
 }
 
 // MARK: - Service
@@ -376,66 +330,35 @@ struct InstantAlertsSyncResponse: Decodable {
 /// The app stays the source of truth: it uploads this phone's watches (Lightning Lane watches,
 /// wait alerts, reopen watches) and applies what the server fired. While the server covers a
 /// watch, the app's own checks skip it so you don't get two alerts.
+///
+/// This is what the rest of the app talks to. `AlertSyncEngine` does the sending: order, retries,
+/// offline changes and what counts as covered.
 @MainActor
 @Observable
 final class InstantAlertsService {
     static let shared = InstantAlertsService()
 
     nonisolated static let defaultServerURL = "https://thrilltrack-alerts.mattgottfried.deno.net"
-    /// Server-side coverage counts only if we synced this recently
-    static let coverageWindow: TimeInterval = 3 * 3600
 
-    private let defaults = UserDefaults.standard
-
-    var isEnabled: Bool {
-        didSet {
-            defaults.set(isEnabled, forKey: "instantAlertsEnabled")
-            if isEnabled { start() } else { stop() }
-        }
-    }
-
-    var serverURL: String {
-        didSet { defaults.set(serverURL, forKey: "instantAlertsServerURL") }
-    }
-
-    private(set) var deviceToken: String?
-    /// Persisted with `syncedIds` so a background launch still knows what the server covers
-    private(set) var lastSync: Date? {
-        didSet { defaults.set(lastSync, forKey: "instantAlertsLastSync") }
-    }
-    private(set) var syncError: String?
-    /// Delivery problem reported by the server (e.g. Apple rejected the token)
-    private(set) var serverError: String? {
-        didSet { defaults.set(serverError, forKey: "instantAlertsServerError") }
-    }
-    private(set) var watchingCount = 0
-    private(set) var lastPushAt: Date?
-    private(set) var isSyncing = false
-    /// Watch ids included in the last successful sync
-    private var syncedIds: Set<String> = [] {
-        didSet { defaults.set(Array(syncedIds), forKey: "instantAlertsSyncedIds") }
-    }
-    private var pendingSync: Task<Void, Never>?
-
-    /// Random per-install id; the server stores watches under it.
-    let deviceId: String
+    private let engine: AlertSyncEngine
 
     private init() {
-        isEnabled = defaults.bool(forKey: "instantAlertsEnabled")
-        serverURL = defaults.string(forKey: "instantAlertsServerURL") ?? Self.defaultServerURL
-        deviceToken = defaults.string(forKey: "apnsDeviceToken")
-        lastSync = defaults.object(forKey: "instantAlertsLastSync") as? Date
-        serverError = defaults.string(forKey: "instantAlertsServerError")
-        syncedIds = Set(defaults.stringArray(forKey: "instantAlertsSyncedIds") ?? [])
-        if let id = defaults.string(forKey: "instantAlertsDeviceId") {
-            deviceId = id
-        } else {
-            deviceId = UUID().uuidString
-            defaults.set(deviceId, forKey: "instantAlertsDeviceId")
-        }
+        engine = AlertSyncEngine(
+            defaults: .standard, defaultServerURL: Self.defaultServerURL, environment: Self.environment,
+            hooks: .init(
+                post: { url, body in
+                    var request = URLRequest(url: url, timeoutInterval: 20)
+                    request.httpMethod = "POST"
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    request.httpBody = body
+                    let (data, response) = try await URLSession.shared.data(for: request)
+                    return .init(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+                },
+                watches: { try Self.currentWatches() },
+                apply: { Self.apply(states: $0) }))
     }
 
-    static var environment: String {
+    private static var environment: String {
         #if DEBUG
         return "sandbox"      // Xcode builds use the development push environment
         #else
@@ -443,160 +366,128 @@ final class InstantAlertsService {
         #endif
     }
 
-    // MARK: Coverage
+    // MARK: State
+
+    var isEnabled: Bool {
+        get { engine.isEnabled }
+        set {
+            engine.setEnabled(newValue)
+            guard newValue else { return }
+            Task {
+                await NotificationService.shared.requestAuthorization()
+                UIApplication.shared.registerForRemoteNotifications()
+            }
+        }
+    }
+
+    var serverURL: String {
+        get { engine.serverURL }
+        set { engine.setServerURL(newValue) }
+    }
+
+    var lastPushAt: Date? { engine.lastPushAt }
+    var isSyncing: Bool { engine.isSyncing }
 
     /// True when the server has this watch and can push for it — local checks skip it.
-    func covers(_ watchId: String) -> Bool {
-        guard isEnabled, deviceToken != nil, serverError == nil,
-              let lastSync, Date.now.timeIntervalSince(lastSync) < Self.coverageWindow else { return false }
-        return syncedIds.contains(watchId)
+    func covers(_ watchId: String) -> Bool { engine.covers(watchId) }
+
+    /// For Settings: "Watching 3 alerts · synced 2 min ago"
+    var statusText: String {
+        if let problem = engine.serverError ?? engine.syncError { return problem }
+        if engine.token == nil { return "Waiting for push registration…" }
+        guard let lastSync = engine.lastSync else { return "Not synced yet" }
+        return "\(engine.coverage.summary) · synced \(lastSync.formatted(.relative(presentation: .named)))"
     }
 
-    // MARK: Lifecycle
+    /// For Settings: what the server isn't watching, and who is. nil when it has everything.
+    var coverageNote: String? { engine.coverage.note }
 
-    /// App became active: re-register (tokens can change) and sync.
+    /// Turned off, but the server couldn't be told yet, so it can still send alerts
+    var isWaitingToTurnOff: Bool { !engine.isEnabled && !engine.pendingUnregisters.isEmpty }
+
+    var isHealthy: Bool {
+        engine.serverError == nil && engine.syncError == nil && engine.token != nil
+            && engine.lastSync != nil && engine.coverage.checkedOnPhone == 0
+    }
+
+    // MARK: Events
+
+    /// App became active: re-register (tokens can change), sync, and finish anything left over
+    /// from an earlier launch.
     func appBecameActive() {
-        guard isEnabled else { return }
-        UIApplication.shared.registerForRemoteNotifications()
-        watchesChanged()
+        if isEnabled { UIApplication.shared.registerForRemoteNotifications() }
+        engine.resume()
     }
 
-    private func start() {
-        Task {
-            await NotificationService.shared.requestAuthorization()
-            UIApplication.shared.registerForRemoteNotifications()
-            watchesChanged()
-        }
-    }
-
-    private func stop() {
-        syncedIds = []
-        lastSync = nil
-        let body = ["deviceId": deviceId]
-        guard let url = endpoint("v1/unregister") else { return }
-        Task.detached {
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONEncoder().encode(body)
-            _ = try? await URLSession.shared.data(for: request)
-        }
-    }
-
-    func didRegister(token: String) {
-        let changed = token != deviceToken
-        deviceToken = token
-        defaults.set(token, forKey: "apnsDeviceToken")
-        if changed { serverError = nil }
-        watchesChanged()
-    }
+    func didRegister(token: String) { engine.setToken(token) }
 
     func registrationFailed(_ message: String) {
-        syncError = "Couldn't register for push notifications: \(message)"
+        engine.noteRegistrationFailure("Couldn't register for push notifications: \(message)")
     }
 
     /// Something a watch depends on changed — sync soon (coalesces bursts).
-    func watchesChanged() {
-        guard isEnabled else { return }
-        pendingSync?.cancel()
-        pendingSync = Task {
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            await sync()
+    func watchesChanged() { engine.watchesChanged() }
+
+    /// After a foreground refresh: keep the server's copy fresh without syncing every minute.
+    func refreshIfStale() { engine.refreshIfStale() }
+
+    func sync() async { await engine.syncNow() }
+
+    /// Background refresh: waits for the sync, so iOS doesn't suspend the app halfway through it.
+    func syncInBackground() async {
+        if isEnabled {
+            if engine.isStale { await engine.syncNow() }
+        } else if isWaitingToTurnOff {
+            await engine.syncNow()
         }
     }
 
-    /// After a foreground refresh: keep the server's copy fresh without syncing every minute.
-    func refreshIfStale() {
-        guard isEnabled else { return }
-        if lastSync.map({ Date.now.timeIntervalSince($0) > 10 * 60 }) ?? true { watchesChanged() }
-    }
+    // MARK: What to send, and what comes back
 
-    // MARK: Sync
-
-    func sync() async {
-        guard isEnabled, let token = deviceToken, let url = endpoint("v1/sync"), !isSyncing else { return }
-        isSyncing = true
-        defer { isSyncing = false }
-
-        let context = PersistenceController.container.mainContext
-        let alerts = ((try? context.fetch(FetchDescriptor<RideAlert>())) ?? []).filter(\.isActive)
-        let watches = InstantAlertsPayload.watches(
+    /// This phone's watches. Throws if any can't be read: a shorter list would delete the rest
+    /// from the server.
+    private static func currentWatches() throws -> [ServerWatch] {
+        // The data store didn't open this launch: an empty list here doesn't mean there are no alerts
+        guard PersistenceController.storageMode != .inMemory else { throw CocoaError(.fileReadUnknown) }
+        let alerts = try PersistenceController.container.mainContext.fetch(FetchDescriptor<RideAlert>())
+        let wishes = EpicReservationService.shared.activeWishes
+        let members = wishes.isEmpty ? [] : try EpicPassMembers.load()
+        return InstantAlertsPayload.mostImportantFirst(InstantAlertsPayload.watches(
             ll: LightningLaneWatchService.shared.watches.filter(\.isToday),
-            alerts: alerts.map(\.snapshot),
+            alerts: alerts.filter(\.isActive).map(\.snapshot),
             reopen: ReopenWatchService.shared.watches,
             mustDo: MustDoDownService.isEnabled ? MustDoDownService.shared.rides : [],
-            epic: EpicReservationService.shared.activeWishes.map {
+            epic: wishes.map {
                 EpicWatchSnapshot(wishId: $0.id, day: $0.day,
-                                  segments: EpicAvailabilityService.shared.segments(for: $0.memberKeys),
+                                  segments: EpicAvailabilityService.segments(for: $0.memberKeys, members: members),
                                   names: $0.memberNames)
             },
             events: EventNightService.shared.watches,
-            accessPass: AccessPass.held(at:))
-        let body = InstantAlertsSyncRequest(deviceId: deviceId, token: token, environment: Self.environment,
-                                            timeZone: TimeZone.current.identifier, watches: watches)
-
-        do {
-            var request = URLRequest(url: url, timeoutInterval: 20)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let decoded = try? JSONDecoder().decode(InstantAlertsSyncResponse.self, from: data)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200, let decoded else {
-                syncError = decoded?.error ?? "Server error (\((response as? HTTPURLResponse)?.statusCode ?? 0))"
-                return
-            }
-            syncError = nil
-            serverError = decoded.lastError
-            watchingCount = decoded.watching ?? watches.count
-            lastPushAt = decoded.lastPushAt.map(Date.init(timeIntervalSince1970:))
-            lastSync = .now
-            syncedIds = Set(watches.map(\.id))
-            apply(states: decoded.states ?? [:], alerts: alerts, context: context)
-        } catch {
-            syncError = "Can't reach the alert server — using on-phone checks. (\(error.localizedDescription))"
-        }
+            accessPass: AccessPass.held(at:)))
     }
 
-    /// Mirror what the server already alerted about, so the app doesn't alert again.
-    private func apply(states: [String: InstantAlertsSyncResponse.State], alerts: [RideAlert], context: ModelContext) {
+    /// Mirror what the server already alerted about, so the app doesn't alert again. Reads the
+    /// alerts as they are now: some may have been deleted while the request was out.
+    private static func apply(states: [String: InstantAlertsSyncResponse.State]) {
         guard !states.isEmpty else { return }
         for watch in LightningLaneWatchService.shared.watches {
             if let start = states[watch.id.uuidString]?.lastNotifiedStart {
                 LightningLaneWatchService.shared.markNotified(id: watch.id, returnStart: Date(timeIntervalSince1970: start))
             }
         }
+        let context = PersistenceController.container.mainContext
+        let alerts = (try? context.fetch(FetchDescriptor<RideAlert>())) ?? []
         var changed = false
-        for alert in alerts where states[alert.serverId]?.fired == true {
+        for alert in alerts where alert.isActive && states[alert.serverId]?.fired == true {
             alert.isActive = false
             changed = true
         }
-        if changed { try? context.save() }
+        // If this doesn't save, the server says the same thing again on the next sync
+        if changed { context.saveOrLog("alerts the server sent") }
         for watch in ReopenWatchService.shared.watches where states[watch.id.uuidString]?.fired == true {
             ReopenWatchService.shared.remove(id: watch.id)
         }
         MustDoDownService.shared.apply(serverIsDown: states.compactMapValues(\.isDown))
-    }
-
-    private func endpoint(_ path: String) -> URL? {
-        let base = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: base), url.scheme == "https" || url.scheme == "http" else { return nil }
-        return url.appending(path: path)
-    }
-
-    /// For Settings: "Watching 3 · synced 2 min ago"
-    var statusText: String {
-        if let serverError { return serverError }
-        if let syncError { return syncError }
-        if deviceToken == nil { return "Waiting for push registration…" }
-        guard let lastSync else { return "Not synced yet" }
-        let ago = lastSync.formatted(.relative(presentation: .named))
-        return watchingCount == 1 ? "Watching 1 alert · synced \(ago)" : "Watching \(watchingCount) alerts · synced \(ago)"
-    }
-
-    var isHealthy: Bool {
-        serverError == nil && syncError == nil && deviceToken != nil && lastSync != nil
     }
 }
 

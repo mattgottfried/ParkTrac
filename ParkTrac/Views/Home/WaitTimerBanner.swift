@@ -75,7 +75,11 @@ struct WaitTimerBanner: View {
 
     private func finish() {
         guard let start = appState.timerStartDate else { appState.clearTimer(); return }
-        let actualMinutes = max(1, Int(Date().timeIntervalSince(start) / 60))
+        save(actualMinutes: max(1, Int(Date().timeIntervalSince(start) / 60)), start: start)
+    }
+
+    /// The timer keeps running until its log is saved. Trying again keeps the time you stopped it at.
+    private func save(actualMinutes: Int, start: Date) {
         let log = WaitTimerLog(
             rideId: appState.timerRideId ?? "",
             rideName: appState.timerRideName,
@@ -84,8 +88,14 @@ struct WaitTimerBanner: View {
             actualMinutes: actualMinutes,
             startedAt: start
         )
-        modelContext.insert(log)
-        try? modelContext.save()
-        appState.clearTimer()
+        do {
+            try modelContext.insertAndSave(log)
+            appState.clearTimer()
+        } catch {
+            SaveFailureCenter.shared.report(SaveFailure("Your wait", error, hint: "The timer is still running.") {
+                guard appState.timerStartDate == start else { return }   // cancelled meanwhile
+                save(actualMinutes: actualMinutes, start: start)
+            })
+        }
     }
 }

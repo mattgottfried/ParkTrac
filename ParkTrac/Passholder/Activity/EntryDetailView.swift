@@ -20,9 +20,12 @@ enum EntryActions {
             hotel.checkOut = nil
             func putBack() { hotel.isVisited = true; hotel.checkIn = before.0; hotel.checkOut = before.1 }
             do {
-                try context.save()
-                LogCenter.shared.didSave("Stay removed", detail: hotel.hotelName) { putBack(); try context.save() }
-            } catch { putBack() }
+                try RecordSaving.save(context)
+                LogCenter.shared.didSave("Stay removed", detail: hotel.hotelName) { putBack(); try RecordSaving.save(context) }
+            } catch {
+                putBack()
+                SaveFailureCenter.shared.report(SaveFailure("Your change", error, hint: "The stay is still there.") { delete(key, in: context) })
+            }
         default: break
         }
     }
@@ -210,7 +213,7 @@ private struct PurchaseEntryView: View {
     let purchase: PurchaseLog
     @State private var isEditing = false
     @State private var showsReceipt = false
-    @State private var saveFailed = false
+    @State private var saveFailure: SaveFailure?
     @Environment(\.modelContext) private var context
     private let store = SavingsStore.shared
 
@@ -263,7 +266,7 @@ private struct PurchaseEntryView: View {
             }
         }
         .sheet(isPresented: $showsReceipt) { ReceiptView(data: purchase.receiptData) }
-        .alert("Couldn't Save", isPresented: $saveFailed) { Button("OK") {} } message: { Text("The discount is still marked as estimated. Try again.") }
+        .saveFailureAlert($saveFailure)
     }
 
     private var tier: String {
@@ -296,10 +299,10 @@ private struct PurchaseEntryView: View {
             try ActivityLogger.updatePurchase(purchase, with: draft, in: context)
             LogCenter.shared.didSave("Discount confirmed", detail: purchase.title) {
                 before.restore(purchase)
-                try context.save()
+                try RecordSaving.save(context)
             }
         } catch {
-            saveFailed = true
+            saveFailure = SaveFailure("This discount", error, hint: "It's still marked as estimated.") { confirm() }
         }
     }
 }
@@ -389,12 +392,12 @@ private struct RideEditForm: View {
         ride.actualWaitMinutes = waited > 0 ? waited : nil
         ride.notes = notes
         do {
-            try context.save()
-            LogCenter.shared.didSave("Ride updated", detail: ride.rideName) { putBack(); try context.save() }
+            try RecordSaving.save(context)
+            LogCenter.shared.didSave("Ride updated", detail: ride.rideName) { putBack(); try RecordSaving.save(context) }
             onDone()
         } catch {
             putBack()
-            errorText = "Couldn't save. What you entered is still here — try again."
+            errorText = SaveFailure("This ride", error).message
         }
     }
 }

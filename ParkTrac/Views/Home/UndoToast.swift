@@ -9,7 +9,7 @@ import SwiftData
 /// toast times out, so Undo just un-hides — no field snapshots, works for any model.
 /// (SwiftData's own UndoManager isn't used because background telemetry inserts on the
 /// main context would land in the same undo stack.)
-/// Only touched from views and main-actor tasks.
+@MainActor
 @Observable
 final class UndoDeleteCenter {
     static let shared = UndoDeleteCenter()
@@ -45,7 +45,7 @@ final class UndoDeleteCenter {
         self.message = message
         commitAction = {
             for model in models { context.delete(model) }
-            try? context.save()
+            context.saveOrReport("Your deletion")
             afterCommit?()
         }
         timeoutTask = Task { @MainActor [weak self] in

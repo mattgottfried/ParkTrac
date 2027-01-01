@@ -82,36 +82,35 @@ UI tests launch with made-up records: `-demoData empty|typical|large`. They live
 debug builds on a simulator (`Passholder/Services/DemoData.swift`). The real store isn't opened.
 
 Before this branch the unit tests didn't compile (`CommunityHistoryTests` called main-actor code), so
-there is no passing baseline to compare with. Four older tests were also wrong; their fixes are copied
-from the default branch (f26267e), so they merge cleanly.
+there is no passing baseline to compare with. Four older tests were also wrong; the reliability work
+fixed those.
 
 ## Merging with the other branches
 
-Order: reliability (`claude/dazzling-fermat-6jzua5`), then this branch, then the passholder tools
-(`codex/passholder-tools`).
+Order: reliability, then this branch, then the passholder tools (`codex/passholder-tools`).
 
-**Reliability.** It reached the default branch on Jan 1, 2027 (00ab33e), after this branch started.
-This branch hasn't taken it in yet. Eight files conflict in a trial merge (`git merge-tree`), none of
-them in `Passholder/`:
+**Reliability.** Taken into this branch on Jan 1, 2027 (the default branch at 00ab33e). Eight files
+conflicted, none in `Passholder/`:
 
-| File | Do this |
+| File | Kept |
 |---|---|
-| `ContentView.swift` | Keep this branch's. Add `UnsavedChangesBanner()` under `StorageWarningBanner()` |
-| `Views/Settings/PassSavingsView.swift` | Keep this branch's. The screen it fixes is gone; `Passholder/Passes/` replaces it |
-| `Views/Settings/RenewPassSheet.swift` | Keep reliability's. `onRenew` throws in both; check that `PassDetailView` still passes a throwing closure |
-| `Views/Settings/SettingsView.swift` | Keep both: this branch's Resort and Look sections and Done button, and reliability's alert status, storage details and parking-sharing question |
-| `Views/Stats/SpendingView.swift` | Keep this branch's. Saving and its errors are in `PurchaseLogView` now |
-| `Services/PersistenceController.swift` | Keep reliability's. Move the demo-data check (debug builds on a simulator only) into `opened`, ahead of `StorageOpener().open()` |
-| `CLAUDE.md` | One line, the list of what the tests cover: join the two |
-| `TestFlight/WhatToTest.en-US.txt` | Keep this branch's ending and add reliability's checks above it; 4,000 characters at most |
+| `ContentView.swift` | This branch's layout, with `UnsavedChangesBanner()` under `StorageWarningBanner()` |
+| `Views/Settings/PassSavingsView.swift` | This branch's. The screen reliability fixed is replaced by `Passholder/Passes/`, which has the same behavior |
+| `Views/Settings/RenewPassSheet.swift` | Reliability's alert. The sheet stays open if the old pass year can't be saved |
+| `Views/Settings/SettingsView.swift` | Both: Resort, Look and Done from here; alert status, storage details and save failures from there |
+| `Views/Stats/SpendingView.swift` | This branch's. Saving and its errors are in `PurchaseLogView` |
+| `Services/PersistenceController.swift` | Reliability's, with the demo-data check (debug builds on a simulator only) ahead of `StorageOpener().open()` |
+| `CLAUDE.md`, `TestFlight/WhatToTest.en-US.txt` | Joined. Build 00ab33e is already on TestFlight, so its notes aren't repeated |
 
-Afterwards:
+Then the new screens were moved onto reliability's way of saving (`docs/reliability-integration.md`):
 
-- `ActivityLogger.insert` can call reliability's `insertAndSave`. Until then it saves, and removes the
-  record again if that fails, on its own.
-- `ReturnTimeLogger.log` and friends throw there. This branch doesn't call them from new code.
-- `LiveUpdates` (this branch) runs everything that used to follow a refresh in `ParkMapView`.
-  A change to that list belongs in `LiveUpdates.afterRefresh()` now.
+- Everything in `Passholder/` saves with `RecordSaving.save`. `ActivityLogger.SaveError` carries the
+  original error, so a full iPhone gets its own advice.
+- Undo, and a change to someone's pass, have no form left open. They report to `SaveFailureCenter`,
+  which shows the banner with Try Again.
+- Siri says so, and logs nothing, when the real data couldn't be opened.
+- `LiveUpdates.afterRefresh()` runs everything that used to follow a refresh in `ParkMapView`.
+  Changes to that list belong there.
 
 **Passholder tools.** Use these instead of building a second version:
 

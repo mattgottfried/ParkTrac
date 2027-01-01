@@ -24,7 +24,7 @@ struct RenewPassSheet: View {
     @State private var expiry = Date()
     @State private var tierRaw = ""
     @State private var epic = false
-    @State private var saveFailed = false
+    @State private var saveFailure: SaveFailure?
 
     var body: some View {
         NavigationStack {
@@ -76,12 +76,7 @@ struct RenewPassSheet: View {
             }
         }
         .presentationDetents([.medium])
-        .alert("Your pass wasn't saved", isPresented: $saveFailed) {
-            Button("Try Again") { save() }
-            Button("Not Now", role: .cancel) {}
-        } message: {
-            Text("What you entered is still here.")
-        }
+        .saveFailureAlert($saveFailure)
     }
 
     private func save() {
@@ -89,7 +84,7 @@ struct RenewPassSheet: View {
             try onRenew(Double(costText) ?? 0, expiry, tierRaw, epicChoice == nil ? nil : epic)
             dismiss()
         } catch {
-            saveFailed = true
+            saveFailure = SaveFailure("Your pass", error) { save() }
         }
     }
 }

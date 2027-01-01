@@ -27,6 +27,7 @@ struct RideDetailSheet: View {
     @State private var showAddToPlanSheet = false
     @State private var showToast = false
     @State private var toastMessage = ""
+    @State private var saveFailure: SaveFailure?
 
     /// The database picks out the few logs this sheet needs — loading every ride ever logged
     /// made it slow to open
@@ -112,12 +113,7 @@ struct RideDetailSheet: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    Button {
-                        let start = ReturnTimeLogger.logAccessPassNow(
-                            pass, rideId: ride.id, rideName: ride.name, parkName: parkName,
-                            resort: parkGroup, postedWait: ride.waitMinutes, context: context)
-                        flashToast("\(pass.label) logged — return \(start.formatted(date: .omitted, time: .shortened))")
-                    } label: {
+                    Button { logAccessPass(pass) } label: {
                         Label(pass.isBookedInApp ? "I Booked It" : "I Got a Time", systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
@@ -215,11 +211,17 @@ struct RideDetailSheet: View {
                                 wasGoodTimeDeal: GoodTimeService.shared.deal(for: ride.id) != nil,
                                 wasNearRopeDrop: isNearRopeDrop
                             )
-                            context.insert(log)
-                            try? context.save()
+                            do {
+                                try context.insertAndSave(log)
+                            } catch {
+                                saveFailure = SaveFailure("Your ride", error,
+                                                          hint: "The timer is still running. Tap Done Waiting to try again.")
+                                return false
+                            }
                             RideMilestoneService.checkMilestones(rideId: ride.id, rideName: ride.name,
                                                                  resort: parkGroup.rawValue, context: context)
                             flashToast("Saved! Posted: \(posted)m · Actual: \(actualMins)m")
+                            return true
                         }
                     )
                 }
@@ -267,6 +269,18 @@ struct RideDetailSheet: View {
         }
         .sheet(isPresented: $showAddToPlanSheet) {
             AddPlanItemView(resort: parkGroup.rawValue, prefillRide: ride, prefillPark: parkName)
+        }
+        .saveFailureAlert($saveFailure)
+    }
+
+    private func logAccessPass(_ pass: AccessPass) {
+        do {
+            let start = try ReturnTimeLogger.logAccessPassNow(
+                pass, rideId: ride.id, rideName: ride.name, parkName: parkName,
+                resort: parkGroup, postedWait: ride.waitMinutes, context: context)
+            flashToast("\(pass.label) logged — return \(start.formatted(date: .omitted, time: .shortened))")
+        } catch {
+            saveFailure = SaveFailure("Your return time", error, hint: "") { logAccessPass(pass) }
         }
     }
 
@@ -411,7 +425,12 @@ struct RideDetailSheet: View {
                     Spacer()
                     Button("Cancel") {
                         alert.isActive = false
-                        try? context.save()
+                        do {
+                            try RecordSaving.save(context)
+                        } catch {
+                            alert.isActive = true   // still set, so don't say otherwise
+                            saveFailure = SaveFailure("Your change", error, hint: "The alert is still on.")
+                        }
                         InstantAlertsService.shared.watchesChanged()
                     }
                     .font(.caption)
@@ -574,6 +593,7 @@ struct LogRideSheet: View {
     @State private var saved = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoImage: UIImage?
+    @State private var saveFailure: SaveFailure?
 
     private var isNearRopeDrop: Bool {
         guard let park = viewModel.currentParks.first(where: { $0.id == ride.parkId }) else { return false }
@@ -665,6 +685,7 @@ struct LogRideSheet: View {
                     .animation(.spring(response: 0.4), value: saved)
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
         .onChange(of: photoItem) { _, newItem in
             Task {
@@ -688,8 +709,12 @@ struct LogRideSheet: View {
             wasGoodTimeDeal: GoodTimeService.shared.deal(for: ride.id) != nil,
             wasNearRopeDrop: isNearRopeDrop
         )
-        context.insert(log)
-        try? context.save()
+        do {
+            try context.insertAndSave(log)
+        } catch {
+            saveFailure = SaveFailure("Your ride", error) { saveLog() }
+            return
+        }
         RideMilestoneService.checkMilestones(rideId: ride.id, rideName: ride.name, resort: resort, context: context)
 
         withAnimation { saved = true }

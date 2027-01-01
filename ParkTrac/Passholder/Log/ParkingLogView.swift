@@ -125,7 +125,7 @@ struct ParkingLogView: View {
                 try ActivityLogger.updatePurchase(editing, with: draft, in: context)
                 LogCenter.shared.didSave("Parking updated", detail: kind.rawValue) {
                     before.restore(editing)
-                    try context.save()
+                    try RecordSaving.save(context)
                 }
             } else {
                 let model = try ActivityLogger.savePurchase(draft, in: context)
@@ -229,7 +229,7 @@ struct SavingLogView: View {
                 try ActivityLogger.updateSaving(editing, with: draft, in: context)
                 LogCenter.shared.didSave("Savings updated", detail: name) {
                     before.restore(editing)
-                    try context.save()
+                    try RecordSaving.save(context)
                 }
             } else {
                 let model = try ActivityLogger.saveSaving(draft, in: context)

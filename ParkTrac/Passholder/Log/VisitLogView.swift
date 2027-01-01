@@ -299,7 +299,7 @@ private struct VisitForm: View {
                 try ActivityLogger.updateVisit(editing, with: entry, in: context)
                 LogCenter.shared.didSave("Visit updated", detail: draft.park) {
                     before.restore(editing)
-                    try context.save()
+                    try RecordSaving.save(context)
                 }
             } else {
                 try draft.save(store: store, prefs: prefs, in: context)

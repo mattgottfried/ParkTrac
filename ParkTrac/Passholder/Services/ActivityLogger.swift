@@ -6,12 +6,15 @@ import SwiftData
 /// and a retry can't add a second one.
 @MainActor
 enum ActivityLogger {
-    struct SaveError: LocalizedError {
-        var errorDescription: String? { "Couldn't save. What you entered is still here — try again." }
+    struct SaveError: LocalizedError, CustomNSError {
+        let underlying: any Error
+        var errorDescription: String? { SaveFailure("This entry", underlying).message }
+        /// So `SaveFailure` can still find a full disk underneath
+        var errorUserInfo: [String: Any] { [NSUnderlyingErrorKey: underlying as NSError] }
     }
 
     typealias Saver = (ModelContext) throws -> Void
-    nonisolated static let defaultSaver: Saver = { try $0.save() }
+    nonisolated static let defaultSaver: Saver = { try RecordSaving.save($0) }
 
     // MARK: Visits
 
@@ -48,7 +51,7 @@ enum ActivityLogger {
         model.entryId = entryId   // editing doesn't make it a new entry
         do { try saver(context) } catch {
             before.restore(model)
-            throw SaveError()
+            throw SaveError(underlying: error)
         }
     }
 
@@ -87,7 +90,7 @@ enum ActivityLogger {
         model.entryId = entryId
         do { try saver(context) } catch {
             before.restore(model)
-            throw SaveError()
+            throw SaveError(underlying: error)
         }
     }
 
@@ -134,7 +137,7 @@ enum ActivityLogger {
         model.entryId = entryId
         do { try saver(context) } catch {
             before.restore(model)
-            throw SaveError()
+            throw SaveError(underlying: error)
         }
     }
 
@@ -164,14 +167,14 @@ enum ActivityLogger {
         for model in models { context.insert(model) }
         do { try saver(context) } catch {
             for model in models { context.delete(model) }
-            throw SaveError()
+            throw SaveError(underlying: error)
         }
     }
 
     /// Takes back something just saved.
     static func remove(_ models: [any PersistentModel], in context: ModelContext, saver: Saver = defaultSaver) throws {
         for model in models where model.modelContext != nil { context.delete(model) }
-        do { try saver(context) } catch { throw SaveError() }
+        do { try saver(context) } catch { throw SaveError(underlying: error) }
     }
 
     private static func visits(entryId: String, in context: ModelContext) -> [VisitSaving] {

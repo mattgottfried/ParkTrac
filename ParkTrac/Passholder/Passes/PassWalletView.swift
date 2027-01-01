@@ -11,7 +11,7 @@ struct PassWalletView: View {
     @State private var years: [PassYearResult] = []
     @State private var showsAddPerson = false
     @State private var personName = ""
-    @State private var saveFailed = false
+    @State private var saveFailure: SaveFailure?
 
     var body: some View {
         let current = years.filter(\.pass.isCurrent)
@@ -69,12 +69,7 @@ struct PassWalletView: View {
         } message: {
             Text("They join your party, with their own pass, price and savings.")
         }
-        .alert("Couldn't Add \(personName)", isPresented: $saveFailed) {
-            Button("Try Again") { addPerson() }
-            Button("Cancel", role: .cancel) { personName = "" }
-        } message: {
-            Text("Something went wrong while saving.")
-        }
+        .saveFailureAlert($saveFailure)
     }
 
     private var addMenu: some View {
@@ -130,11 +125,10 @@ struct PassWalletView: View {
         case .seaworld:  guest.hasSeaWorldPass = true
         }
         do {
-            try context.save()
+            try RecordSaving.save(context)
             open(resort, PassHolders.guestKey(guest.name))
         } catch {
-            personName = guest.name
-            saveFailed = true
+            saveFailure = SaveFailure("\(guest.name)'s pass", error, hint: "") { start(guest) }
         }
     }
 
@@ -152,7 +146,7 @@ struct PassWalletView: View {
             personName = ""
             open(appState.selectedResort, PassHolders.guestKey(name))
         } catch {
-            saveFailed = true
+            saveFailure = SaveFailure(name, error, hint: "") { addPerson() }
         }
     }
 }

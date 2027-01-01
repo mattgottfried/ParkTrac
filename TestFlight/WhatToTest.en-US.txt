@@ -27,9 +27,8 @@ Works differently now:
 • The app no longer asks which resort at every launch. It opens on the one you're at. You can turn the question back on in Settings.
 • Light or dark now follows your iPhone. Settings > Look can put back the old way, where each resort had its own.
 
-FASTER — from the last round, if you haven't checked yet:
-• Switching tabs, scrolling the ride list, dragging the panel and moving the map should feel smooth, also right as the waits refresh.
-• Ride pins, strips above the ride list, Park Bingo, sorting and filters should work as before.
-• Your live plan: Done and Skip here and on the Lock Screen.
+WITH THE LAST BUILD'S CHANGES — saving, alerts and storage work as in the build before this one, now with the new screens:
+• If something can't be saved (for example, your iPhone is full), you're told, what you typed stays, and you can try again. That now covers visits, purchases and passes too.
+• Settings > Instant Alerts and Settings > About should look right, with iCloud Sync on.
 
 If something looks wrong, tell me the screen, what you tapped, and what you expected. For a wrong total, the number you got and the one you expected help most.

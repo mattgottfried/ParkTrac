@@ -63,6 +63,35 @@ final class ActivityLoggerTests: XCTestCase {
         XCTAssertEqual(try count(PurchaseLog.self), 1)
     }
 
+    /// The app-wide way of saving is the one used, and a full iPhone is recognized underneath
+    func testAFullDiskIsExplained() throws {
+        let diskFull = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        try RecordSaving.$simulatedFailure.withValue(diskFull) {
+            XCTAssertThrowsError(try ActivityLogger.savePurchase(dinner(), in: context)) { error in
+                XCTAssertTrue(SaveFailure.isStorageFull(error))
+                XCTAssertTrue(error.localizedDescription.contains("out of storage"), error.localizedDescription)
+            }
+        }
+        XCTAssertEqual(try count(PurchaseLog.self), 0)
+    }
+
+    func testAnUndoThatCannotBeSavedSaysSoAndCanBeRetried() throws {
+        let saved = try ActivityLogger.savePurchase(dinner(), in: context)
+        var isFull = true
+        LogCenter.shared.didSave("Saved", detail: "") { [context] in
+            try ActivityLogger.remove([saved], in: context) { context in
+                if isFull { throw DiskFull() }
+                try context.save()
+            }
+        }
+        LogCenter.shared.undo()
+        XCTAssertEqual(SaveFailureCenter.shared.current?.title, "Your undo wasn't saved")
+        isFull = false
+        SaveFailureCenter.shared.retry()
+        XCTAssertNil(SaveFailureCenter.shared.current)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<PurchaseLog>()), 0)
+    }
+
     func testFailedEditPutsTheOldValuesBack() throws {
         let saved = try ActivityLogger.savePurchase(dinner(), in: context)
         var edit = PurchaseDraft(editing: saved, legacyRate: 0)

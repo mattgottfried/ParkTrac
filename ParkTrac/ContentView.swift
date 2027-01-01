@@ -20,6 +20,8 @@ struct ContentView: View {
             if PersistenceController.storageMode == .inMemory {
                 StorageWarningBanner()
             }
+            UnsavedChangesBanner()
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             TodayBlockOutBanner(appState: appState)
             ReturnTimeBanner()
             if appState.activeTimerRideId != nil {
@@ -104,16 +106,6 @@ struct ContentView: View {
             ResortPickerSheet(appState: appState)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
-        }
-        .alert(log.problem == .pass ? "Pass Not Saved" : "Couldn't Undo",
-               isPresented: Binding(get: { log.problem != nil }, set: { if !$0 { log.problem = nil } }),
-               presenting: log.problem) { _ in
-            Button("OK") {}
-        } message: { problem in
-            switch problem {
-            case .undo: Text("The entry is still saved. You can change or delete it in Activity.")
-            case .pass: Text("Your change is still showing but isn't stored yet. Open the pass and go back to try again.")
-            }
         }
     }
 

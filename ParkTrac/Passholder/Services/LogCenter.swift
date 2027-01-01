@@ -99,9 +99,6 @@ final class LogCenter {
     }
 
     private(set) var saved: Saved?
-    /// Something couldn't be saved after its screen had closed. `ContentView` shows it.
-    enum Problem { case undo, pass }
-    var problem: Problem?
     @ObservationIgnored private var undoAction: (() throws -> Void)?
     @ObservationIgnored private var timeout: Task<Void, Never>?
 
@@ -127,10 +124,21 @@ final class LogCenter {
         }
     }
 
+    @MainActor
     func undo() {
-        let action = undoAction
+        guard let action = undoAction else { return }
         dismiss()
-        do { try action?() } catch { problem = .undo }
+        attemptUndo(action)
+    }
+
+    @MainActor
+    private func attemptUndo(_ action: @escaping () throws -> Void) {
+        do { try action() } catch {
+            // The app-wide banner offers Try Again
+            SaveFailureCenter.shared.report(
+                SaveFailure("Your undo", error, hint: "The change is waiting to be saved.") { [self] in attemptUndo(action) },
+                isWaitingToSave: true)
+        }
     }
 
     func dismiss() {
