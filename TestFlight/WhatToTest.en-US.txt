@@ -10,11 +10,11 @@ Where things went:
 Please try:
 • Log a visit. Tap Log, check the park and amount, tap Log Visit. Is the suggested park right? Is the ticket value what you'd expect?
 • Visit a second park the same day. It should add no second ticket.
-• Log lunch. Type the amount, check the discount, save. Was the discount right on your receipt?
+• Log lunch. Type the amount, pick the restaurant, check the discount, save. Was the discount right on your receipt?
 • Undo, right after saving.
 • Savings: do the totals look right for each pass? Tap any total to see what's in it.
 • My Trips > Activity: find an old purchase, fix it, and check the totals change.
-• Savings > Passes: open yours and Heather's. Check price, tier and expiry.
+• Savings > Passes: open each person's. Check price, tier and expiry.
 • Scan a receipt from the purchase form (Tax, tip, date and more).
 • Add the Quick Log widget, or the Log Visit button in Control Center.
 • Say "Log my visit to EPCOT in ThrillTrack" or "Log a dining purchase in ThrillTrack".
@@ -22,7 +22,10 @@ Please try:
 
 Works differently now:
 • Savings are split into confirmed (on your receipt) and estimated. Older purchases count as estimated until you confirm them.
-• Each purchase keeps the discount it had. Changing your pass later no longer changes old savings.
+• Each purchase keeps the discount it had. Changing or removing a pass no longer changes old savings, and editing or refunding an estimated one leaves it estimated.
+• The suggested discount now depends on the restaurant or shop, from Disney's and Universal's own lists (read January 1, 2027). Some places only give it at lunch, and the form says so. If a shop isn't on the list, it tells you it isn't sure.
+• If one of you already logged a park today, logging it for both adds only the other person.
+• "On Pace For" is worked out for each pass from its own start, then added up. It waits until every pass has a month of use.
 • Spending's "This Trip" used to add up every purchase ever. It now counts only the current trip.
 • The app no longer asks which resort at every launch. It opens on the one you're at. You can turn the question back on in Settings.
 • Light or dark now follows your iPhone. Settings > Look can put back the old way, where each resort had its own.

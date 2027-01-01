@@ -30,7 +30,7 @@ a sidebar (iPadOS 18 and later).
 | Lightning Lane watches, wait alerts, reopen watches | ride sheet | Parks → ride sheet |
 | DAS / AAP / RAP returns | ride sheet, My Day | the same; also on Home → Coming Up |
 | Car locator | Wait Times, My Day | Parks, My Day |
-| Resort switch | Wait Times, Settings, every banner | the resort button on Home, Savings, My Trips, Quick Log and Parks; Profile |
+| Resort switch | Wait Times, Settings, every banner | the resort button at the top of Home, My Trips, Quick Log and the ride form, and on Parks; Profile. Savings has its own resort filter, since it can show them all |
 | Blockout, return-time and wait-timer banners | above the tabs | above the tabs |
 | Live plan (Next Up) | Wait Times, My Day | Parks, My Day, My Trips |
 | Smart Planner, Rope Drop Plan, Add to My Day, guests, budget pacing | My Day | My Trips → My Day |
