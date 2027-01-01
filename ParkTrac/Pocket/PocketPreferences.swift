@@ -116,8 +116,8 @@ final class PocketPreferences {
         static let highContrast = "pocketHighContrast"
         static let showsBar = "pocketShowsBar"
         static let setupDone = "pocketSetupDone"
-        static let arrivedAt = "pocketArrivedAt"
-        static let endedOn = "pocketEndedOn"
+        static let arrivals = "pocketArrivals"
+        static let ends = "pocketEnds"
         static let barOpen = "pocketBarOpen"
         static let passColors = "pocketPassColors"
     }
@@ -131,9 +131,9 @@ final class PocketPreferences {
     var isBarOpen: Bool { didSet { store.set(isBarOpen, forKey: Key.barOpen) } }
     /// Setup was finished or skipped
     var setupDone: Bool { didSet { store.set(setupDone, forKey: Key.setupDone) } }
-    /// "I'm Here", and "End Visit", for the day bar
-    var arrivedAt: Date? { didSet { store.set(arrivedAt, forKey: Key.arrivedAt) } }
-    var endedOn: Date? { didSet { store.set(endedOn, forKey: Key.endedOn) } }
+    /// "I'm Here" and "End Visit" by resort, for the day bar. Only today's count.
+    private(set) var arrivals: [String: Date] { didSet { store.set(arrivals, forKey: Key.arrivals) } }
+    private(set) var ends: [String: Date] { didSet { store.set(ends, forKey: Key.ends) } }
     /// Wallet card color by card id; absent = the resort's own
     var passColors: [String: String] { didSet { store.set(passColors, forKey: Key.passColors) } }
 
@@ -147,8 +147,19 @@ final class PocketPreferences {
         showsBar = store.object(forKey: Key.showsBar) as? Bool ?? true
         isBarOpen = store.bool(forKey: Key.barOpen)
         setupDone = store.bool(forKey: Key.setupDone)
-        arrivedAt = store.object(forKey: Key.arrivedAt) as? Date
-        endedOn = store.object(forKey: Key.endedOn) as? Date
+        arrivals = store.dictionary(forKey: Key.arrivals) as? [String: Date] ?? [:]
+        ends = store.dictionary(forKey: Key.ends) as? [String: Date] ?? [:]
         passColors = store.dictionary(forKey: Key.passColors) as? [String: String] ?? [:]
+    }
+
+    func arrive(at resort: String, now: Date = .now) {
+        ends[resort] = nil
+        arrivals[resort] = now
+    }
+
+    /// Hides the day bar for the rest of the day at this resort
+    func endVisit(at resort: String, now: Date = .now) {
+        arrivals[resort] = nil
+        ends[resort] = now
     }
 }

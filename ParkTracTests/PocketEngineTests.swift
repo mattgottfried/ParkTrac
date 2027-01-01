@@ -513,12 +513,15 @@ final class PocketEngineTests: XCTestCase {
         first.hidesAmounts = true
         first.layout.preset = .minimal
         first.passColors["a"] = "teal"
-        first.endedOn = at(2027, 1, 1)
+        first.arrive(at: disney, now: at(2027, 1, 1, 9))
+        first.arrive(at: universal, now: at(2027, 1, 1, 15))
+        first.endVisit(at: disney, now: at(2027, 1, 1, 14))
         let second = PocketPreferences(store: store)
         XCTAssertTrue(second.hidesAmounts)
         XCTAssertEqual(second.layout.preset, .minimal)
         XCTAssertEqual(second.passColors, ["a": "teal"])
-        XCTAssertEqual(second.endedOn, at(2027, 1, 1))
+        XCTAssertEqual(second.arrivals, [universal: at(2027, 1, 1, 15)])
+        XCTAssertEqual(second.ends, [disney: at(2027, 1, 1, 14)])
         store.removePersistentDomain(forName: "PocketEngineTests")
     }
 }

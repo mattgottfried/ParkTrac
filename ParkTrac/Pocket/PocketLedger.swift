@@ -156,7 +156,7 @@ struct PocketRates: Equatable {
 
 /// Saved records as plain values, so totals, calendars and records can be worked out (and tested)
 /// without a database. `ref` is the record's place in the list it was read from.
-struct PocketVisit: Equatable, Identifiable {
+struct PocketVisit: Hashable, Identifiable {
     let ref: Int
     let date: Date
     let resort: String
@@ -178,7 +178,7 @@ struct PocketVisit: Equatable, Identifiable {
     var value: Double { gateTotal + parkingTotal }
 }
 
-struct PocketPurchase: Equatable, Identifiable {
+struct PocketPurchase: Hashable, Identifiable {
     let ref: Int
     let date: Date
     let resort: String
@@ -196,7 +196,7 @@ struct PocketPurchase: Equatable, Identifiable {
     var id: Int { ref }
 }
 
-struct PocketRide: Equatable, Identifiable {
+struct PocketRide: Hashable, Identifiable {
     let ref: Int
     let date: Date
     let resort: String

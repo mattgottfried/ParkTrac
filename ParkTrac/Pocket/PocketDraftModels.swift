@@ -22,6 +22,9 @@ struct PocketPurchaseDraft: Equatable {
     /// Tax, tip and items without the discount. Saved apart, so they never inflate the discount.
     var extras: Decimal { quote?.extras ?? 0 }
 
+    /// Ends the note of that second record
+    static let extrasNote = "Tax, tip and full-price items"
+
     static func at(_ place: PocketPlace, resort: ParkGroup, date: Date? = nil) -> PocketPurchaseDraft {
         PocketPurchaseDraft(resort: resort, category: place.category, place: place.name, eligible: place.eligible, date: date)
     }
@@ -90,7 +93,9 @@ enum PocketSuggestions {
 
     /// Most bought first, then most recent. Things bought once are left out.
     static func frequent(_ purchases: [PocketPurchase], resort: String, limit: Int = 6) -> [Frequent] {
-        Dictionary(grouping: purchases.filter { $0.resort == resort && !$0.place.isEmpty && $0.amount > 0 }) {
+        Dictionary(grouping: purchases.filter {
+            $0.resort == resort && !$0.place.isEmpty && $0.amount > 0 && !$0.place.hasSuffix(PocketPurchaseDraft.extrasNote)
+        }) {
             "\($0.category)|\($0.place.lowercased())"
         }
         .values
@@ -109,6 +114,8 @@ enum PocketSuggestions {
         guard visits.isEmpty else { return nil }
         let lastRide = today?.rides.filter { $0.resort == resort.rawValue }.max { $0.date < $1.date }
         guard let park = lastRide?.park.nonEmpty ?? atPark?.nonEmpty else { return nil }
+        // A separate booking, not something a pass covers
+        if PocketRecords.park(in: park) == "Discovery Cove" { return nil }
         return PocketVisitDraft(resort: resort, park: park,
                           hint: lastRide == nil ? "You're at \(park) now." : "You logged \(lastRide?.name ?? "a ride") at \(park) today.")
     }
