@@ -111,7 +111,7 @@ index 88ef208..8e9eba0 100644
          .cardStyle(padding: 6)
      }
 diff --git a/ParkTrac/Pocket/PocketCatalog.swift b/ParkTrac/Pocket/PocketCatalog.swift
-index 5924ae1..52b3a12 100644
+index 5924ae1..cd1f21f 100644
 --- a/ParkTrac/Pocket/PocketCatalog.swift
 +++ b/ParkTrac/Pocket/PocketCatalog.swift
 @@ -13,49 +13,23 @@ enum PocketCatalog {
@@ -173,6 +173,15 @@ index 5924ae1..52b3a12 100644
          }
      }
  
+@@ -66,7 +40,7 @@ enum PocketCatalog {
+                         eligible: isEligible(location: name, park: park, category: category, resort: resort.rawValue) ?? false,
+                         kind: kind)
+         }
+-        let food = allSeedRestaurants.filter { $0.resort == resort.rawValue }
++        let food = allFoodPlaces.filter { $0.resort == resort.rawValue }
+             .map { place($0.name, park: $0.park, category: "Food", kind: $0.category) }
+         let stores = PlaceDirectory.shops(resort: resort.rawValue).sorted { $0.key < $1.key }
+             .flatMap { park, names in names.map { place($0, park: park, category: "Merchandise") } }
 diff --git a/ParkTrac/Services/DeepLinkRouter.swift b/ParkTrac/Services/DeepLinkRouter.swift
 index e87a7e9..aa4fd35 100644
 --- a/ParkTrac/Services/DeepLinkRouter.swift
