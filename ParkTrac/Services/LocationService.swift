@@ -29,6 +29,13 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// For screens that only use location if it's already allowed; never asks
+    func startIfAllowed() {
+        if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+            manager.startUpdatingLocation()
+        }
+    }
+
     func stop() {
         manager.stopUpdatingLocation()
     }

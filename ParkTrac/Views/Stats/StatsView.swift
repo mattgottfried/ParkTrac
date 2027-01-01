@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct StatsView: View {
+    /// Pushed onto another screen's stack
+    var embedded = false
     @Environment(AppState.self) private var appState
     @Query(sort: \BucketRestaurant.name) private var allRestaurants: [BucketRestaurant]
     @Query(sort: \HotelStay.hotelName)   private var allHotels: [HotelStay]
@@ -14,7 +16,7 @@ struct StatsView: View {
 
     var body: some View {
         let stats = StatsFigures(restaurants: allRestaurants, hotels: allHotels, rideLogs: allRideLogs, resort: resort)
-        NavigationStack {
+        StackUnlessEmbedded(embedded: embedded) {
             ScrollView {
                 VStack(spacing: 16) {
 
@@ -152,13 +154,6 @@ struct StatsView: View {
             }
             .background(Theme.canvas.ignoresSafeArea())
             .navigationTitle("Stats")
-            // Opened by thrilltrack://dining (e.g. the dining Live Activity)
-            .navigationDestination(isPresented: Binding(
-                get: { DeepLinkRouter.shared.showDining },
-                set: { DeepLinkRouter.shared.showDining = $0 }
-            )) {
-                MyDiningView()
-            }
             .navigationBarTitleDisplayMode(.large)
         }
     }
@@ -325,7 +320,7 @@ struct StatsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(hasAnyPass
                     ? "See if your annual pass has paid for itself yet"
-                    : "Set up a pass in Settings to start tracking")
+                    : "Add a pass to start tracking")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

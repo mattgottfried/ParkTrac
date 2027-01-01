@@ -2,85 +2,47 @@ import SwiftUI
 import CoreLocation
 
 enum AppTab: Hashable {
-    case waitTimes, myDay, bucketList, stats, settings
+    case home, parks, log, savings, trips
 }
 
 struct ContentView: View {
     @State private var appState = AppState()
     @State private var waitTimesVM = WaitTimesViewModel()
-    @State private var selectedTab: AppTab = .waitTimes
     /// Launch screen: pick a resort while wait times start loading underneath
     @State private var showLaunchPicker = LaunchResort.shouldAsk
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
     @Environment(\.scenePhase) private var scenePhase
-    private var router: DeepLinkRouter { .shared }
-
-    /// Tab selection that also reports a tap on the tab that's already selected.
-    private var tabSelection: Binding<AppTab> {
-        Binding(
-            get: { selectedTab },
-            set: { tab in
-                if tab == selectedTab, tab == .waitTimes {
-                    router.waitTimesReselectCount += 1
-                }
-                selectedTab = tab
-            }
-        )
-    }
+    @Bindable private var router = DeepLinkRouter.shared
+    @Bindable private var log = LogCenter.shared
 
     var body: some View {
         VStack(spacing: 0) {
             if PersistenceController.storageMode == .inMemory {
                 StorageWarningBanner()
             }
-            ResortBannerView(appState: appState)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             TodayBlockOutBanner(appState: appState)
             ReturnTimeBanner()
             if appState.activeTimerRideId != nil {
                 WaitTimerBanner(appState: appState)
             }
-            Divider()
 
-            TabView(selection: tabSelection) {
-                TabRoot { ParkMapView() }.equatable()
-                    .tabItem {
-                        Label("Wait Times", systemImage: "clock.fill")
-                    }
-                    .tag(AppTab.waitTimes)
-
-                TabRoot { DayPlannerView() }.equatable()
-                    .tabItem {
-                        Label("My Day", systemImage: "list.bullet.clipboard")
-                    }
-                    .tag(AppTab.myDay)
-
-                TabRoot { BucketListView() }.equatable()
-                    .tabItem {
-                        Label("Bucket List", systemImage: "checklist")
-                    }
-                    .tag(AppTab.bucketList)
-
-                TabRoot { StatsView() }.equatable()
-                    .tabItem {
-                        Label("Stats", systemImage: "chart.bar.fill")
-                    }
-                    .tag(AppTab.stats)
-
-                TabRoot { SettingsView() }.equatable()
-                    .tabItem {
-                        Label("Settings", systemImage: "gearshape.fill")
-                    }
-                    .tag(AppTab.settings)
-            }
-            .preferredColorScheme(appState.selectedResort.theme.preferredColorScheme)
-            .tint(Theme.accent)
+            MainTabs()
+                .preferredColorScheme(appearance.scheme(for: appState.selectedResort))
+                .tint(Theme.accent)
+        }
+        .background {
+            SavingsFeed(store: .shared)
+            LiveUpdates(isLive: router.tab == .home || router.tab == .parks)
         }
         .overlay(alignment: .bottom) {
             // Sits just above the tab bar
-            UndoToast()
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .padding(.bottom, 60)
-                .animation(.spring(duration: 0.3), value: UndoDeleteCenter.shared.message)
+            VStack(spacing: 8) {
+                SavedToast()
+                UndoToast()
+                    .animation(.spring(duration: 0.3), value: UndoDeleteCenter.shared.message)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .padding(.bottom, 60)
         }
         .overlay {
             if showLaunchPicker && appState.hasCompletedOnboarding {
@@ -93,6 +55,12 @@ struct ContentView: View {
         }
         // Onboarding already asked for the resort — don't show the launch picker right after it
         .onChange(of: appState.hasCompletedOnboarding) { _, done in if done { showLaunchPicker = false } }
+        .onAppear {
+            // Not asking? Then open on the resort you're at, if the phone already knows
+            guard !showLaunchPicker, appState.hasCompletedOnboarding else { return }
+            let here = LaunchResort.suggested(last: appState.selectedResort, location: LaunchResort.lastLocation)
+            if here != appState.selectedResort { appState.selectedResort = here }
+        }
         .onOpenURL { url in router.open(url: url) }
         // `initial: true` catches a link that arrived before this view existed (cold launch)
         .onChange(of: router.pending, initial: true) { _, link in
@@ -114,8 +82,20 @@ struct ContentView: View {
             OnboardingView()
                 .environment(appState)
         }
+        .sheet(item: $log.request) { request in
+            QuickLogSheet(request: request)
+                .tint(Theme.accent)
+                .environment(appState)
+                .environment(waitTimesVM)
+        }
+        .sheet(isPresented: $router.showSettings) {
+            SettingsView()
+                .tint(Theme.accent)
+                .environment(appState)
+                .environment(waitTimesVM)
+        }
         // Car locator — from the map, My Day, the car pin or thrilltrack://parking
-        .sheet(isPresented: Binding(get: { router.showParking }, set: { router.showParking = $0 })) {
+        .sheet(isPresented: $router.showParking) {
             ParkingSheet(resort: appState.selectedResort)
                 .environment(appState)
                 .environment(waitTimesVM)
@@ -125,39 +105,136 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .alert("Couldn't Undo", isPresented: $log.undoFailed) {
+            Button("OK") {}
+        } message: {
+            Text("The entry is still saved. You can change or delete it in Activity.")
+        }
     }
 
     private func handle(_ link: DeepLink) {
         // Opened from a notification, Siri, a Home Screen shortcut or a link — go straight there
         showLaunchPicker = false
+        if link != .settings { router.showSettings = false }
         switch link {
         case .waitTimes:
-            selectedTab = .waitTimes
+            router.tab = .parks
         case .ride(let id):
-            selectedTab = .waitTimes
+            router.tab = .parks
             router.pendingRideId = id
         case .activeTimer:
-            selectedTab = .waitTimes
+            router.tab = .parks
             router.pendingRideId = appState.activeTimerRideId
         case .plan:
-            selectedTab = .myDay
+            router.show(.myDay, in: .trips)
         case .dining:
-            selectedTab = .stats
-            router.showDining = true
+            router.show(.dining, in: .trips)
         case .settings:
-            selectedTab = .settings
+            router.showSettings = true
         case .bucketList:
-            selectedTab = .bucketList
+            router.show(.bucketList, in: .trips)
         case .parking:
             router.showParking = true
         case .planner:
-            selectedTab = .myDay
+            router.show(.myDay, in: .trips)
             router.showSmartPlanner = true
+        case .home:
+            router.show(nil, in: .home)
+        case .savings:
+            router.show(nil, in: .savings)
+        case .passes:
+            router.show(.passes, in: .savings)
+        case .activity:
+            router.show(.activity(ActivityFilter()), in: .savings)
+        case .log(let action):
+            log.open(action)
         }
     }
 }
 
-// MARK: - Tab root
+// MARK: - Tabs
+
+private struct MainTabs: View {
+    @Bindable private var router = DeepLinkRouter.shared
+
+    /// Tab selection that also reports a tap on the tab that's already selected.
+    private var selection: Binding<AppTab> {
+        Binding(get: { router.tab }, set: { tab in
+            if tab == router.tab { reselected(tab) }
+            router.tab = tab
+        })
+    }
+
+    var body: some View {
+        tabs
+            // Log isn't a place: it opens over whatever you were doing and leaves that alone.
+            // Letting it select and going straight back keeps the tab bar in step.
+            .onChange(of: router.tab) { old, new in
+                guard new == .log else { return }
+                router.tab = old == .log ? .home : old
+                LogCenter.shared.open()
+            }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
+        if #available(iOS 18.0, *) {
+            TabView(selection: selection) {
+                Tab("Home", systemImage: "house.fill", value: AppTab.home) { TabRoot { HomeView() }.equatable() }
+                Tab("Parks", systemImage: "map.fill", value: AppTab.parks) { TabRoot { ParksTab() }.equatable() }
+                Tab("Log", systemImage: "plus.circle.fill", value: AppTab.log) { Theme.canvas.ignoresSafeArea() }
+                Tab("Savings", systemImage: "dollarsign.circle.fill", value: AppTab.savings) { TabRoot { SavingsView() }.equatable() }
+                Tab("My Trips", systemImage: "suitcase.fill", value: AppTab.trips) { TabRoot { TripsView() }.equatable() }
+            }
+            // iPad: the tab bar can open into a sidebar
+            .tabViewStyle(.sidebarAdaptable)
+        } else {
+            TabView(selection: selection) {
+                TabRoot { HomeView() }.equatable()
+                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(AppTab.home)
+                TabRoot { ParksTab() }.equatable()
+                    .tabItem { Label("Parks", systemImage: "map.fill") }.tag(AppTab.parks)
+                Theme.canvas.ignoresSafeArea()
+                    .tabItem { Label("Log", systemImage: "plus.circle.fill") }.tag(AppTab.log)
+                TabRoot { SavingsView() }.equatable()
+                    .tabItem { Label("Savings", systemImage: "dollarsign.circle.fill") }.tag(AppTab.savings)
+                TabRoot { TripsView() }.equatable()
+                    .tabItem { Label("My Trips", systemImage: "suitcase.fill") }.tag(AppTab.trips)
+            }
+        }
+    }
+
+    /// Tapping the open tab goes back to its first screen
+    private func reselected(_ tab: AppTab) {
+        switch tab {
+        case .home:    router.homePath = []
+        case .parks:   router.waitTimesReselectCount += 1
+        case .savings: router.savingsPath = []
+        case .trips:   router.tripsPath = []
+        case .log:     break
+        }
+    }
+}
+
+/// The map and ride list, under the resort they're showing.
+private struct ParksTab: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ResortBannerView(appState: appState)
+                Button { DeepLinkRouter.shared.open(.settings) } label: {
+                    Image(systemName: "person.crop.circle").font(.title3).foregroundStyle(.white).frame(minWidth: 52, minHeight: 44)
+                }
+                .accessibilityLabel("Profile and Settings")
+            }
+            .background(appState.selectedResort.theme.primaryColor)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            ParkMapView()
+        }
+    }
+}
 
 /// Always "equal", so switching tabs (or a banner coming and going) redraws `ContentView` without
 /// redrawing all five tabs. Each tab still updates from what it reads itself.
@@ -167,6 +244,16 @@ private struct TabRoot<Content: View>: View, Equatable {
     var body: some View { content() }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true }
+}
+
+/// A screen that's a root of its own or pushed inside another one's stack.
+struct StackUnlessEmbedded<Content: View>: View {
+    let embedded: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if embedded { content } else { NavigationStack { content } }
+    }
 }
 
 // MARK: - Storage Warning Banner
@@ -301,9 +388,15 @@ enum LaunchResort {
     /// Within this distance of a resort's center counts as "you're here"
     static let nearbyMeters: CLLocationDistance = 10_000
 
+    /// Off unless turned on: opening should show what you've saved, not a question
+    static let asksByDefault = false
+
     static var shouldAsk: Bool {
-        UserDefaults.standard.object(forKey: askKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: askKey) as? Bool ?? asksByDefault
     }
+
+    /// The phone's last fix, without asking for location
+    static var lastLocation: CLLocationCoordinate2D? { CLLocationManager().location?.coordinate }
 
     static func suggested(last: ParkGroup, location: CLLocationCoordinate2D?) -> ParkGroup {
         guard let location else { return last }
@@ -374,7 +467,7 @@ private struct LaunchResortView: View {
             .padding(.vertical)
         }
         .onAppear {
-            let location = CLLocationManager().location?.coordinate   // last known fix, no prompt
+            let location = LaunchResort.lastLocation
             suggested = LaunchResort.suggested(last: appState.selectedResort, location: location)
             if let location {
                 let center = CLLocation(latitude: suggested.defaultCoordinate.latitude,

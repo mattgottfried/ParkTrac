@@ -393,8 +393,6 @@ struct StyledMapUIView: UIViewRepresentable {
 
 struct ParkMapView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.scenePhase) private var scenePhaseValue
-    @Environment(\.modelContext) private var modelContext
     @Environment(WaitTimesViewModel.self) private var viewModel
     /// What the panel and this screen share: the open ride, menus and sheets
     @State private var screen = MapScreenState()
@@ -415,11 +413,52 @@ struct ParkMapView: View {
     @State private var lastStatuses: [String: String] = [:]
     /// Bumped when a Must-Do ride goes DOWN → warning haptic
     @State private var mustDoDownCount = 0
-    /// "<parkId>-<openingTime>" of the rope-drop activity we last started —
-    /// prevents the 60s auto-refresh from restarting it every cycle.
-    @State private var lastRopeDropKey: String? = nil
 
+    // In three parts: as one expression it takes the compiler too long
     var body: some View {
+        trackedMap
+            .alert("Location Is Off", isPresented: $showLocationDenied) {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Allow ThrillTrack to use your location in Settings to see where you are on the map.")
+            }
+            .sheet(isPresented: $showTipBoard) {
+                TipBoardView()
+            }
+            .sheet(isPresented: $screen.showWrapUp) {
+                ParkWrapUpSheet(screen: screen, resort: viewModel.selectedGroup)
+            }
+            .sheet(isPresented: $screen.showParkBingo) {
+                ParkBingoScreen(resort: viewModel.selectedGroup)
+            }
+            .alert("Need a Break?", isPresented: $showRestStop) {
+                Button("OK") {}
+            } message: {
+                Text(restStopText)
+            }
+            .sheet(item: $screen.rideAction) { action in
+                switch action {
+                case .addToPlan(let ride):
+                    AddPlanItemView(resort: viewModel.selectedGroup.rawValue, prefillRide: ride,
+                                    prefillPark: parkName(for: ride))
+                case .alert(let ride):
+                    SetAlertSheet(ride: ride)
+                }
+            }
+            .sensoryFeedback(.selection, trigger: viewModel.filterPark?.id)
+            .sensoryFeedback(.selection, trigger: screen.mustDoOnly)
+            .sensoryFeedback(.success, trigger: screen.userRefreshCount)
+            .sensoryFeedback(.warning, trigger: mustDoDownCount)
+            .sheet(item: $screen.selectedRide) { ride in
+                RideDetailSheet(ride: ride, theme: viewModel.selectedGroup.theme, parkGroup: viewModel.selectedGroup,
+                                parkName: parkName(for: ride))
+            }
+    }
+
+    private var map: some View {
         ZStack(alignment: .top) {
             StyledMapUIView(
                 region: $region,
@@ -564,6 +603,11 @@ struct ParkMapView: View {
         .overlay(alignment: .bottom) {
             RideListPanel(screen: screen, location: locationService)
         }
+    }
+
+    /// Follows the resort, the settings, where you are, and links to a ride
+    private var trackedMap: some View {
+        map
         .task {
             mapStyleIsHybrid = appState.defaultMapIsSatellite
             if appState.sortRidesAlphabetically != (rideSort == .name) {
@@ -578,25 +622,10 @@ struct ParkMapView: View {
             } else {
                 autoSelectParkFromRegion()
             }
-            // Just refreshed? Then coming back to this tab needn't load everything again
-            if resortChanged || viewModel.allRides.isEmpty || viewModel.lastRefreshed.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
-                await viewModel.loadAllParks()
-            }
-            viewModel.startAutoRefresh()
+            // Loading and refreshing are `LiveUpdates`' job. The map is where location is asked for.
             locationService.requestAndStart()
-            syncRopeDropActivity()
-        }
-        .onDisappear {
-            // Keep refreshing on other tabs while a Lightning Lane or reopen watch is running
-            if !LightningLaneWatchService.shared.hasActiveWatches
-                && !ReopenWatchService.shared.watches.contains(where: \.isToday) {
-                viewModel.stopAutoRefresh()
-            }
-            locationService.stop()
-        }
-        .onChange(of: scenePhaseValue) { _, phase in
-            if phase == .background { locationService.stop() }
-            else if phase == .active { locationService.requestAndStart() }
+            // Parks were probably loaded before the map opened
+            autoZoomIfInsidePark()
         }
         .onChange(of: appState.selectedResort) { _, resort in
             viewModel.selectedGroup = resort
@@ -637,93 +666,6 @@ struct ParkMapView: View {
         .onChange(of: viewModel.lastRefreshed) { _, _ in
             openPendingRide()
             noteMustDoDowntime()
-            NotificationService.shared.checkAlerts(
-                rides: viewModel.allRides, context: modelContext, resort: viewModel.selectedGroup,
-                parkNames: Dictionary(viewModel.currentParks.map { ($0.id, $0.name) },
-                                      uniquingKeysWith: { first, _ in first }))
-            WaitTimeRecorder.shared.record(rides: viewModel.allRides, context: modelContext)
-            let liveRides = viewModel.allRides
-            let mustDos = appState.wishList
-            Task { await GoodTimeService.shared.update(rides: liveRides, mustDo: mustDos) }
-            // Must-Do down / back-up alerts (server pushes when Instant Alerts is on)
-            MustDoDownService.shared.update(rides: viewModel.allRides, mustDo: appState.wishList,
-                                            resort: viewModel.selectedGroup, context: modelContext,
-                                            parkName: { id in viewModel.currentParks.first { $0.id == id }?.name ?? "" })
-            // Community wait history (server) — once per park per day
-            let historyParks = viewModel.currentParks.map(\.id)
-            let historyZone = viewModel.selectedGroup.timeZone
-            Task { await CommunityHistoryService.shared.refreshIfNeeded(parkIds: historyParks, timeZone: historyZone) }
-            // Rain plan: hourly rain chance (≤ every 30 min) + the once-a-day heads-up
-            let rainResort = viewModel.selectedGroup
-            Task { await RainForecastService.shared.refreshIfNeeded(resort: rainResort) }
-            // Parky: ride reliability + lightning / storm conditions (client-cached)
-            let parkyParks = viewModel.currentParks.map(\.id)
-            Task {
-                await ParkyStore.shared.refresh(parkIds: parkyParks)
-                await ParkyStore.shared.loadPredictions(parkIds: parkyParks, day: .now)
-            }
-            // Epic Universe watch list (≤ every 15 min, only while dates are watched)
-            Task { await EpicAvailabilityService.shared.checkIfDue() }
-            // Morning briefing: one consolidated weather/crowd/top-pick notification per trip morning
-            Task { await CrowdHistoryService.shared.refreshIfNeeded(resort: rainResort) }
-            let currentHour = Calendar.current.component(.hour, from: .now)
-            let morningMustDo = viewModel.allRides
-                .filter { appState.wishList.contains($0.id) && $0.isOperating }
-                .compactMap { ride -> (name: String, wait: Int)? in ride.waitMinutes.map { (name: ride.name, wait: $0) } }
-                .min { $0.wait < $1.wait }
-            MorningBriefingService.shared.checkAndFire(
-                resort: rainResort,
-                isWet: RainForecastService.shared.wetHours(for: rainResort).contains(currentHour),
-                isHot: HeatForecastService.shared.hotHours(for: rainResort).contains(currentHour),
-                crowdLevel: CrowdHistoryService.shared.days(for: rainResort).map { CrowdHistory.level(for: .now, resort: rainResort, data: $0) },
-                mustDoPick: morningMustDo,
-                trip: TripService.shared.trip)
-            // Today's plan re-plans from here and now
-            ItineraryService.shared.replan(viewModel: viewModel, resort: viewModel.selectedGroup,
-                                           location: locationService.userCoordinate, context: modelContext)
-            syncRopeDropActivity()
-            // Schedules may have just loaded — (re)arm the "parks close soon" car reminder
-            ParkingReminder.refresh(resort: viewModel.selectedGroup,
-                                    schedule: viewModel.todaySchedule(forResort: viewModel.selectedGroup))
-        }
-        .alert("Location Is Off", isPresented: $showLocationDenied) {
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Allow ThrillTrack to use your location in Settings to see where you are on the map.")
-        }
-        .sheet(isPresented: $showTipBoard) {
-            TipBoardView()
-        }
-        .sheet(isPresented: $screen.showWrapUp) {
-            ParkWrapUpSheet(screen: screen, resort: viewModel.selectedGroup)
-        }
-        .sheet(isPresented: $screen.showParkBingo) {
-            ParkBingoScreen(resort: viewModel.selectedGroup)
-        }
-        .alert("Need a Break?", isPresented: $showRestStop) {
-            Button("OK") {}
-        } message: {
-            Text(restStopText)
-        }
-        .sheet(item: $screen.rideAction) { action in
-            switch action {
-            case .addToPlan(let ride):
-                AddPlanItemView(resort: viewModel.selectedGroup.rawValue, prefillRide: ride,
-                                prefillPark: parkName(for: ride))
-            case .alert(let ride):
-                SetAlertSheet(ride: ride)
-            }
-        }
-        .sensoryFeedback(.selection, trigger: viewModel.filterPark?.id)
-        .sensoryFeedback(.selection, trigger: screen.mustDoOnly)
-        .sensoryFeedback(.success, trigger: screen.userRefreshCount)
-        .sensoryFeedback(.warning, trigger: mustDoDownCount)
-        .sheet(item: $screen.selectedRide) { ride in
-            RideDetailSheet(ride: ride, theme: viewModel.selectedGroup.theme, parkGroup: viewModel.selectedGroup,
-                            parkName: parkName(for: ride))
         }
     }
 
@@ -758,27 +700,6 @@ struct ParkMapView: View {
             // Loaded and still not found (e.g. other resort) — drop it rather than pop up later
             router.pendingRideId = nil
         }
-    }
-
-    // MARK: - Rope Drop Live Activity
-
-    /// Starts a park-opening (rope drop) countdown Live Activity for the
-    /// currently selected park when its operating opening time is still in the
-    /// future. Called from `.task` and every 60s refresh; a per-(park, day)
-    /// key guards against restarting the activity on every refresh cycle.
-    /// Once the opening passes, the activity is left to go stale naturally.
-    private func syncRopeDropActivity() {
-        guard let park = viewModel.filterPark ?? viewModel.currentParks.first else { return }
-        let schedule = viewModel.todaySchedule(for: park)
-        guard let operatingDay = schedule.first(where: { $0.type == "OPERATING" || $0.type == nil }),
-              let opening = operatingDay.openingDate,
-              opening > .now
-        else { return }
-        let key = "\(park.id)-\(opening.timeIntervalSince1970)"
-        guard key != lastRopeDropKey else { return }
-        lastRopeDropKey = key
-        LiveActivityManager.startRopeDrop(parkName: park.name, openingTime: opening,
-                                          resortRaw: viewModel.selectedGroup.rawValue)
     }
 
     // MARK: - Zoom-Based Auto-Select

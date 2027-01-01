@@ -280,7 +280,7 @@ final class NotificationService {
         content.title = "🎟 Pass renewal reminder"
         content.body = "\(resort) \(passName) expires in 30 days. Time to renew!"
         content.sound = .default
-        content.userInfo = [DeepLink.userInfoKey: DeepLink.settings.url.absoluteString]
+        content.userInfo = [DeepLink.userInfoKey: DeepLink.passes.url.absoluteString]
         let trigger = UNCalendarNotificationTrigger(
             dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date),
             repeats: false)

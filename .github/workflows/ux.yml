@@ -1,0 +1,38 @@
+# Quick check for the passholder UX branch: does every file compile? Minutes instead of a full
+# build. The full build and unit tests run in ios.yml.
+name: UX quick compile
+
+on:
+  push:
+    branches: [feature/passholder-ux]
+    paths:
+      - "ParkTrac/**"
+      - ".github/workflows/ux.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Type-check the app
+        run: |
+          xcodebuild -version
+          set -o pipefail
+          find ParkTrac -name "*.swift" > files.txt
+          xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 5 -module-name ParkTrac -D DEBUG \
+            -target arm64-apple-ios17.0-simulator -j 4 -continue-building-after-errors @files.txt > check.log 2>&1 || failed=1
+          sed "s|$PWD/||" check.log | grep -E "^[^ ]+: (error|fatal)" | sort -u | head -150
+          echo "--- warnings in the new code"
+          sed "s|$PWD/||" check.log | grep -E "^ParkTrac/(Passholder|ContentView).*warning" | sort -u | head -60
+          [ -z "$failed" ] || { grep -c "error:" check.log; tail -5 check.log; exit 1; }
