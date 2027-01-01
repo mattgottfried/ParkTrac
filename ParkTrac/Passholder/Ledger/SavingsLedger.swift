@@ -334,7 +334,7 @@ struct SavingsBook: Equatable {
         for line in lines {
             switch (line.certainty, line.source, line.category) {
             case (.confirmed, _, _):              result.confirmedDiscounts += line.amount
-            case (.estimated, .visit, .parking):  result.estimatedParking += line.amount
+            case (.estimated, _, .parking):       result.estimatedParking += line.amount
             case (.estimated, .visit, _):         result.estimatedAdmission += line.amount
             case (.estimated, .purchase, _):      result.estimatedDiscounts += line.amount
             }
@@ -404,6 +404,22 @@ struct SavingsBook: Equatable {
                                            to: calendar.startOfDay(for: now)).day ?? 0
         guard days >= Self.minimumProjectionDays, days <= 366 else { return nil }
         return Money.round(value / Decimal(days) * 365)
+    }
+
+    // MARK: Recents
+
+    /// The places bought from lately, newest first, each once — for one-tap repeats.
+    func recentPurchases(resort: String, category: String? = nil, limit: Int = 6) -> [LedgerPurchase] {
+        var seen = Set<String>()
+        var result: [LedgerPurchase] = []
+        let matching = purchases
+            .filter { $0.resort == resort && $0.paid > 0 && (category == nil || $0.category == category) }
+            .sorted { $0.date > $1.date }
+        for purchase in matching where seen.insert("\(purchase.category)|\(purchase.park)|\(purchase.title)").inserted {
+            result.append(purchase)
+            if result.count == limit { break }
+        }
+        return result
     }
 
     // MARK: Filters

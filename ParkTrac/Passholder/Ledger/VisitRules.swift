@@ -89,3 +89,56 @@ enum VisitRules {
             .lowercased().filter { $0.isLetter || $0.isNumber }
     }
 }
+
+// MARK: - What gets saved
+
+/// One record a visit form will save.
+struct PlannedVisit: Equatable {
+    let holders: [String]
+    /// Per person
+    let admission: Decimal
+    let method: AdmissionMethod
+    /// Per vehicle
+    let parking: Decimal
+    let parkingHolders: [String]
+
+    var total: Decimal {
+        admission * Decimal(holders.count) + parking * Decimal(parkingHolders.count)
+    }
+}
+
+extension VisitRules {
+    /// The records a visit form turns into: one normally, two when only some of the party already
+    /// has admission counted today (one record holds one admission value for everyone on it).
+    /// Parking goes on the first record, so it's only counted once.
+    static func plan(holders: [String], admission: Decimal, method: AdmissionMethod, parking: Decimal,
+                     parkingHolders: [String], check: Check, countHopAdmission: Bool) -> [PlannedVisit] {
+        let parkingHolders = parking > 0 ? parkingHolders : []
+        guard case .parkHop(let already, _) = check, !countHopAdmission else {
+            return [PlannedVisit(holders: holders, admission: admission, method: method,
+                                 parking: parking, parkingHolders: parkingHolders)]
+        }
+        let (counted, hopping) = split(holders: holders, alreadyCounted: already)
+        var plan: [PlannedVisit] = []
+        if !counted.isEmpty {
+            plan.append(PlannedVisit(holders: counted, admission: admission, method: method,
+                                     parking: parking, parkingHolders: parkingHolders))
+        }
+        if !hopping.isEmpty {
+            plan.append(PlannedVisit(holders: hopping, admission: 0, method: .excluded,
+                                     parking: plan.isEmpty ? parking : 0,
+                                     parkingHolders: plan.isEmpty ? parkingHolders : []))
+        }
+        return plan
+    }
+}
+
+// MARK: - Suggested park
+
+/// Which park a new visit or purchase is probably at, from what the app already knows. Each
+/// input is optional: no location permission or connection is ever needed.
+enum ParkSuggestion {
+    static func pick(near: String?, lastLoggedToday: String?, focused: String?, reserved: String?, lastVisited: String?) -> String? {
+        [near, lastLoggedToday, focused, reserved, lastVisited].compactMap { $0 }.first { !$0.isEmpty }
+    }
+}

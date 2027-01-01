@@ -14,11 +14,22 @@ import SwiftData
     /// (every visit logged before per-person passes). Each holder is credited `gateValue`.
     var holderKeys: String = ""
     /// Whose pass covered the parking ("" = you) — one car, one person.
+    /// Several people means several cars: a comma-separated list, each credited `parkingValue`.
     var parkingHolder: String = ""
 
+    // Added with the passholder refresh (defaulted; older records keep the park in `note`)
+    var park: String = ""
+    /// `AdmissionMethod`; "" = logged before it was recorded
+    var admissionMethod: String = ""
+    /// That day's single-day price when it was logged, whatever `gateValue` used. 0 = unknown.
+    var publishedPrice: Double = 0
+    /// Made once per form, so retrying a failed save can't add a second record
+    var entryId: String = ""
+
     var holders: [String] { PassHolders.decode(holderKeys) }
-    /// Ticket value for everyone on the visit, plus parking once
-    var totalValue: Double { gateValue * Double(holders.count) + parkingValue }
+    var parkingHolders: [String] { parkingValue > 0 ? PassHolders.decode(parkingHolder) : [] }
+    /// Ticket value for everyone on the visit, plus parking once per car
+    var totalValue: Double { gateValue * Double(holders.count) + parkingValue * Double(parkingHolders.count) }
 
     init(date: Date = .now, resort: String, gateValue: Double, note: String = "",
          parkingValue: Double = 0, parkingType: String = "",
@@ -60,6 +71,6 @@ enum PassHolders {
     /// Does this visit credit `key` with the ticket value / the parking?
     static func gateCounts(_ saving: VisitSaving, for key: String) -> Bool { saving.holders.contains(key) }
     static func parkingCounts(_ saving: VisitSaving, for key: String) -> Bool {
-        saving.parkingValue > 0 && Self.key(saving.parkingHolder) == key
+        saving.parkingHolders.contains(key)
     }
 }

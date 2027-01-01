@@ -153,6 +153,13 @@
 			remoteGlobalIDString = C972E4C6300AADAF00E01CAC;
 			remoteInfo = TrillTrackWidgetExtension;
 		};
+		CC0000000000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA000000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA000000000000000000000D;
+			remoteInfo = ParkTrac;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -300,6 +307,7 @@
 		C972E4C7300AADAF00E01CAC /* TrillTrackWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TrillTrackWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C972E4C9300AADAF00E01CAC /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		C972E4CB300AADAF00E01CAC /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		CC0000000000000000000002 /* ParkTracUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ParkTracUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -315,6 +323,8 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		BB0000000000000000000002 /* ParkTracTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = ParkTracTests; sourceTree = "<group>"; };
 		C972E4CD300AADAF00E01CAC /* TrillTrackWidget */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (C972E4E1300AADB000E01CAC /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = TrillTrackWidget; sourceTree = "<group>"; };
+		CC0000000000000000000001 /* Passholder */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Passholder; sourceTree = "<group>"; };
+		CC0000000000000000000003 /* ParkTracUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = ParkTracUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -341,6 +351,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CC0000000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -354,6 +371,7 @@
 				AA0000000000000000000062 /* Services */,
 				AA0000000000000000000063 /* ViewModels */,
 				AA0000000000000000000064 /* Views */,
+				CC0000000000000000000001 /* Passholder */,
 				AA000000000000000000005E /* Assets.xcassets */,
 				AA00000000000000000000FA /* CommunityBaselines.json */,
 			);
@@ -366,6 +384,7 @@
 				AA0000000000000000000070 /* ParkTrac.app */,
 				C972E4C7300AADAF00E01CAC /* TrillTrackWidgetExtension.appex */,
 				BB0000000000000000000001 /* ParkTracTests.xctest */,
+				CC0000000000000000000002 /* ParkTracUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -376,6 +395,7 @@
 				AA000000000000000000000B /* ParkTrac */,
 				C972E4CD300AADAF00E01CAC /* TrillTrackWidget */,
 				BB0000000000000000000002 /* ParkTracTests */,
+				CC0000000000000000000003 /* ParkTracUITests */,
 				C972E4C8300AADAF00E01CAC /* Frameworks */,
 				AA000000000000000000000C /* Products */,
 			);
@@ -650,6 +670,9 @@
 			dependencies = (
 				C972E4DC300AADB000E01CAC /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (
+				CC0000000000000000000001 /* Passholder */,
+			);
 			name = ParkTrac;
 			productName = ParkTrac;
 			productReference = AA0000000000000000000070 /* ParkTrac.app */;
@@ -677,6 +700,29 @@
 			productReference = C972E4C7300AADAF00E01CAC /* TrillTrackWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		CC0000000000000000000008 /* ParkTracUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CC000000000000000000000A /* Build configuration list for PBXNativeTarget "ParkTracUITests" */;
+			buildPhases = (
+				CC0000000000000000000004 /* Sources */,
+				CC0000000000000000000005 /* Frameworks */,
+				CC0000000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CC0000000000000000000009 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				CC0000000000000000000003 /* ParkTracUITests */,
+			);
+			name = ParkTracUITests;
+			packageProductDependencies = (
+			);
+			productName = ParkTracUITests;
+			productReference = CC0000000000000000000002 /* ParkTracUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -694,6 +740,10 @@
 						CreatedOnToolsVersion = 26.6;
 					};
 					BB0000000000000000000008 = {
+						CreatedOnToolsVersion = 26.6;
+						TestTargetID = AA000000000000000000000D;
+					};
+					CC0000000000000000000008 = {
 						CreatedOnToolsVersion = 26.6;
 						TestTargetID = AA000000000000000000000D;
 					};
@@ -717,6 +767,7 @@
 				AA000000000000000000000D /* ParkTrac */,
 				C972E4C6300AADAF00E01CAC /* TrillTrackWidgetExtension */,
 				BB0000000000000000000008 /* ParkTracTests */,
+				CC0000000000000000000008 /* ParkTracUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -739,6 +790,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C972E4C5300AADAF00E01CAC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CC0000000000000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -893,6 +951,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CC0000000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -905,6 +970,11 @@
 			isa = PBXTargetDependency;
 			target = C972E4C6300AADAF00E01CAC /* TrillTrackWidgetExtension */;
 			targetProxy = C972E4DB300AADB000E01CAC /* PBXContainerItemProxy */;
+		};
+		CC0000000000000000000009 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA000000000000000000000D /* ParkTrac */;
+			targetProxy = CC0000000000000000000007 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1184,6 +1254,38 @@
 			};
 			name = Release;
 		};
+		CC000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = X796Z5UW4P;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ParkTrac;
+			};
+			name = Debug;
+		};
+		CC000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = X796Z5UW4P;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mattgottfried.parktrac.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ParkTrac;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1219,6 +1321,15 @@
 			buildConfigurations = (
 				C972E4DF300AADB000E01CAC /* Debug */,
 				C972E4E0300AADB000E01CAC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CC000000000000000000000A /* Build configuration list for PBXNativeTarget "ParkTracUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC000000000000000000000B /* Debug */,
+				CC000000000000000000000C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -2,6 +2,7 @@ import XCTest
 @testable import ParkTrac
 
 /// Community wait history from the server feeding each ride's expected waits.
+@MainActor
 final class CommunityHistoryTests: XCTestCase {
 
     func testDecodeAndHours() throws {
