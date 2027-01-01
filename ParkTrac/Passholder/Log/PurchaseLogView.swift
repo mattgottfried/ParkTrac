@@ -33,7 +33,7 @@ struct PurchaseLogView: View {
         }
         let resort = prefill.resort.flatMap(ParkGroup.init(rawValue:)) ?? appState.selectedResort
         var draft = PurchaseDraft(resort: resort.rawValue, category: prefill.category ?? action.category ?? SpendCategory.other)
-        draft.park = VisitDraft.parkToday(resort: resort, book: store.book, viewModel: viewModel)
+        draft.park = VisitDraft.parkToday(resort: resort, store: store, viewModel: viewModel)
         draft.holder = store.people(at: resort).first?.key ?? PassHolders.me
         draft.fill(from: prefill)
         draft.suggestDiscount(store: store)
@@ -43,11 +43,9 @@ struct PurchaseLogView: View {
 
 extension VisitDraft {
     /// Where a purchase today probably is: the park you're in or already logged. Empty when nothing says.
-    static func parkToday(resort: ParkGroup, book: SavingsBook, viewModel: WaitTimesViewModel) -> String {
+    static func parkToday(resort: ParkGroup, store: SavingsStore, viewModel: WaitTimesViewModel) -> String {
         let near = PassPark.nearest(to: LocationService.shared.userCoordinate, in: viewModel.parksByGroup[resort] ?? [], resort: resort)?.name
-        let logged = book.visits.filter { $0.resort == resort.rawValue && Calendar.current.isDateInToday($0.date) }
-            .max { $0.date < $1.date }?.park
-        return ParkSuggestion.pick(near: near, lastLoggedToday: logged, focused: nil, reserved: nil, lastVisited: nil) ?? ""
+        return ParkSuggestion.pick(near: near, lastLoggedToday: loggedToday(resort: resort, store: store), focused: nil, reserved: nil, lastVisited: nil) ?? ""
     }
 }
 
@@ -288,7 +286,7 @@ private struct PurchaseForm: View {
                 if !showsDiscount { Button("Add a Discount") { withAnimation { showsDiscount = true } } }
                 AmountField(title: "Tax", amount: $draft.tax)
                 AmountField(title: "Tip", amount: $draft.tip)
-                AmountField(title: "Items without a discount", amount: $draft.ineligible)
+                AmountField(title: "Full-price items", amount: $draft.ineligible)
                 if draft.method != .before { Toggle("Amount above includes these", isOn: $draft.amountIsTotal) }
                 LogDetailsSection(resort: resort, park: $draft.park, holder: $draft.holder, date: $draft.date, memo: $draft.memo)
                 Toggle("This is a refund", isOn: $draft.isRefund)

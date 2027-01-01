@@ -82,7 +82,7 @@ struct ParkingLogView: View {
         }
         let group = prefill.resort.flatMap(ParkGroup.init(rawValue:)) ?? appState.selectedResort
         var new = PurchaseDraft(resort: group.rawValue, category: SpendCategory.parking)
-        new.park = prefill.park ?? VisitDraft.parkToday(resort: group, book: store.book, viewModel: viewModel)
+        new.park = prefill.park ?? VisitDraft.parkToday(resort: group, store: store, viewModel: viewModel)
         new.holder = prefill.holder ?? store.people(at: group).first?.key ?? PassHolders.me
         new.tierRaw = store.currentTier(at: group, holder: new.holder)
         draft = new
@@ -212,7 +212,7 @@ struct SavingLogView: View {
         new.title = prefill.location ?? ""
         new.category = prefill.category ?? SpendCategory.perk
         new.value = prefill.amount ?? 0
-        new.park = prefill.park ?? VisitDraft.parkToday(resort: resort, book: store.book, viewModel: viewModel)
+        new.park = prefill.park ?? VisitDraft.parkToday(resort: resort, store: store, viewModel: viewModel)
         new.holder = prefill.holder ?? store.people(at: resort).first?.key ?? PassHolders.me
         new.memo = prefill.memo ?? ""
         new.date = prefill.date ?? .now

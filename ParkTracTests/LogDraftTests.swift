@@ -166,6 +166,22 @@ final class LogDraftTests: XCTestCase {
         XCTAssertNil(ParkSuggestion.pick(near: nil, lastLoggedToday: nil, focused: nil, reserved: nil, lastVisited: nil))
     }
 
+    func testSuggestedParkFollowsTodaysRidesAndVisits() {
+        let calendar = Calendar.current, noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: .now)!
+        let yesterday = noon.addingTimeInterval(-86_400), later = noon.addingTimeInterval(3600)
+        XCTAssertEqual(ParkSuggestion.latest([("Magic Kingdom", yesterday), ("EPCOT", noon)], on: noon), "EPCOT")
+        XCTAssertEqual(ParkSuggestion.latest([("EPCOT", noon), ("Hollywood Studios", later)], on: noon), "Hollywood Studios")
+        XCTAssertEqual(ParkSuggestion.latest([("EPCOT", noon), ("", later)], on: noon), "EPCOT")
+        XCTAssertNil(ParkSuggestion.latest([("Magic Kingdom", yesterday)], on: noon))
+    }
+
+    func testTodaysRideSuggestsItsPark() {
+        let store = SavingsStore()
+        store.update(lastRide: .init(resort: ParkGroup.disney.rawValue, park: "EPCOT", date: .now))
+        XCTAssertEqual(VisitDraft.loggedToday(resort: .disney, store: store), "EPCOT")
+        XCTAssertNil(VisitDraft.loggedToday(resort: .universal, store: store))
+    }
+
     // MARK: Home layout
 
     func testHomeLayoutRoundTrip() throws {

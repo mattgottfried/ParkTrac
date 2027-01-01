@@ -168,6 +168,17 @@ final class SavingsStore {
     private(set) var book = SavingsBook()
     private(set) var people: [PassPerson] = []
     private(set) var isLoaded = false
+    /// The latest ride logged, which says which park you're in
+    private(set) var lastRide: LastRide?
+
+    struct LastRide: Equatable {
+        let resort, park: String
+        let date: Date
+    }
+
+    func update(lastRide: LastRide?) {
+        if self.lastRide != lastRide { self.lastRide = lastRide }
+    }
 
     /// Assigns only what changed, so screens redraw only when a figure could have.
     func update(book: SavingsBook, people: [PassPerson]) {
@@ -222,6 +233,18 @@ struct SavingsFeed: View {
     @Query private var purchases: [PurchaseLog]
     @Query private var periods: [PassPeriod]
     @Query(sort: \Guest.name) private var guests: [Guest]
+    @Query private var lastRides: [RideLog]
+
+    init(store: SavingsStore) {
+        self.store = store
+        var latest = FetchDescriptor<RideLog>(sortBy: [SortDescriptor(\.riddenAt, order: .reverse)])
+        latest.fetchLimit = 1
+        _lastRides = Query(latest)
+    }
+
+    private var lastRide: SavingsStore.LastRide? {
+        lastRides.first.map { SavingsStore.LastRide(resort: $0.resort, park: $0.parkName, date: $0.riddenAt) }
+    }
 
     private struct Snapshot: Equatable {
         let book: SavingsBook
@@ -240,5 +263,6 @@ struct SavingsFeed: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .onChange(of: snapshot, initial: true) { _, new in store.update(book: new.book, people: new.people) }
+            .onChange(of: lastRide, initial: true) { _, new in store.update(lastRide: new) }
     }
 }

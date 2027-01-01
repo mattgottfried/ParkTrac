@@ -70,27 +70,33 @@ struct VisitDraft: Equatable {
 extension VisitDraft {
     /// The park you're probably at, from whatever is known. Never asks for location.
     /// Siri has no `viewModel`, so there it goes by what you've logged.
-    static func suggestedPark(resort: ParkGroup, book: SavingsBook, viewModel: WaitTimesViewModel?) -> String {
-        let here = book.visits.filter { $0.resort == resort.rawValue && !$0.park.isEmpty }
-        let calendar = Calendar.current
-        let today = here.filter { calendar.isDateInToday($0.date) }.max { $0.date < $1.date }?.park
+    static func suggestedPark(resort: ParkGroup, store: SavingsStore, viewModel: WaitTimesViewModel?) -> String {
         let epicToday = resort == .universal && EpicReservationService.shared.reservation(on: EpicDay.key(.now)) != nil
         let parks = viewModel?.parksByGroup[resort] ?? []
         let focused = viewModel?.selectedGroup == resort ? viewModel?.filterPark?.name : nil
         return ParkSuggestion.pick(
             near: PassPark.nearest(to: LocationService.shared.userCoordinate, in: parks, resort: resort)?.name,
-            lastLoggedToday: today,
+            lastLoggedToday: loggedToday(resort: resort, store: store),
             focused: focused.flatMap { PassPark.named($0, resort: resort)?.name },
             reserved: epicToday ? "Epic Universe" : nil,
-            lastVisited: here.max { $0.date < $1.date }?.park
+            lastVisited: store.book.visits.filter { $0.resort == resort.rawValue && !$0.park.isEmpty }.max { $0.date < $1.date }?.park
         ) ?? PassPark.parks(at: resort).first?.name ?? ""
+    }
+
+    /// The park of the last visit or ride logged today
+    static func loggedToday(resort: ParkGroup, store: SavingsStore) -> String? {
+        var logged = store.book.visits.filter { $0.resort == resort.rawValue }.map { (park: $0.park, date: $0.date) }
+        if let ride = store.lastRide, ride.resort == resort.rawValue, let park = PassPark.named(ride.park, resort: resort)?.name {
+            logged.append((park, ride.date))
+        }
+        return ParkSuggestion.latest(logged, on: .now)
     }
 
     static func suggested(resort: ParkGroup, park: String? = nil, date: Date = .now, store: SavingsStore,
                           prefs: PassholderPrefs, viewModel: WaitTimesViewModel?) -> VisitDraft {
         let passHolders = store.people(at: resort).map(\.key)
         let last = (prefs.lastHolders[resort.rawValue] ?? []).filter(passHolders.contains)
-        var draft = VisitDraft(resort: resort, park: park ?? suggestedPark(resort: resort, book: store.book, viewModel: viewModel),
+        var draft = VisitDraft(resort: resort, park: park ?? suggestedPark(resort: resort, store: store, viewModel: viewModel),
                                date: date, holders: last.isEmpty ? passHolders : last)
         draft.applyPrices(prefs: prefs)
         draft.suggestParking(store: store)

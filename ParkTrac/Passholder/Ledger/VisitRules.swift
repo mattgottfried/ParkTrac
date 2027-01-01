@@ -160,4 +160,9 @@ enum ParkSuggestion {
     static func pick(near: String?, lastLoggedToday: String?, focused: String?, reserved: String?, lastVisited: String?) -> String? {
         [near, lastLoggedToday, focused, reserved, lastVisited].compactMap { $0 }.first { !$0.isEmpty }
     }
+
+    /// The park logged last on a day, from visits and rides together
+    static func latest(_ logged: [(park: String, date: Date)], on day: Date, calendar: Calendar = .current) -> String? {
+        logged.filter { !$0.park.isEmpty && calendar.isDate($0.date, inSameDayAs: day) }.max { $0.date < $1.date }?.park
+    }
 }
