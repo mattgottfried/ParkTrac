@@ -115,8 +115,29 @@ jobs:
                   os.rename("shots/" + a["exportedFileName"], "named/" + name)
           PY
           cd named && for f in *.png *.jpeg *.heic; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 60 -Z 1400 "$f" --out "${f%.*}.jpg" > /dev/null && [ "${f##*.}" != jpg ] && rm "$f"; done
-          ls | head -60
+          ls | wc -l
           exit ${failed:-0}
+
+      # Made-up records only. In the log as well, for anyone who can read logs but not artifacts
+      - name: Preview sheets
+        if: always()
+        run: |
+          pip3 install --quiet --break-system-packages pillow > /dev/null 2>&1 || true
+          python3 - <<'PY'
+          import base64, glob, io, os, re
+          from PIL import Image
+          key = lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", os.path.basename(p))]
+          names = sorted(glob.glob("named/*.jpg"), key=key)
+          for i in range(0, len(names), 4):
+              shots = [Image.open(n).convert("RGB") for n in names[i:i + 4]]
+              shots = [s.resize((460, round(s.height * 460 / s.width))) for s in shots]
+              sheet = Image.new("RGB", (470 * len(shots), max(s.height for s in shots)), "white")
+              for x, s in enumerate(shots): sheet.paste(s, (470 * x, 0))
+              out = io.BytesIO(); sheet.save(out, "JPEG", quality=58)
+              text = base64.b64encode(out.getvalue()).decode()
+              print("SHEET", i // 4, *[os.path.basename(n)[:-4] for n in names[i:i + 4]])
+              for c in range(0, len(text), 8000): print("B64", i // 4, text[c:c + 8000])
+          PY
 
       - name: Keep the pictures
         if: always()
