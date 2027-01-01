@@ -191,6 +191,20 @@ final class SavingsStore {
     }
 }
 
+extension SavingsStore {
+    /// The ledger and the people in it, from saved records.
+    static func build(visits: [VisitSaving], purchases: [PurchaseLog], periods: [PassPeriod], guests: [Guest], appState: AppState,
+                      hidden: Set<PersistentIdentifier> = []) -> (book: SavingsBook, people: [PassPerson]) {
+        let people = PassBook.people(appState: appState, guests: guests)
+        let book = SavingsBook(
+            visits: visits.filter { !hidden.contains($0.persistentModelID) && ParkGroup(rawValue: $0.resort) != nil }.map(\.ledgerEntry),
+            purchases: purchases.filter { !hidden.contains($0.persistentModelID) && ParkGroup(rawValue: $0.resort) != nil }.map(\.ledgerEntry),
+            passes: PassBook.passes(people: people, periods: periods.filter { !hidden.contains($0.persistentModelID) },
+                                    appState: appState, guests: guests))
+        return (book, people)
+    }
+}
+
 /// Reads the saved records once for the whole app and hands the result to `SavingsStore`. Invisible;
 /// lives at the root so the ledger is ready whichever tab opens first. It reads every field it
 /// uses while drawing, so an edit anywhere — here, or arriving from iCloud — updates the totals.
@@ -208,14 +222,9 @@ struct SavingsFeed: View {
     }
 
     private var snapshot: Snapshot {
-        let hidden = UndoDeleteCenter.shared.hiddenIds
-        let people = PassBook.people(appState: appState, guests: guests)
-        let book = SavingsBook(
-            visits: visits.filter { !hidden.contains($0.persistentModelID) && ParkGroup(rawValue: $0.resort) != nil }.map(\.ledgerEntry),
-            purchases: purchases.filter { !hidden.contains($0.persistentModelID) && ParkGroup(rawValue: $0.resort) != nil }.map(\.ledgerEntry),
-            passes: PassBook.passes(people: people, periods: periods.filter { !hidden.contains($0.persistentModelID) },
-                                    appState: appState, guests: guests))
-        return Snapshot(book: book, people: people)
+        let built = SavingsStore.build(visits: visits, purchases: purchases, periods: periods, guests: guests, appState: appState,
+                                       hidden: UndoDeleteCenter.shared.hiddenIds)
+        return Snapshot(book: built.book, people: built.people)
     }
 
     var body: some View {

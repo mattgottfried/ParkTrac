@@ -69,13 +69,14 @@ struct VisitDraft: Equatable {
 
 extension VisitDraft {
     /// The park you're probably at, from whatever is known. Never asks for location.
-    static func suggestedPark(resort: ParkGroup, book: SavingsBook, viewModel: WaitTimesViewModel) -> String {
+    /// Siri has no `viewModel`, so there it goes by what you've logged.
+    static func suggestedPark(resort: ParkGroup, book: SavingsBook, viewModel: WaitTimesViewModel?) -> String {
         let here = book.visits.filter { $0.resort == resort.rawValue && !$0.park.isEmpty }
         let calendar = Calendar.current
         let today = here.filter { calendar.isDateInToday($0.date) }.max { $0.date < $1.date }?.park
         let epicToday = resort == .universal && EpicReservationService.shared.reservation(on: EpicDay.key(.now)) != nil
-        let parks = viewModel.parksByGroup[resort] ?? []
-        let focused = viewModel.selectedGroup == resort ? viewModel.filterPark?.name : nil
+        let parks = viewModel?.parksByGroup[resort] ?? []
+        let focused = viewModel?.selectedGroup == resort ? viewModel?.filterPark?.name : nil
         return ParkSuggestion.pick(
             near: PassPark.nearest(to: LocationService.shared.userCoordinate, in: parks, resort: resort)?.name,
             lastLoggedToday: today,
@@ -86,7 +87,7 @@ extension VisitDraft {
     }
 
     static func suggested(resort: ParkGroup, park: String? = nil, date: Date = .now, store: SavingsStore,
-                          prefs: PassholderPrefs, viewModel: WaitTimesViewModel) -> VisitDraft {
+                          prefs: PassholderPrefs, viewModel: WaitTimesViewModel?) -> VisitDraft {
         let passHolders = store.people(at: resort).map(\.key)
         let last = (prefs.lastHolders[resort.rawValue] ?? []).filter(passHolders.contains)
         var draft = VisitDraft(resort: resort, park: park ?? suggestedPark(resort: resort, book: store.book, viewModel: viewModel),

@@ -15,6 +15,8 @@ struct ParkTracApp: App {
         NotificationDelegate.registerCategories()
         // Live Activity buttons (Done / Skip / I'm On / Used It) run here
         LiveActivityActionHandler.register()
+        // Action Button, Control Center and Lock Screen
+        QuickLogLaunch.handler = { DeepLinkRouter.shared.open(.log(LogAction(rawValue: $0.rawValue))) }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: BackgroundRefreshService.taskIdentifier,
             using: nil

@@ -100,5 +100,26 @@ struct ParkTracShortcuts: AppShortcutsProvider {
             shortTitle: "Next Epic Visit",
             systemImageName: "calendar"
         )
+        // An app can have ten of these, and this is the tenth. `PassSavingsIntent` and
+        // `OpenQuickLogIntent` are in the Shortcuts app instead.
+        AppShortcut(
+            intent: LogVisitIntent(),
+            phrases: [
+                "Log my visit to \(\.$park) in \(.applicationName)",
+                "Log a visit to \(\.$park) in \(.applicationName)",
+                "Log a park visit in \(.applicationName)"
+            ],
+            shortTitle: "Log Visit",
+            systemImageName: "ticket.fill"
+        )
+        AppShortcut(
+            intent: LogPurchaseIntent(),
+            phrases: [
+                "Log a \(\.$kind) purchase in \(.applicationName)",
+                "Log a purchase in \(.applicationName)"
+            ],
+            shortTitle: "Log Purchase",
+            systemImageName: "creditcard.fill"
+        )
     }
 }
