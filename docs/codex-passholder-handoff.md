@@ -24,7 +24,7 @@ CHECKS
 
 ## Joining the three branches
 
-Order: reliability (in the base already), session 2's `feature/passholder-ux`, then this.
+Order: reliability (in the base and in session 2's branch already), session 2's `feature/passholder-ux`, then this. The kit fits session 2's branch as of `623cef9`.
 
 On a copy of this branch:
 
@@ -41,17 +41,15 @@ What the script does, for doing it by hand:
 |---|---|
 | `ContentView`, `PassSavingsView`, `SpendingView`, `LocationPickerView` | Session 2's version |
 | `ParkMapView` | Both. Session 2's refresh list (`LiveUpdates`), this branch's discount pins and tag button |
-| `DeepLinkRouter`, `SettingsView`, `PersistenceController`, `RenewPassSheet`, `CLAUDE.md` | Both sides' changes |
+| `DeepLinkRouter`, `SettingsView`, `CLAUDE.md` | Both sides' changes |
 | `Pocket/PocketForms.swift`, `Pocket/PocketRows.swift`, `PocketFormTests.swift` | Replaced by the ones in `docs/passholder-integration/` |
 | `hooks.patch` | The small edits below |
 
 The hooks, all in `hooks.patch`:
 
-- `ContentView`: `UnsavedChangesBanner()` (session 1), `PassPocketBar(resort:)` above the tabs, `.pocketHost(appState:viewModel:)`, `case .tools`, and links that close the tools first. Its Quick Log sheet stays closed while the tools are open, because they show Quick Log over themselves.
+- `ContentView`: `PassPocketBar(resort:)` above the tabs, `.pocketHost(appState:viewModel:)`, `case .tools`, and links that close the tools first. Its Quick Log sheet stays closed while the tools are open, because they show Quick Log over themselves.
 - `AppRoute.tools(PocketTool?)`, and a Passholder Tools row at the bottom of Savings.
 - `DeepLinkRouter`: session 2's links and `tools` side by side.
-- `SettingsView`: session 2's Done button, which the merge drops.
-- `PersistenceController`: session 2's demo-data check, moved ahead of session 1's `StorageOpener().open()`.
 - `LogPrefill.method`: lets a form open with the price before the discount. Without it, the calculator's figures could land a cent off, or a typed percentage would count as confirmed.
 - `PocketCatalog.isEligible` asks `DiscountRules.isEligible`, so there's one list of rules.
 

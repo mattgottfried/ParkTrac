@@ -1,28 +1,8 @@
-diff --git a/CLAUDE.md b/CLAUDE.md
-index b57c265..d5a4e60 100644
---- a/CLAUDE.md
-+++ b/CLAUDE.md
-@@ -21,7 +21,7 @@ xcodebuild -project ParkTrac.xcodeproj -scheme ParkTrac -destination 'platform=i
- xcodebuild test -project ParkTrac.xcodeproj -scheme ParkTrac -destination 'platform=iOS Simulator,name=iPhone 16'
- ```
- 
--`ParkTracTests/` is a folder-synced group (like `TrillTrackWidget/`): new test files there are picked up automatically, no pbxproj edits. Tests cover the AAP/DAS return rules, themeparks.wiki Lightning Lane + schedule decoding, `LightningLaneWatchService.alertStart`, deep-link parsing, CSV/day-summary export, `WalkEstimate`, ride heights / name matching / `AreaEntry`, the instant-alerts payload, parking spots, Good Time to Ride, the Trip Planner, the Smart Planner engine / Siri pick, and the Genie-style live plan (order, interests, Tip Board), `MapFocus`, `LaunchResort`, and the lookup tables and caches behind smooth scrolling (`SpeedTests`). Saving, storage, recorder, background refresh, alert sync and parking consent have their own suites (`RecordSavingTests`, `StorageTests`, `WaitTimeRecorderTests`, `BackgroundRefreshTests`, `AlertSyncEngineTests`, `ParkingSharingTests`). Keep new business logic in pure/static functions so it can be tested here. GitHub Actions runs these and the server's tests on every push (`.github/workflows/ios.yml`, `server.yml`); it never deploys. Resort `rawValue`s are persisted in SwiftData (`PlanItem.resort`, `RideLog.resort`, …) — never rename existing `ParkGroup` cases/raw values.
-+`ParkTracTests/` is a folder-synced group (like `TrillTrackWidget/`): new test files there are picked up automatically, no pbxproj edits. Tests cover the AAP/DAS return rules, themeparks.wiki Lightning Lane + schedule decoding, `LightningLaneWatchService.alertStart`, deep-link parsing, CSV/day-summary export, `WalkEstimate`, ride heights / name matching / `AreaEntry`, the instant-alerts payload, the savings ledger and everything logged through it, parking spots, Good Time to Ride, the Trip Planner, the Smart Planner engine / Siri pick, and the Genie-style live plan (order, interests, Tip Board), `MapFocus`, `LaunchResort`, and the lookup tables and caches behind smooth scrolling (`SpeedTests`). Saving, storage, recorder, background refresh, alert sync and parking consent have their own suites (`RecordSavingTests`, `StorageTests`, `WaitTimeRecorderTests`, `BackgroundRefreshTests`, `AlertSyncEngineTests`, `ParkingSharingTests`). Keep new business logic in pure/static functions so it can be tested here. GitHub Actions runs these and the server's tests on every push (`.github/workflows/ios.yml`, `server.yml`); it never deploys. Resort `rawValue`s are persisted in SwiftData (`PlanItem.resort`, `RideLog.resort`, …) — never rename existing `ParkGroup` cases/raw values.
- 
- **When adding new Swift source files**, the file MUST be registered in `ParkTrac.xcodeproj/project.pbxproj` in four places: `PBXBuildFile`, `PBXFileReference`, the owning `PBXGroup`'s `children`, and `PBXSourcesBuildPhase`. Missing this step causes "No such module" or linker errors at build time. When deleting files, remove all four entries. The project uses synthetic sequential IDs (`AA00…`) — take the next unused pair.
- 
 diff --git a/ParkTrac/ContentView.swift b/ParkTrac/ContentView.swift
-index a2618a9..73c53ba 100644
+index 184387d..ac27e54 100644
 --- a/ParkTrac/ContentView.swift
 +++ b/ParkTrac/ContentView.swift
-@@ -20,11 +20,14 @@ struct ContentView: View {
-             if PersistenceController.storageMode == .inMemory {
-                 StorageWarningBanner()
-             }
-+            UnsavedChangesBanner()
-+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-             TodayBlockOutBanner(appState: appState)
-             ReturnTimeBanner()
+@@ -27,6 +27,7 @@ struct ContentView: View {
              if appState.activeTimerRideId != nil {
                  WaitTimerBanner(appState: appState)
              }
@@ -30,7 +10,7 @@ index a2618a9..73c53ba 100644
  
              MainTabs()
                  .preferredColorScheme(appearance.scheme(for: appState.selectedResort))
-@@ -61,6 +64,7 @@ struct ContentView: View {
+@@ -63,6 +64,7 @@ struct ContentView: View {
              let here = LaunchResort.suggested(last: appState.selectedResort, location: LaunchResort.lastLocation)
              if here != appState.selectedResort { appState.selectedResort = here }
          }
@@ -38,7 +18,7 @@ index a2618a9..73c53ba 100644
          .onOpenURL { url in router.open(url: url) }
          // `initial: true` catches a link that arrived before this view existed (cold launch)
          .onChange(of: router.pending, initial: true) { _, link in
-@@ -82,7 +86,8 @@ struct ContentView: View {
+@@ -84,7 +86,8 @@ struct ContentView: View {
              OnboardingView()
                  .environment(appState)
          }
@@ -48,7 +28,7 @@ index a2618a9..73c53ba 100644
              QuickLogSheet(request: request)
                  .tint(Theme.accent)
                  .environment(appState)
-@@ -115,6 +120,8 @@ struct ContentView: View {
+@@ -112,6 +115,8 @@ struct ContentView: View {
      private func handle(_ link: DeepLink) {
          // Opened from a notification, Siri, a Home Screen shortcut or a link — go straight there
          showLaunchPicker = false
@@ -57,7 +37,7 @@ index a2618a9..73c53ba 100644
          if link != .settings { router.showSettings = false }
          switch link {
          case .waitTimes:
-@@ -148,6 +155,8 @@ struct ContentView: View {
+@@ -145,6 +150,8 @@ struct ContentView: View {
              router.show(.activity(ActivityFilter()), in: .savings)
          case .log(let action):
              log.open(action)
@@ -66,6 +46,36 @@ index a2618a9..73c53ba 100644
          }
      }
  }
+diff --git a/ParkTrac/Passholder/Ledger/LogDrafts.swift b/ParkTrac/Passholder/Ledger/LogDrafts.swift
+index 7545bfd..f0e8979 100644
+--- a/ParkTrac/Passholder/Ledger/LogDrafts.swift
++++ b/ParkTrac/Passholder/Ledger/LogDrafts.swift
+@@ -85,7 +85,8 @@ struct LogPrefill: Hashable {
+     var park: String?
+     var location: String?
+     var category: String?
+-    /// Eligible items after the discount; tax, tip and other items are on their own below
++    /// Eligible items after the discount, or before it with `method: .before`; tax, tip and other
++    /// items are on their own below
+     var amount: Decimal?
+     var holder: String?
+     var memo: String?
+@@ -98,6 +99,7 @@ struct LogPrefill: Hashable {
+     var rate: Decimal?
+     var exactDiscount: Decimal?
+     var isConfirmed = false
++    var method: DiscountEntryMethod?
+ }
+ 
+ extension PurchaseDraft {
+@@ -144,6 +146,7 @@ extension PurchaseDraft {
+         tip = prefill.tip
+         ineligible = prefill.ineligible
+         isRefund = prefill.isRefund
++        if let value = prefill.method { method = value }
+         if let value = prefill.exactDiscount {
+             method = .exact
+             exactDiscount = value
 diff --git a/ParkTrac/Passholder/Navigation/AppRoute.swift b/ParkTrac/Passholder/Navigation/AppRoute.swift
 index ea3da7c..a3d46db 100644
 --- a/ParkTrac/Passholder/Navigation/AppRoute.swift
@@ -185,72 +195,3 @@ index e87a7e9..aa4fd35 100644
          case .tools(let tool): return URL(string: "\(Self.scheme)://tools\(tool.map { "/\($0.rawValue)" } ?? "")")!
          }
      }
-diff --git a/ParkTrac/Services/PersistenceController.swift b/ParkTrac/Services/PersistenceController.swift
-index 760c4c7..f8f5433 100644
---- a/ParkTrac/Services/PersistenceController.swift
-+++ b/ParkTrac/Services/PersistenceController.swift
-@@ -71,7 +71,17 @@ enum PersistenceController {
-         DowntimeRecord.self,
-     ]
- 
--    private static let opened = StorageOpener().open()
-+    private static let opened: (container: ModelContainer, report: StorageReport) = {
-+        #if DEBUG && targetEnvironment(simulator)
-+        // UI tests and screenshots: made-up records in memory, never the real store
-+        if let demo = DemoData.requested {
-+            var report = StorageReport()
-+            report.user = .localOnly
-+            return (demo.makeContainer(), report)
-+        }
-+        #endif
-+        return StorageOpener().open()
-+    }()
- 
-     static var container: ModelContainer { opened.container }
-     static var report: StorageReport { opened.report }
-diff --git a/ParkTrac/Views/Settings/SettingsView.swift b/ParkTrac/Views/Settings/SettingsView.swift
-index 75eebca..7ce8796 100644
---- a/ParkTrac/Views/Settings/SettingsView.swift
-+++ b/ParkTrac/Views/Settings/SettingsView.swift
-@@ -361,6 +361,11 @@ struct SettingsView: View {
-             .canvasBackground()
-             .appDestinations()
-             .navigationTitle("Settings")
-+            .toolbar {
-+                ToolbarItem(placement: .confirmationAction) {
-+                    Button("Done") { dismiss() }.accessibilityIdentifier("closeSettings")
-+                }
-+            }
-             .saveFailureAlert($saveFailure)
-         }
-     }
-diff --git a/ParkTrac/Passholder/Ledger/LogDrafts.swift b/ParkTrac/Passholder/Ledger/LogDrafts.swift
-index 7545bfd..f0e8979 100644
---- a/ParkTrac/Passholder/Ledger/LogDrafts.swift
-+++ b/ParkTrac/Passholder/Ledger/LogDrafts.swift
-@@ -85,7 +85,8 @@ struct LogPrefill: Hashable {
-     var park: String?
-     var location: String?
-     var category: String?
--    /// Eligible items after the discount; tax, tip and other items are on their own below
-+    /// Eligible items after the discount, or before it with `method: .before`; tax, tip and other
-+    /// items are on their own below
-     var amount: Decimal?
-     var holder: String?
-     var memo: String?
-@@ -98,6 +99,7 @@ struct LogPrefill: Hashable {
-     var rate: Decimal?
-     var exactDiscount: Decimal?
-     var isConfirmed = false
-+    var method: DiscountEntryMethod?
- }
- 
- extension PurchaseDraft {
-@@ -144,6 +146,7 @@ extension PurchaseDraft {
-         tip = prefill.tip
-         ineligible = prefill.ineligible
-         isRefund = prefill.isRefund
-+        if let value = prefill.method { method = value }
-         if let value = prefill.exactDiscount {
-             method = .exact
-             exactDiscount = value
