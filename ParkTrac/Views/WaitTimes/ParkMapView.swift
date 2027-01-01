@@ -232,6 +232,8 @@ struct StyledMapUIView: UIViewRepresentable {
     /// Today's car spot at this resort, shown as a car pin
     var parkingSpot: ParkingSpot? = nil
     var onSelectParking: () -> Void = {}
+    /// Pass discounts, when that filter is on
+    var discounts: [PocketPin] = []
     /// Bumped by the "my location" button: center on the blue dot (MapKit's precise fix)
     var recenterRequest: Int = 0
     /// Called when the map has no fix yet, so the caller can fall back to its own location
@@ -333,6 +335,8 @@ struct StyledMapUIView: UIViewRepresentable {
                 map.addAnnotation(car)
             }
         }
+
+        PocketMapPins.sync(map, annotations, to: discounts)
     }
 
     // MARK: Coordinator
@@ -357,7 +361,7 @@ struct StyledMapUIView: UIViewRepresentable {
                 view.accessibilityLabel = "Your car"
                 return view
             }
-            guard let ra = annotation as? RidePointAnnotation else { return nil }
+            guard let ra = annotation as? RidePointAnnotation else { return PocketMapPins.view(for: annotation, on: map) }
             let view = map.dequeueReusableAnnotationView(withIdentifier: RideAnnotationView.reuseID, for: annotation) as! RideAnnotationView
             view.configure(ride: ra.ride)
             view.onTap = { [weak self, weak ra] in
@@ -368,6 +372,7 @@ struct StyledMapUIView: UIViewRepresentable {
         }
 
         func mapView(_ map: MKMapView, didSelect annotation: MKAnnotation) {
+            if PocketMapPins.open(annotation, on: map) { return }
             guard annotation is ParkingPointAnnotation else { return }
             map.deselectAnnotation(annotation, animated: false)
             parent.onSelectParking()
@@ -429,6 +434,7 @@ struct ParkMapView: View {
                 makeMenu: { pinMenu(for: $0) },
                 parkingSpot: ParkingService.shared.spot(for: appState.selectedResort),
                 onSelectParking: { DeepLinkRouter.shared.open(.parking) },
+                discounts: PocketPlaces.shared.mapPins(appState.selectedResort),
                 recenterRequest: recenterRequest,
                 onRecenterWithoutFix: recenterFromLocationService
             )
@@ -552,6 +558,8 @@ struct ParkMapView: View {
                         }
                         .accessibilityLabel(screen.mustDoOnly ? "Showing Must-Dos only" : "Show Must-Dos only")
                         .accessibilityAddTraits(screen.mustDoOnly ? .isSelected : [])
+
+                        PocketMapToggle(resort: appState.selectedResort, parks: viewModel.currentParks)
 
                         Spacer()
                     }

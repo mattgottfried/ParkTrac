@@ -33,6 +33,12 @@ struct StatsView: View {
                     }
                     .buttonStyle(.jelly(ripple: Theme.accent, radius: Theme.Radius.medium + 2))
 
+                    NavigationLink(destination: PocketToolsView()) {
+                        linkCard(title: "Passholder Tools", detail: "Wallet, calendar, discounts, search & records",
+                                 systemImage: "creditcard.fill", tint: Theme.accent)
+                    }
+                    .buttonStyle(.jelly(ripple: Theme.accent, radius: Theme.Radius.medium + 2))
+
                     // Restaurants card
                     statsCard(title: "Restaurants", systemImage: "fork.knife", color: .orange) {
                         BucketProgressView(

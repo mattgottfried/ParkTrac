@@ -59,6 +59,9 @@ struct BucketRestaurantDetailView: View {
                     if isVisited {
                         DatePicker("Date", selection: $visitDate, displayedComponents: .date)
                     }
+                    if !restaurant.isClosed, let resort = ParkGroup(rawValue: restaurant.resort) {
+                        PocketLogButton("Log a Purchase Here", draft: .purchase(.at(restaurant, resort: resort)))
+                    }
                 }
 
                 if isVisited {
