@@ -252,6 +252,19 @@ The user config must stay **unnamed** — naming it changes the store URL and or
 
 **Data export** (`Services/ExportService.swift`, Settings → Data & Sync): `DataExport.rideLog` / `.purchases` / `.bucketRestaurants` / `.hotelStays` / `.characterMeets` each build a `CSVFile` (`Transferable`) for a `ShareLink` — ratings/visited/notes/dates, not photos (don't fit a CSV). `bucketRestaurants`/`hotelStays` take `raterOneLabel`/`raterTwoLabel` for the two rating columns' headers. Useful as a backup before an update that touches these models' schema, even though CloudKit-backed SwiftData migrates a new optional/defaulted field without touching existing data.
 
+### Passholder Tools (`ParkTrac/Pocket/`)
+
+Wallet, activity calendar, discount calculator, benefits, Discounts Near Me, search, records and display presets. Opened from Stats and Settings (pushed), or as a sheet over any tab by the day bar and `thrilltrack://tools[/<PocketTool>]` (`PocketRouter`, `.pocketHost` on `ContentView`). Status and merge notes: `docs/codex-passholder-handoff.md`.
+
+- **No storage of its own.** Everything is read from `VisitSaving`, `PurchaseLog`, `RideLog` and the pass settings; `PocketReader` queries them once and hands a `PocketBook` (rows + passes) to the screen. Only display choices are saved (`PocketPreferences`, UserDefaults on this phone). Raw values of `PocketSection`, `PocketPreset`, `PocketTool` and `PocketSettingLink` are saved or used in links: don't rename.
+- **Two files know the logging forms.** `PocketForms.swift` (which form a `PocketDraft` opens, Saved/Undo, where a pass is managed) and `PocketRows.swift` (record → ledger row). Everything else passes a `PocketDraft` to `.pocketDraftSheet(item:)`. Keep it that way: the passholder UX branch swaps just those two (`docs/passholder-integration/`).
+- **Money**: `PocketMath` (`Decimal`, cents rounded half up, Orlando days). A visit is a day at a resort, however many parks; parking counts once per visit. Totals say "est." unless every discount in them is confirmed. A percentage the pass doesn't give is saved as a plain purchase, never as a standard-rate discount.
+- **Engine files are Foundation only** (`PocketLedger`, `PocketCalendarModel`, `PocketRecordsModel`, `PocketDraftModels`, `PocketSearchModel`, `PocketPreferences`, tested by `PocketEngineTests`); they also compile and test on Linux.
+- **Day bar** (`PassPocketBar`): shows only on a day with something logged at the selected resort, after "I'm Here", or when you're standing in one of its parks (within 900 m, last known location; it never asks for permission). "End Visit" hides it until tomorrow.
+- **Benefits** (`PocketBenefits`): each entry carries a `Check`: confirmed (where and when it was read) or unverified (why), and the screen shows it. Don't add one without a source and call it confirmed. `PocketCatalog.isEligible` answers "does this place take the discount": nil means unknown, and the UI says unknown.
+- **Discounts Near Me** (`PocketPlaces`): coordinates come from Apple Maps and are matched to the app's own lists by name; a place the map can't name stays in the list without a pin. Never invent a position.
+- **Hide Amounts** and **Outdoor Contrast**: show money with `PocketAmount` / `PocketText` / `pocketMoney` and quiet text with `.pocketQuiet()` so both keep working, VoiceOver included.
+
 ### Key Models
 
 | File | Type | Purpose |

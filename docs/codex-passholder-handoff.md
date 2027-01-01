@@ -1,5 +1,99 @@
 # Claude handoff — passholder tools
 
+Built by Claude Code session 3. The original brief is at the end of this file.
+
+## Where it stands
+
+Everything on the list below is built, in `ParkTrac/Pocket/` (25 files). This branch has the shared base merged in up to `00ab33e`, which includes session 1's reliability work. Session 2's branch isn't merged in; `docs/passholder-integration/combine.sh` joins it.
+
+| Asked for | Where it is |
+|---|---|
+| Contextual logging | `PocketDraft` → `.pocketDraftSheet(item:)`; buttons on restaurants, hotels, reservations, offers, the parking spot, map pins, search results and past purchases. Nothing is saved without the form being shown first |
+| Day bar | `PassPocketBar`, above the tabs |
+| Calendar and year heatmap | `PocketCalendarView` |
+| Discount calculator | `PocketCalculatorView` |
+| Pass wallet | `PocketWalletView` |
+| Benefits, Discounts Near Me, map filter | `PocketBenefitsView`, `PocketNearbyView`, the tag button on the Wait Times map |
+| Search | `PocketSearchView` |
+| Records and charts | `PocketRecordsView` |
+| Display presets, setup, Hide Amounts, Outdoor Contrast | `PocketPreferences`, `PocketSetupView` |
+
+Opened from Stats, Settings, the day bar, or `thrilltrack://tools` and `thrilltrack://tools/<search|calendar|calculator|wallet|benefits|nearby|records|setup>`.
+
+CHECKS
+
+## Joining the three branches
+
+Order: reliability (in the base already), session 2's `feature/passholder-ux`, then this.
+
+On a copy of this branch:
+
+```bash
+git fetch origin feature/passholder-ux
+bash docs/passholder-integration/combine.sh            # merges, settles the conflicts, applies the hooks; no commit, no push
+```
+
+It can be undone with `git merge --abort`. If session 2's branch is already in the base by then, pass the base branch as the argument. `.github/workflows/passholder-tools.yml` does this join on every push and compiles it, so a change on either side that breaks it shows up.
+
+What the script does, for doing it by hand:
+
+| File | Result |
+|---|---|
+| `ContentView`, `PassSavingsView`, `SpendingView`, `LocationPickerView` | Session 2's version |
+| `ParkMapView` | Both. Session 2's refresh list (`LiveUpdates`), this branch's discount pins and tag button |
+| `DeepLinkRouter`, `SettingsView`, `PersistenceController`, `RenewPassSheet`, `CLAUDE.md` | Both sides' changes |
+| `Pocket/PocketForms.swift`, `Pocket/PocketRows.swift`, `PocketFormTests.swift` | Replaced by the ones in `docs/passholder-integration/` |
+| `hooks.patch` | The small edits below |
+
+The hooks, all in `hooks.patch`:
+
+- `ContentView`: `UnsavedChangesBanner()` (session 1), `PassPocketBar(resort:)` above the tabs, `.pocketHost(appState:viewModel:)`, `case .tools`, and links that close the tools first. Its Quick Log sheet stays closed while the tools are open, because they show Quick Log over themselves.
+- `AppRoute.tools(PocketTool?)`, and a Passholder Tools row at the bottom of Savings.
+- `DeepLinkRouter`: session 2's links and `tools` side by side.
+- `SettingsView`: session 2's Done button, which the merge drops.
+- `PersistenceController`: session 2's demo-data check, moved ahead of session 1's `StorageOpener().open()`.
+- `PocketCatalog.isEligible` asks `DiscountRules.isEligible`, so there's one list of rules.
+
+Afterwards `PocketCatalog.outdoorCart`, `docs/passholder-integration/` and `.github/workflows/passholder-tools.yml` can go.
+
+### How this maps to session 2's routes
+
+| Here | There, once joined |
+|---|---|
+| `PocketDraft.purchase`, `.visit` | `LogForm(action:prefill:)` with a `LogPrefill`. The calculator's tax, tip and full-price items go in their own fields |
+| `PocketDraft.again` | `EntryActions.repeating` |
+| `PocketDraft.editPurchase`, `.editVisit` | `PurchaseLogView`, `ParkingLogView`, `SavingLogView` or `VisitLogView` with `editing:` |
+| Saved message, Undo, haptics | `LogCenter.didSave`, `SavedToast` |
+| A purchase's discount, estimated or confirmed | `SavingsStore.shared.book.discount(of:)` |
+| Renew, Upgrade or Compare | `AppRoute.pass(_:holder:)`, `.passes` |
+| Display presets | The same choice also sets `PassholderPrefs.shared.home` |
+| Park names | `PassPark.named` |
+
+### Left as they are
+
+- Session 2's `MilestonesView` (pass milestones) and Records here (personal bests, charts) are different screens. Both stay.
+- Wallet recovery counts from the last renewal on record. Session 2's pass pages work by pass year, so the two can differ for someone who never logged a renewal.
+
+## Needs you
+
+- **CloudKit**: session 2 adds saved fields. Deploy the schema to Production before the next TestFlight build, or records using them won't sync. This branch adds none.
+- **Offers list**: a few entries in `APOffersData` don't match what the parks' pages say. See the list at the end of this section. They weren't changed here.
+
+| Offer in the app | What search excerpts of the parks' pages said (Jan 1, 2027) |
+|---|---|
+| `disney_dining_15`: 15% dining | Generally 10% ([dining discounts](https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/dining-discounts/)) |
+| `disney_merch_15`: 15% merchandise | Up to 20% ([discounts](https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/)) |
+| `disney_photopass`: included with Incredi-Pass | A paid add-on for any pass ([passes](https://disneyworld.disney.go.com/passes/)) |
+| `disney_parking`: Sorcerer and up | Standard parking comes with an Annual Pass ([parking](https://disneyworld.disney.go.com/guest-services/parking/)) |
+| `disney_early_entry`: Pirate and up | Nothing found that says passholders get it |
+| `universal_hhn`: discounted tickets | One admission with Platinum ([offers](https://www.universalorlando.com/web/en/us/tickets-packages/annual-passes/hhn-offers)) |
+
+The parks' sites can't be opened from where this was written, so these come from search results, not the pages themselves. Check them before changing the list. The Benefits screen labels each entry as checked or not.
+
+---
+
+# The original brief
+
 Branch codex/passholder-tools, based on 7ca9270. Preserve both Claude branches. Integrate reliability first, then the main UX navigation, then these tools. When wiring the UI, add one PassPocketBar(resort: appState.selectedResort) inside the AppState and WaitTimesViewModel environments, above the tab content or in Home. Keep PocketLedger.swift and any new Pocket files in the app target if project.pbxproj conflicts. The tests target is folder synced.
 
 The selected resort defines the activity and history scope. Use Orlando local dates. Visit totals cover all credited holders and parking once. Wallet recovery is personal, since the last pass renewal, estimated using current tier rates. Purchases in the original PurchaseLog store post-discount spend. If Claude adds explicit historical discount fields, replace the estimate with the shared calculator. Never record a custom rate as an eligible standard-rate purchase.
