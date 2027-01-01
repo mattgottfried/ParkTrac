@@ -241,6 +241,7 @@ private struct AddBucketRestaurantSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
+    @State private var saveFailure: SaveFailure?
     @State private var name = ""
     @State private var park = ""
     @State private var category = "Table Service"
@@ -275,6 +276,7 @@ private struct AddBucketRestaurantSheet: View {
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
     }
 
@@ -285,8 +287,11 @@ private struct AddBucketRestaurantSheet: View {
             resort: resort,
             category: category
         )
-        context.insert(restaurant)
-        try? context.save()
-        dismiss()
+        do {
+            try context.insertAndSave(restaurant)
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your restaurant", error) { save() }
+        }
     }
 }

@@ -143,11 +143,14 @@ enum AccessPass {
 
 /// Single place that records a booked return time: My Day item, Live Activity, reminder.
 /// Used by BookReturnTimeSheet, the ride sheet's "I Booked It", and the notification action.
+/// Everything here throws when the record can't be saved, and then starts no countdown or reminder,
+/// so callers only say "logged" once it is.
 @MainActor
 enum ReturnTimeLogger {
     /// - Parameters:
     ///   - isOpenEnded: DAS/AAP — usable any time after `returnStart` until park close.
     ///     Timed passes (Lightning Lane / Express Now) close at `returnEnd`.
+    ///   - purchase: what it cost, saved together with the return so a retry can't log it twice.
     static func log(passLabel: String,
                     isOpenEnded: Bool,
                     rideId: String,
@@ -156,7 +159,8 @@ enum ReturnTimeLogger {
                     resort: String,
                     returnStart: Date,
                     returnEnd: Date,
-                    context: ModelContext) {
+                    purchase: PurchaseLog? = nil,
+                    context: ModelContext) throws {
         let item = PlanItem(
             title: rideName,
             kind: isOpenEnded ? "aap" : "ll",
@@ -166,8 +170,8 @@ enum ReturnTimeLogger {
         )
         item.llReturnStart = returnStart
         item.llReturnEnd = isOpenEnded ? .distantFuture : returnEnd
-        context.insert(item)
-        try? context.save()
+        let records: [(any PersistentModel)?] = [item, purchase]
+        try context.insertAndSave(records.compactMap { $0 })
 
         let passId = "\(rideId)-\(Int(returnStart.timeIntervalSince1970))"
         if isOpenEnded {
@@ -197,18 +201,18 @@ enum ReturnTimeLogger {
     static func logLightningLaneNow(rideId: String, rideName: String, parkName: String,
                                     returnStart: Date, returnEnd: Date?,
                                     resort: ParkGroup = .disney, passLabel: String = "Lightning Lane",
-                                    context: ModelContext) {
-        log(passLabel: passLabel, isOpenEnded: false, rideId: rideId, rideName: rideName,
+                                    purchase: PurchaseLog? = nil, context: ModelContext) throws {
+        try log(passLabel: passLabel, isOpenEnded: false, rideId: rideId, rideName: rideName,
             parkName: parkName, resort: resort.rawValue, returnStart: returnStart,
-            returnEnd: returnEnd ?? returnStart.addingTimeInterval(3600), context: context)
+            returnEnd: returnEnd ?? returnStart.addingTimeInterval(3600), purchase: purchase, context: context)
         LightningLaneWatchService.shared.remove(rideId: rideId)
     }
 
     /// DAS/AAP booked right now at the posted wait (ride sheet button / notification action).
     static func logAccessPassNow(_ pass: AccessPass, rideId: String, rideName: String, parkName: String,
-                                 resort: ParkGroup, postedWait: Int?, context: ModelContext) -> Date {
+                                 resort: ParkGroup, postedWait: Int?, context: ModelContext) throws -> Date {
         let returnStart = pass.estimatedReturn(postedWait: postedWait)
-        log(passLabel: pass.label, isOpenEnded: true, rideId: rideId, rideName: rideName,
+        try log(passLabel: pass.label, isOpenEnded: true, rideId: rideId, rideName: rideName,
             parkName: parkName, resort: resort.rawValue, returnStart: returnStart,
             returnEnd: .distantFuture, context: context)
         return returnStart
@@ -220,17 +224,23 @@ enum ReturnTimeLogger {
     /// would, with no wait times. Called from both "mark done" entry points (My Day's checkbox,
     /// the Live Activity "Used It" button) so a guest's ride count/badges/milestones reflect
     /// rides they actually used their pass on, not just ones they booked.
+    /// If it can't be saved, the return is open again and no ride is logged.
     @MainActor
-    static func markAccessPassUsed(_ item: PlanItem, context: ModelContext) {
+    static func markAccessPassUsed(_ item: PlanItem, context: ModelContext) throws {
+        let wasDone = item.isDone
         item.isDone = true
-        guard item.kind == "aap", let rideId = item.rideId else {
-            try? context.save()
-            return
+        let rideId = item.kind == "aap" ? item.rideId : nil
+        let logs = rideId.map {
+            [RideLog(rideId: $0, rideName: item.title, parkId: "", parkName: item.parkName,
+                     resort: item.resort, riddenAt: .now)]
+        } ?? []
+        do {
+            try context.insertAndSave(logs)
+        } catch {
+            item.isDone = wasDone
+            throw error
         }
-        let log = RideLog(rideId: rideId, rideName: item.title, parkId: "", parkName: item.parkName,
-                          resort: item.resort, riddenAt: .now)
-        context.insert(log)
-        try? context.save()
+        guard let rideId else { return }
         RideMilestoneService.checkMilestones(rideId: rideId, rideName: item.title, resort: item.resort, context: context)
     }
 }

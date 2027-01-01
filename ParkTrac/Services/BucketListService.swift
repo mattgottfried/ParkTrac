@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 
 actor BucketListService {
@@ -18,6 +19,9 @@ actor BucketListService {
         "Hot Dog Hall of Fame®|CityWalk",
     ]
 
+    // Each step below throws when the list can't be read or saved. A failed read must never look like
+    // an empty list, or every restaurant would be added a second time (on every synced device).
+
     // Seeds restaurants and hotels into SwiftData on first launch.
     // Skips entries that already exist (matched by name + park).
     @MainActor
@@ -27,11 +31,19 @@ actor BucketListService {
         let signature = Self.seedSignature()
         let defaults = UserDefaults.standard
         guard defaults.string(forKey: Self.seedSignatureKey) != signature else { return }
-        await markClosedRestaurants(context: context)
-        await seedRestaurants(context: context)
-        await seedHotels(context: context)
-        await seedCharacters(context: context)
-        defaults.set(signature, forKey: Self.seedSignatureKey)
+        do {
+            try await markClosedRestaurants(context: context)
+            try await seedRestaurants(context: context)
+            try await seedHotels(context: context)
+            try await seedCharacters(context: context)
+            // Not in a temporary store: the real one still needs seeding next launch
+            guard PersistenceController.storageMode != .inMemory else { return }
+            defaults.set(signature, forKey: Self.seedSignatureKey)
+        } catch {
+            // The signature stays as it was, so the next launch tries again. Each step adds only
+            // what's missing, so nothing is added twice.
+            Logger.storage.error("Bucket list seeding stopped: \(RecordSaving.describe(error), privacy: .public)")
+        }
     }
 
     static let seedSignatureKey = "bucketSeedSignature"
@@ -53,22 +65,23 @@ actor BucketListService {
     }
 
     @MainActor
-    private func markClosedRestaurants(context: ModelContext) async {
-        let existing = (try? context.fetch(FetchDescriptor<BucketRestaurant>())) ?? []
+    func markClosedRestaurants(context: ModelContext) async throws {
+        let existing = try context.fetch(FetchDescriptor<BucketRestaurant>())
         for restaurant in existing {
             let key = "\(restaurant.name)|\(restaurant.park)"
             if Self.closedRestaurantKeys.contains(key), !restaurant.isClosed {
                 restaurant.isClosed = true
             }
         }
-        try? context.save()
+        try RecordSaving.save(context)
     }
 
     @MainActor
-    private func seedRestaurants(context: ModelContext) async {
-        let existing = (try? context.fetch(FetchDescriptor<BucketRestaurant>())) ?? []
+    func seedRestaurants(context: ModelContext) async throws {
+        let existing = try context.fetch(FetchDescriptor<BucketRestaurant>())
         let existingKeys = Set(existing.map { "\($0.name)|\($0.park)" })
 
+        var missing: [BucketRestaurant] = []
         for seed in allSeedRestaurants {
             let key = "\(seed.name)|\(seed.park)"
             guard !existingKeys.contains(key) else { continue }
@@ -81,17 +94,18 @@ actor BucketListService {
                 resort: seed.resort,
                 category: seed.category
             )
-            context.insert(restaurant)
+            missing.append(restaurant)
         }
 
-        try? context.save()
+        if !missing.isEmpty { try context.insertAndSave(missing) }
     }
 
     @MainActor
-    private func seedHotels(context: ModelContext) async {
-        let existing = (try? context.fetch(FetchDescriptor<HotelStay>())) ?? []
+    func seedHotels(context: ModelContext) async throws {
+        let existing = try context.fetch(FetchDescriptor<HotelStay>())
         let existingNames = Set(existing.map(\.hotelName))
 
+        var missing: [HotelStay] = []
         for seed in allSeedHotels {
             guard !existingNames.contains(seed.name) else { continue }
             let hotel = HotelStay(
@@ -99,25 +113,26 @@ actor BucketListService {
                 resort: seed.resort,
                 tier: seed.tier
             )
-            context.insert(hotel)
+            missing.append(hotel)
         }
 
-        try? context.save()
+        if !missing.isEmpty { try context.insertAndSave(missing) }
     }
 
     @MainActor
-    private func seedCharacters(context: ModelContext) async {
-        let existing = (try? context.fetch(FetchDescriptor<CharacterMeet>())) ?? []
+    func seedCharacters(context: ModelContext) async throws {
+        let existing = try context.fetch(FetchDescriptor<CharacterMeet>())
         let existingKeys = Set(existing.map { "\($0.character)|\($0.park)" })
 
+        var missing: [CharacterMeet] = []
         for seed in allCharacterAppearances {
             let key = "\(seed.character)|\(seed.park)"
             guard !existingKeys.contains(key) else { continue }
             let meet = CharacterMeet(character: seed.character, park: seed.park, resort: seed.resort, location: seed.location)
-            context.insert(meet)
+            missing.append(meet)
         }
 
-        try? context.save()
+        if !missing.isEmpty { try context.insertAndSave(missing) }
     }
 
     // Attempts to fetch additional restaurants from ThemeParks.wiki API
@@ -127,9 +142,10 @@ actor BucketListService {
         guard let entries = try? await ParkAPIService.shared.fetchAttractionChildren(parkId: parkId) else { return }
         let diningEntries = entries.filter { $0.entityType == "RESTAURANT" || $0.entityType == "DINING" }
 
-        let existing = (try? context.fetch(FetchDescriptor<BucketRestaurant>())) ?? []
+        guard let existing = try? context.fetch(FetchDescriptor<BucketRestaurant>()) else { return }
         let existingKeys = Set(existing.map { "\($0.name)|\($0.park)" })
 
+        var missing: [BucketRestaurant] = []
         for entry in diningEntries {
             let key = "\(entry.name)|\(parkName)"
             guard !existingKeys.contains(key) else { continue }
@@ -140,9 +156,13 @@ actor BucketListService {
                 category: "Quick Service",
                 isFromAPI: true
             )
-            context.insert(restaurant)
+            missing.append(restaurant)
         }
 
-        try? context.save()
+        do {
+            if !missing.isEmpty { try context.insertAndSave(missing) }
+        } catch {
+            Logger.storage.error("Restaurants from the API weren't saved: \(RecordSaving.describe(error), privacy: .public)")
+        }
     }
 }

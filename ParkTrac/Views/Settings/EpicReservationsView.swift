@@ -14,6 +14,7 @@ struct EpicReservationsView: View {
     @State private var showWatch = false
     @State private var editing: EpicReservation?
     @State private var newMemberName = ""
+    @State private var saveFailure: SaveFailure?
 
     private var today: String { EpicDay.key(.now) }
 
@@ -200,23 +201,31 @@ struct EpicReservationsView: View {
             }
             HStack {
                 TextField("Add a pass member (e.g. \(appState.raterTwoLabel))", text: $newMemberName)
-                Button("Add") {
-                    let name = newMemberName.trimmingCharacters(in: .whitespaces)
-                    guard !name.isEmpty else { return }
-                    if let g = guests.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-                        g.hasUniversalPass = true
-                    } else {
-                        context.insert(Guest(name: name, hasUniversalPass: true, universalPassTier: UniversalPassTier.power.rawValue))
-                    }
-                    try? context.save()
-                    newMemberName = ""
-                }
-                .disabled(newMemberName.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Add") { addMember() }
+                    .disabled(newMemberName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            .saveFailureAlert($saveFailure)
         } header: {
             Text("Pass Members")
         } footer: {
             Text("\(appState.raterOneLabel)'s pass is set in Annual Passes. Other members are party guests with a Universal pass.")
+        }
+    }
+
+    private func addMember() {
+        let name = newMemberName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        do {
+            if let g = guests.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                g.hasUniversalPass = true
+                try RecordSaving.save(context)
+            } else {
+                try context.insertAndSave(Guest(name: name, hasUniversalPass: true,
+                                                universalPassTier: UniversalPassTier.power.rawValue))
+            }
+            newMemberName = ""
+        } catch {
+            saveFailure = SaveFailure(name, error) { addMember() }
         }
     }
 }

@@ -357,6 +357,7 @@ struct DayPlannerView: View {
                             .swipeActions {
                                 Button {
                                     pass.isDone = true
+                                    context.saveOrReport("Your return time")
                                     LiveActivityManager.endReturnTime()
                                 } label: {
                                     Label("Done", systemImage: "checkmark")
@@ -587,13 +588,14 @@ struct DayPlannerView: View {
         var reordered = items
         reordered.move(fromOffsets: from, toOffset: to)
         for (i, item) in reordered.enumerated() { item.sortOrder = i }
-        try? context.save()
+        context.saveOrReport("Your new order")
     }
 }
 
 // MARK: - Saved items
 
 /// One resort's My Day items, sorted in one pass into what the screen shows.
+@MainActor
 private struct MyDayItems {
     /// Today's open return passes, soonest first
     private(set) var passes: [PlanItem] = []
@@ -691,6 +693,24 @@ private struct PlanItemRow: View {
         let f = DateFormatter(); f.dateFormat = "h:mm a"; return f
     }()
 
+    private func toggleDone() {
+        let wasDone = item.isDone
+        if !wasDone && item.kind == "aap" {
+            // Using an AAP/DAS return means you actually rode it — log it like Rode It! would.
+            do {
+                try withAnimation { try ReturnTimeLogger.markAccessPassUsed(item, context: context) }
+            } catch {
+                SaveFailureCenter.shared.report(SaveFailure(item.title, error, hint: "") { toggleDone() })
+            }
+        } else {
+            withAnimation { item.isDone.toggle() }
+            context.saveOrReport("Your plan")
+        }
+        if item.isDone && (item.kind == "ll" || item.kind == "aap") {
+            LiveActivityManager.endReturnTime()
+        }
+    }
+
     private var kindIcon: String {
         switch item.kind {
         case "ride":   return "figure.jumprope"
@@ -703,20 +723,7 @@ private struct PlanItemRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button {
-                let wasDone = item.isDone
-                withAnimation {
-                    if !wasDone && item.kind == "aap" {
-                        // Using an AAP/DAS return means you actually rode it — log it like Rode It! would.
-                        ReturnTimeLogger.markAccessPassUsed(item, context: context)
-                    } else {
-                        item.isDone.toggle()
-                    }
-                }
-                if item.isDone && (item.kind == "ll" || item.kind == "aap") {
-                    LiveActivityManager.endReturnTime()
-                }
-            } label: {
+            Button { toggleDone() } label: {
                 Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
                     .foregroundStyle(item.isDone ? Color.green : Color.secondary)
@@ -767,6 +774,8 @@ private struct PlanItemRow: View {
 
 private struct LLPassRow: View {
     let pass: PlanItem
+
+    @Environment(\.modelContext) private var context
 
     private static let timeFmt: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "h:mm a"; return f
@@ -824,6 +833,7 @@ private struct LLPassRow: View {
 
                 Button("Done") {
                     pass.isDone = true
+                    context.saveOrReport("Your return time")
                     LiveActivityManager.endReturnTime()
                 }
                     .font(.caption.weight(.semibold))
@@ -880,7 +890,7 @@ struct FutureDayView: View {
             }
             .onDelete { offsets in
                 for i in offsets { context.delete(items[i]) }
-                try? context.save()
+                context.saveOrReport("Your deletion")
             }
         }
         .navigationTitle(FutureDay.title(day))

@@ -22,6 +22,7 @@ struct LightningLaneSection: View {
     @State private var windowEnd: Date = LightningLaneSection.defaultEnd()
     @State private var editing = false
     @State private var costToast: String?
+    @State private var saveFailure: SaveFailure?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -102,6 +103,7 @@ struct LightningLaneSection: View {
             }
         }
         .onAppear { loadExisting() }
+        .saveFailureAlert($saveFailure)
     }
 
     // MARK: Booked
@@ -126,26 +128,35 @@ struct LightningLaneSection: View {
 
     private func logBooked() {
         guard let multi = ride.multiPass, multi.isAvailable, let start = multi.returnStart else { return }
-        ReturnTimeLogger.logLightningLaneNow(
-            rideId: ride.id, rideName: ride.name, parkName: parkName,
-            returnStart: start, returnEnd: multi.returnEnd,
-            resort: resort, passLabel: names.free, context: context)
+        do {
+            try ReturnTimeLogger.logLightningLaneNow(
+                rideId: ride.id, rideName: ride.name, parkName: parkName,
+                returnStart: start, returnEnd: multi.returnEnd,
+                resort: resort, passLabel: names.free, context: context)
+        } catch {
+            saveFailure = SaveFailure("Your return time", error, hint: "") { logBooked() }
+        }
     }
 
     /// Logs the paid Single Pass return, and auto-logs its price into Spending so the trip
     /// budget reflects real Lightning Lane spend without typing it in by hand.
     private func logBookedSingle() {
         guard let single = ride.singlePass, single.isAvailable, let start = single.returnStart else { return }
-        ReturnTimeLogger.logLightningLaneNow(
-            rideId: ride.id, rideName: ride.name, parkName: parkName,
-            returnStart: start, returnEnd: single.returnEnd,
-            resort: resort, passLabel: names.paid, context: context)
-        if let amount = single.amount, amount > 0 {
-            let purchase = PurchaseLog(
+        let purchase = single.amount.flatMap { amount in
+            amount > 0 ? PurchaseLog(
                 amount: amount, category: names.section, resort: resort.rawValue,
-                note: "\(ride.name) — \(names.paid)", isAPEligible: false)
-            context.insert(purchase)
-            try? context.save()
+                note: "\(ride.name) — \(names.paid)", isAPEligible: false) : nil
+        }
+        do {
+            try ReturnTimeLogger.logLightningLaneNow(
+                rideId: ride.id, rideName: ride.name, parkName: parkName,
+                returnStart: start, returnEnd: single.returnEnd,
+                resort: resort, passLabel: names.paid, purchase: purchase, context: context)
+        } catch {
+            saveFailure = SaveFailure("Your return time", error, hint: "") { logBookedSingle() }
+            return
+        }
+        if let amount = purchase?.amount {
             let text = single.price ?? amount.formatted(.currency(code: resort.currencyCode))
             withAnimation { costToast = "\(text) logged to Spending" }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {

@@ -8,6 +8,7 @@ struct SetAlertSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
     @State private var threshold = 30
+    @State private var saveFailure: SaveFailure?
 
     var body: some View {
         NavigationStack {
@@ -33,19 +34,28 @@ struct SetAlertSheet: View {
                     Button("Set Alert") { saveAlert() }
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
         .presentationDetents([.medium])
     }
 
     private func saveAlert() {
-        // Remove any existing alert for this ride first
-        let existing = (try? context.fetch(FetchDescriptor<RideAlert>())) ?? []
-        for old in existing.filter({ $0.rideId == ride.id }) { context.delete(old) }
         let parkName = viewModel.currentParks.first { $0.id == ride.parkId }?.name
         let alert = RideAlert(rideId: ride.id, rideName: ride.name, thresholdMinutes: threshold,
                               parkId: ride.parkId, parkName: parkName, resort: appState.selectedResort)
-        context.insert(alert)
-        try? context.save()
+        do {
+            let rideId = ride.id
+            let replaced = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { $0.rideId == rideId }))
+            // The new one first: if it can't be saved, the alert that's already set still stands
+            try context.insertAndSave(alert)
+            if !replaced.isEmpty {
+                for old in replaced { context.delete(old) }
+                context.saveOrLog("a replaced wait alert")
+            }
+        } catch {
+            saveFailure = SaveFailure("Your alert", error) { saveAlert() }
+            return
+        }
         Task {
             await NotificationService.shared.requestAuthorization()
             InstantAlertsService.shared.watchesChanged()

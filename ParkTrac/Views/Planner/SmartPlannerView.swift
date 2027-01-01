@@ -69,6 +69,7 @@ struct SmartPlannerView: View {
     /// Minutes walked between stops in the current plan
     @State private var walkTotal = 0
     @State private var waitTotal = 0
+    @State private var saveFailure: SaveFailure?
 
     private enum Phase { case picking, generating, result }
 
@@ -132,6 +133,7 @@ struct SmartPlannerView: View {
                 }
             }
         }
+        .saveFailureAlert($saveFailure)
         .task(id: planDay) {
             await ParkyStore.shared.loadPredictions(parkIds: viewModel.currentParks.map(\.id), day: planDay)
         }
@@ -763,8 +765,8 @@ struct SmartPlannerView: View {
 
     private func saveToMyDay() {
         let maxOrder = (try? modelContext.fetch(FetchDescriptor<PlanItem>()))?.map(\.sortOrder).max() ?? 0
-        for (i, slot) in schedule.enumerated() {
-            let item = PlanItem(
+        let items = schedule.enumerated().map { i, slot in
+            PlanItem(
                 date: Calendar.current.startOfDay(for: planDay),
                 scheduledTime: slot.startTime,
                 title: slot.title,
@@ -774,10 +776,13 @@ struct SmartPlannerView: View {
                 resort: appState.selectedResort.rawValue,
                 sortOrder: maxOrder + i + 1
             )
-            modelContext.insert(item)
         }
-        try? modelContext.save()
-        dismiss()
+        do {
+            try modelContext.insertAndSave(items)
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your plan", error) { saveToMyDay() }
+        }
     }
 
     // MARK: - Helpers
