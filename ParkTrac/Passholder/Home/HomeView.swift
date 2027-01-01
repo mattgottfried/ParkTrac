@@ -267,7 +267,10 @@ private struct HomeMilestone: View {
         }
         .onChange(of: store.book, initial: true) { _, book in
             let recent = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
-            milestone = book.milestones().first { $0.date >= recent && !prefs.seenMilestones.contains($0.id) }
+            let reached = book.milestones()
+            milestone = reached.first { $0.date >= recent && !prefs.seenMilestones.contains($0.id) }
+            // The badge is kept once earned
+            if reached.contains(where: { if case .breakEven = $0.kind { true } else { false } }) { PennyPincher.markBrokeEven() }
         }
     }
 }

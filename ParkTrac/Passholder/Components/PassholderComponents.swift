@@ -288,6 +288,8 @@ struct SavedToast: View {
             .frame(maxWidth: 560)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(saved.id)
+            // Contained, or this name would replace the one on Undo
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("savedToast")
         }
     }

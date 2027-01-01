@@ -110,9 +110,8 @@ enum ParkCompletionist {
 
 /// "Your AP savings broke even against the pass cost" — unlike every other badge here, this
 /// needs data (`VisitSaving`, `PurchaseLog`, `AppState`'s pass cost) outside `BadgeDefinition
-/// .isEarned`'s fixed (restaurants, hotels, rides) signature. `PassSavingsView` marks it the
-/// moment it computes a non-negative net for a resort with a cost entered; once marked it's
-/// never unmarked, so it reads as "ever broken even," not "broken even right now."
+/// .isEarned`'s fixed (restaurants, hotels, rides) signature. Home and each pass's page mark it
+/// when a pass year with a cost entered has paid for itself; once marked it's never unmarked, so it reads as "ever broken even," not "broken even right now."
 enum PennyPincher {
     private static let key = "pennyPincherBrokeEven"
     static func markBrokeEven() { UserDefaults.standard.set(true, forKey: key) }

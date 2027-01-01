@@ -69,8 +69,8 @@ final class VisitTripTests: XCTestCase {
 
     func testMostRiddenPicksTheHighestCount() {
         let top = MostRiddenRide.pick(counts: ["Space Mountain": 12, "Pirates": 5, "TRON": 12])
-        // Tie broken by name descending, for stable output
-        XCTAssertEqual(top?.name, "TRON")
+        // Space Mountain and TRON tie; the alphabetically first name wins, for stable output
+        XCTAssertEqual(top?.name, "Space Mountain")
         XCTAssertEqual(top?.count, 12)
     }
 

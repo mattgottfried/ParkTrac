@@ -73,7 +73,7 @@ negative amounts.
 
 | Check | How | Last result |
 |---|---|---|
-| Ledger math | `swift test` in a Linux container (`ParkTrac/Passholder/Ledger` is pure Foundation) | 66 tests pass |
+| Ledger math | `swift test` in a Linux container (`ParkTrac/Passholder/Ledger` is pure Foundation) | 70 tests pass |
 | Every file parses | `swiftc -parse`, same container | passes |
 | Mac build, unit tests | `.github/workflows/ios.yml` | CHECK_BUILD |
 | UI tests, screenshots, accessibility audit | `.github/workflows/ux.yml`, on commits with `[ui]` in the message | CHECK_UI |
@@ -82,15 +82,17 @@ UI tests launch with made-up records: `-demoData empty|typical|large`. They live
 debug builds on a simulator (`Passholder/Services/DemoData.swift`). The real store isn't opened.
 
 Before this branch the unit tests didn't compile (`CommunityHistoryTests` called main-actor code), so
-there is no passing baseline to compare with. Three older tests were also known to be wrong; PR #109
-fixes them (Nearby & Short, most-ridden tie, Parky predictions).
+there is no passing baseline to compare with. Four older tests were also wrong; their fixes are copied
+from the default branch (f26267e), so they merge cleanly.
 
 ## Merging with the other branches
 
 Order: reliability (`claude/dazzling-fermat-6jzua5`), then this branch, then the passholder tools
 (`codex/passholder-tools`).
 
-**Reliability.** Five files conflict in a trial merge (`git merge-tree`):
+**Reliability.** It reached the default branch on Jan 1, 2027 (00ab33e), after this branch started.
+This branch hasn't taken it in yet. Eight files conflict in a trial merge (`git merge-tree`), none of
+them in `Passholder/`:
 
 | File | Do this |
 |---|---|
@@ -99,13 +101,14 @@ Order: reliability (`claude/dazzling-fermat-6jzua5`), then this branch, then the
 | `Views/Settings/RenewPassSheet.swift` | Keep reliability's. `onRenew` throws in both; check that `PassDetailView` still passes a throwing closure |
 | `Views/Settings/SettingsView.swift` | Keep both: this branch's Resort and Look sections and Done button, and reliability's alert status, storage details and parking-sharing question |
 | `Views/Stats/SpendingView.swift` | Keep this branch's. Saving and its errors are in `PurchaseLogView` now |
+| `Services/PersistenceController.swift` | Keep reliability's. Move the demo-data check (debug builds on a simulator only) into `opened`, ahead of `StorageOpener().open()` |
+| `CLAUDE.md` | One line, the list of what the tests cover: join the two |
+| `TestFlight/WhatToTest.en-US.txt` | Keep this branch's ending and add reliability's checks above it; 4,000 characters at most |
 
 Afterwards:
 
 - `ActivityLogger.insert` can call reliability's `insertAndSave`. Until then it saves, and removes the
   record again if that fails, on its own.
-- `PersistenceController.container` starts with a three-line demo-data check. Put it at the top of
-  `StorageOpener.open()`.
 - `ReturnTimeLogger.log` and friends throw there. This branch doesn't call them from new code.
 - `LiveUpdates` (this branch) runs everything that used to follow a refresh in `ParkMapView`.
   A change to that list belongs in `LiveUpdates.afterRefresh()` now.
