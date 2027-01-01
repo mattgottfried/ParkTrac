@@ -88,8 +88,8 @@ struct PassEditor {
                in context: ModelContext, saver: ActivityLogger.Saver = ActivityLogger.defaultSaver) throws {
         let old = details
         let current = book.passes.first { $0.isCurrent && $0.resort == resort.rawValue && $0.holder == holder }
-        let firstVisit = book.visits.filter { $0.resort == resort.rawValue && $0.holders.contains(holder) }.map(\.date).min()
-        let period = PassPeriod(resort: resort.rawValue, tier: old.tierRaw, cost: old.cost, startDate: current?.start ?? firstVisit ?? .now,
+        let firstLogged = book.firstLogged(resort: resort.rawValue, holder: holder)
+        let period = PassPeriod(resort: resort.rawValue, tier: old.tierRaw, cost: old.cost, startDate: current?.start ?? firstLogged ?? .now,
                                 endDate: .now, holder: PassHolders.store(holder))
         try ActivityLogger.insert([period], in: context, saver: saver)
         setCost(cost)

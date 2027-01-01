@@ -237,6 +237,31 @@ struct SavingsBook: Equatable {
             ?? held.filter { $0.start.map { date < $0 } ?? false }.min { ($0.start ?? .distantPast) < ($1.start ?? .distantPast) }
     }
 
+    /// The first thing logged for someone at a resort: a visit or a purchase, whichever came first.
+    func firstLogged(resort: String, holder: String) -> Date? {
+        let visited = visits.lazy.filter { $0.resort == resort && $0.holders.contains(holder) }.map(\.date).min()
+        let bought = purchases.lazy.filter { $0.resort == resort && $0.holder == holder }.map(\.date).min()
+        return [visited, bought].compactMap { $0 }.min()
+    }
+
+    /// Starts each person's first closed pass year at the first thing they logged. A year closed
+    /// before purchases counted began at the first visit, which left anything bought earlier in
+    /// the lifetime total but in no pass year.
+    mutating func startFirstYearsAtFirstEntry() {
+        struct Key: Hashable { let resort: String; let holder: String }
+        var first: [Key: Int] = [:]
+        for (index, pass) in passes.enumerated() where !pass.isCurrent {
+            guard let start = pass.start else { continue }
+            let key = Key(resort: pass.resort, holder: pass.holder)
+            if let other = first[key], let otherStart = passes[other].start, otherStart <= start { continue }
+            first[key] = index
+        }
+        for (key, index) in first {
+            guard let logged = firstLogged(resort: key.resort, holder: key.holder), let start = passes[index].start, logged < start else { continue }
+            passes[index].start = logged
+        }
+    }
+
     func currentPasses(_ query: SavingsQuery = SavingsQuery()) -> [LedgerPass] {
         passes.filter { $0.isCurrent && matches(resort: $0.resort, holder: $0.holder, query) }
     }

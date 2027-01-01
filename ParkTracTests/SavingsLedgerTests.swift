@@ -268,6 +268,21 @@ final class SavingsLedgerTests: XCTestCase {
         XCTAssertEqual(years.sum(\.summary.totalValue), lifetime.totalValue, "every visit is in exactly one year")
     }
 
+    /// Years closed by earlier versions started at the first visit
+    func testAPurchaseBeforeTheFirstVisitIsInTheFirstPassYear() {
+        let visits = [visit("v", date(2025, 2, 1), admission: 100)]
+        let purchases = [purchase("early", date(2025, 1, 5), paid: 90, discount: 10, basis: .confirmed),
+                         purchase("sam", date(2024, 6, 1), paid: 90, discount: 10, basis: .confirmed, holder: "guest:Sam")]
+        var b = book(visits, purchases, [pass("2026", start: date(2027, 1, 1), end: nil), pass("2025", start: date(2026, 1, 1), end: date(2027, 1, 1)),
+                                         pass("2024", start: date(2025, 2, 1), end: date(2026, 1, 1))])
+        b.startFirstYearsAtFirstEntry()
+        XCTAssertEqual(b.passes.map(\.start), [date(2027, 1, 1), date(2026, 1, 1), date(2025, 1, 5)], "only the first year moves")
+        let years = b.passYears(SavingsQuery(holders: ["self"]), now: date(2027, 2, 1))
+        XCTAssertEqual(years.map(\.summary.totalValue), [110, 0, 0])
+        XCTAssertEqual(years.sum(\.summary.totalValue),
+                       b.summary(SavingsQuery(holders: ["self"], scope: .lifetime), now: date(2027, 2, 1)).totalValue)
+    }
+
     func testUpgradePriceIsAddedOnceToLifetime() {
         let upgraded = date(2026, 6, 1, 0)
         let b = book([], [], [pass("silver", resort: universal, cost: 390, start: date(2026, 1, 1, 0), end: upgraded),

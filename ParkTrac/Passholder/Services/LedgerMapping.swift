@@ -201,11 +201,12 @@ extension SavingsStore {
     static func build(visits: [VisitSaving], purchases: [PurchaseLog], periods: [PassPeriod], guests: [Guest], appState: AppState,
                       hidden: Set<PersistentIdentifier> = []) -> (book: SavingsBook, people: [PassPerson]) {
         let people = PassBook.people(appState: appState, guests: guests)
-        let book = SavingsBook(
+        var book = SavingsBook(
             visits: visits.filter { !hidden.contains($0.persistentModelID) && ParkGroup(rawValue: $0.resort) != nil }.map(\.ledgerEntry),
             purchases: purchases.filter { !hidden.contains($0.persistentModelID) && ParkGroup(rawValue: $0.resort) != nil }.map(\.ledgerEntry),
             passes: PassBook.passes(people: people, periods: periods.filter { !hidden.contains($0.persistentModelID) },
                                     appState: appState, guests: guests))
+        book.startFirstYearsAtFirstEntry()
         return (book, people)
     }
 }
