@@ -1,4 +1,5 @@
-// Temporary: shows how SwiftData behaves in the two cases the tests found. Removed with the fix.
+// Temporary: shows how SwiftData behaves in the two cases the tests found. Delete it with the fix.
+// On a Mac: cd ParkTrac/Models && xcrun swiftc -swift-version 5 -o /tmp/probe ../../.github/probe/main.swift PlanItem.swift WaitTimeRecord.swift DowntimeRecord.swift && /tmp/probe
 import Foundation
 import SwiftData
 

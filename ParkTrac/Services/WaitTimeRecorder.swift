@@ -185,11 +185,12 @@ final class WaitTimeRecorder {
         let predicate = #Predicate<WaitTimeRecord> { $0.recordedAt < cutoff }
         for record in try context.fetch(FetchDescriptor<WaitTimeRecord>(predicate: predicate)) { context.delete(record) }
 
-        // Completed downtime records older than 90 days
-        let dtPredicate = #Predicate<DowntimeRecord> { r in
-            r.downEnd != nil && r.downEnd! < cutoff
+        // Completed downtime records older than 90 days. The end date is checked here because SwiftData
+        // can't run a query that unwraps it, and one query it can't run stops the whole cleanup.
+        let dtPredicate = #Predicate<DowntimeRecord> { $0.downStart < cutoff }
+        for record in try context.fetch(FetchDescriptor<DowntimeRecord>(predicate: dtPredicate)) {
+            if let end = record.downEnd, end < cutoff { context.delete(record) }
         }
-        for record in try context.fetch(FetchDescriptor<DowntimeRecord>(predicate: dtPredicate)) { context.delete(record) }
 
         // Orphaned open downtimes: the "came back up" transition was missed
         // (e.g. app closed before the ride reopened). After 24h they only
