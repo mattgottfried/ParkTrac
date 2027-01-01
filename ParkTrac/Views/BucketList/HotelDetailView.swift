@@ -54,6 +54,8 @@ struct HotelDetailView: View {
 
                 if let resort = HotelMatch.resort(hotel.resort) {
                     HotelAvailabilitySection(hotelName: hotel.hotelName, resort: resort)
+                }
+                if let resort = ParkGroup(rawValue: hotel.resort) {
                     PocketLogButton("Log Hotel Spending", draft: .purchase(.at(hotel, resort: resort)))
                 }
 
