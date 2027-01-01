@@ -178,27 +178,54 @@ extension VisitDraft {
     /// Anything worth knowing before logging this: a missing add-on or a blocked date. Never stops
     /// you, since the gate is the authority.
     func notices(appState: AppState, guests: [Guest], store: SavingsStore) -> [String] {
-        holders.compactMap { holder -> String? in
-            guard let pass = PassBook.details(resort, holder: holder, appState: appState, guests: guests), pass.hasPass else { return nil }
-            let name = store.name(for: holder)
-            switch resort {
-            case .disney:
-                return BlockOutService.isBlockedOut(date, disney: DisneyPassTier(rawValue: pass.tierRaw) ?? .none)
-                    ? "\(name)'s pass is blocked out on this date" : nil
-            case .universal:
-                let tier = UniversalPassTier(rawValue: pass.tierRaw) ?? .none
-                if park == "Epic Universe" {
-                    if !pass.epic { return "\(name)'s pass doesn't include Epic Universe" }
-                    return BlockOutService.isEpicBlockedOut(date, universal: tier, hasEpic: true) ? "\(name)'s pass is blocked out at Epic on this date" : nil
-                }
-                if park == "Volcano Bay", !pass.volcanoBay { return "\(name)'s pass doesn't include Volcano Bay" }
-                return BlockOutService.isBlockedOut(date, universal: tier) ? "\(name)'s pass is blocked out on this date" : nil
-            case .seaworld:
-                let tier = SeaWorldPassTier(rawValue: pass.tierRaw) ?? .none
-                let blocked = park == "Aquatica Orlando" ? BlockOutService.isAquaticaBlockedOut(date, seaworld: tier)
-                    : BlockOutService.isBlockedOut(date, seaworld: tier)
-                return blocked ? "\(name)'s pass is blocked out on this date" : nil
+        VisitNotice.merged(holders.compactMap { holder in
+            guard let pass = PassBook.details(resort, holder: holder, appState: appState, guests: guests), pass.hasPass,
+                  let notice = notice(pass) else { return nil }
+            return (store.name(for: holder), notice)
+        })
+    }
+
+    private func notice(_ pass: PassDetails) -> VisitNotice? {
+        switch resort {
+        case .disney:
+            return BlockOutService.isBlockedOut(date, disney: DisneyPassTier(rawValue: pass.tierRaw) ?? .none) ? .blockedOut : nil
+        case .universal:
+            let tier = UniversalPassTier(rawValue: pass.tierRaw) ?? .none
+            if park == "Epic Universe" {
+                if !pass.epic { return .noEpic }
+                return BlockOutService.isEpicBlockedOut(date, universal: tier, hasEpic: true) ? .blockedOutAtEpic : nil
             }
+            if park == "Volcano Bay", !pass.volcanoBay { return .noVolcanoBay }
+            return BlockOutService.isBlockedOut(date, universal: tier) ? .blockedOut : nil
+        case .seaworld:
+            let tier = SeaWorldPassTier(rawValue: pass.tierRaw) ?? .none
+            let blocked = park == "Aquatica Orlando" ? BlockOutService.isAquaticaBlockedOut(date, seaworld: tier)
+                : BlockOutService.isBlockedOut(date, seaworld: tier)
+            return blocked ? .blockedOut : nil
+        }
+    }
+}
+
+/// Something to know about a pass before logging a visit with it.
+enum VisitNotice: CaseIterable {
+    case blockedOut, blockedOutAtEpic, noEpic, noVolcanoBay
+
+    /// One line per reason, naming everyone it's true for
+    static func merged(_ found: [(name: String, notice: VisitNotice)]) -> [String] {
+        allCases.compactMap { notice in
+            let names = found.filter { $0.notice == notice }.map(\.name)
+            return names.isEmpty ? nil : notice.text(names)
+        }
+    }
+
+    private func text(_ names: [String]) -> String {
+        let one = names.count == 1
+        let passes = NameList.format(names.map { "\($0)'s" }) + (one ? " pass" : " passes")
+        switch self {
+        case .blockedOut:       return "\(passes) \(one ? "is" : "are") blocked out on this date"
+        case .blockedOutAtEpic: return "\(passes) \(one ? "is" : "are") blocked out at Epic on this date"
+        case .noEpic:           return "\(passes) \(one ? "doesn't" : "don't") include Epic Universe"
+        case .noVolcanoBay:     return "\(passes) \(one ? "doesn't" : "don't") include Volcano Bay"
         }
     }
 }

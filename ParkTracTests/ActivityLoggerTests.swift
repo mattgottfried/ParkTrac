@@ -63,6 +63,44 @@ final class ActivityLoggerTests: XCTestCase {
         XCTAssertEqual(try count(PurchaseLog.self), 1)
     }
 
+    /// No file can grow while `work` runs, so the store itself refuses the save, as on a full disk.
+    /// A simulated failure stops before the store, and so misses what the store does with it.
+    private func withFullDisk(_ work: () throws -> Void) rethrows {
+        signal(SIGXFSZ, SIG_IGN)
+        var usual = rlimit()
+        getrlimit(RLIMIT_FSIZE, &usual)
+        var full = usual
+        full.rlim_cur = 1
+        setrlimit(RLIMIT_FSIZE, &full)
+        defer { setrlimit(RLIMIT_FSIZE, &usual) }
+        try work()
+    }
+
+    func testARetryAfterAFullDiskAddsOneAndKeepsWhatWasWaiting() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "logger-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let schema = Schema([VisitSaving.self, PurchaseLog.self])
+        let onDisk = try ModelContainer(for: schema, configurations: [
+            ModelConfiguration(schema: schema, url: folder.appending(path: "app.store"), cloudKitDatabase: .none)])
+        let context = onDisk.mainContext
+        context.autosaveEnabled = false
+        func notes() throws -> [String] { try ModelContext(onDisk).fetch(FetchDescriptor<PurchaseLog>()).map(\.note).sorted() }
+
+        let lunch = try ActivityLogger.savePurchase(dinner(), in: context)
+        lunch.note = "Changed"   // still waiting to be saved
+        var hat = dinner()
+        hat.location = "Creations Shop"
+        try withFullDisk {
+            XCTAssertThrowsError(try ActivityLogger.savePurchase(hat, in: context))
+            XCTAssertThrowsError(try ActivityLogger.savePurchase(hat, in: context))
+        }
+        XCTAssertEqual(try notes(), ["Le Cellier"])
+        XCTAssertEqual(lunch.note, "Changed")
+        try ActivityLogger.savePurchase(hat, in: context)
+        XCTAssertEqual(try notes(), ["Changed", "Creations Shop"])
+    }
+
     /// The app-wide way of saving is the one used, and a full iPhone is recognized underneath
     func testAFullDiskIsExplained() throws {
         let diskFull = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
@@ -111,6 +149,20 @@ final class ActivityLoggerTests: XCTestCase {
         try ActivityLogger.updatePurchase(saved, with: draft, in: context)
         XCTAssertEqual(saved.amount, 114)
         XCTAssertEqual(saved.discountAmount, 10)
+    }
+
+    /// A note added later doesn't turn the usual rate into money off a receipt
+    func testEditingAnEstimateLeavesItAnEstimate() throws {
+        var snack = dinner()
+        snack.amount = d("10.05"); snack.tax = 0; snack.tip = 0
+        let saved = try ActivityLogger.savePurchase(snack, in: context)
+        var edit = PurchaseDraft(editing: saved, legacyRate: 0)
+        edit.memo = "Shared"
+        try ActivityLogger.updatePurchase(saved, with: edit, in: context)
+        XCTAssertEqual(saved.basis, .suggested)
+        XCTAssertEqual(saved.discountAmount, 1.01)
+        XCTAssertEqual(saved.amount, 9.04, accuracy: 0.001)
+        XCTAssertFalse(edit.isSuggestedRate, "a new date doesn't bring in today's rate")
     }
 
     func testEditingAnOlderPurchaseKeepsItsWorkedOutDiscount() throws {

@@ -156,18 +156,30 @@ private struct VisitForm: View {
                 case .new: EmptyView()
                 case .duplicate:
                     InlineNotice(text: "\(draft.park) is already logged that day.", kind: .warning)
-                case .parkHop(let already, _):
-                    let names = NameList.format(already.map(store.name))
+                case .joining(let logged, let hopping, _):
+                    let names = NameList.format(logged.map(store.name))
                     if editing == nil {
-                        InlineNotice(text: "Park hop: \(names) already had admission counted that day, so this park adds none.")
-                        Toggle("Count a second full ticket", isOn: $draft.countsHopAdmission)
-                    } else if draft.admission > 0 {
-                        InlineNotice(text: "\(names) already had admission counted that day. If this was a park hop, set Admission to Don't count.", kind: .warning)
+                        InlineNotice(text: "\(draft.park) is already logged that day for \(names). This adds \(NameList.format(VisitRules.adding(draft.holders, check: check).map(store.name))).")
+                        if !hopping.isEmpty { hopNotice(hopping) }
+                    } else {
+                        InlineNotice(text: "\(draft.park) is already logged that day for \(names).", kind: .warning)
                     }
+                case .parkHop(let already, _): hopNotice(already)
                 }
                 ForEach(notices, id: \.self) { InlineNotice(text: $0, kind: .warning) }
             }
             .listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private func hopNotice(_ already: [String]) -> some View {
+        let names = NameList.format(already.map(store.name))
+        if editing == nil {
+            InlineNotice(text: "Park hop: \(names) already had admission counted that day, so this park adds none.")
+            Toggle("Count a second full ticket", isOn: $draft.countsHopAdmission)
+        } else if draft.admission > 0 {
+            InlineNotice(text: "\(names) already had admission counted that day. If this was a park hop, set Admission to Don't count.", kind: .warning)
         }
     }
 

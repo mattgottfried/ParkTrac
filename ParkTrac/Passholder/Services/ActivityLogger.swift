@@ -161,12 +161,29 @@ enum ActivityLogger {
 
     // MARK: Shared
 
-    /// Adds records and saves. If the save fails only these records are taken back out — other
-    /// unsaved changes in the context are left alone.
-    static func insert(_ models: [any PersistentModel], in context: ModelContext, saver: Saver = defaultSaver) throws {
-        for model in models { context.insert(model) }
-        do { try saver(context) } catch {
-            for model in models { context.delete(model) }
+    private static func readOne<T: PersistentModel>(_ model: T, in context: ModelContext) {
+        var one = FetchDescriptor<T>()
+        one.fetchLimit = 1
+        _ = try? context.fetchCount(one)
+    }
+
+    /// Adds records and saves, along with anything `change` does to other records: all of it is
+    /// saved, or none of it. Taking it all back is a rollback, which drops every other unsaved
+    /// change too, so whatever was already waiting is saved first, on its own.
+    static func insert(_ models: [any PersistentModel], in context: ModelContext, saver: Saver = defaultSaver,
+                       with change: () -> Void = {}) throws {
+        do {
+            if context.hasChanges { try saver(context) }
+            for model in models { context.insert(model) }
+            change()
+            do { try saver(context) } catch {
+                context.rollback()
+                // A store that refused a save (a full disk) writes its records with the next one,
+                // even after a rollback, until something is read: a retry would add a second
+                for model in models { readOne(model, in: context) }
+                throw error
+            }
+        } catch {
             throw SaveError(underlying: error)
         }
     }
@@ -258,17 +275,12 @@ extension PurchaseDraft {
         case .none:
             method = .after
         case .confirmed, .suggested:
-            // Reopen with the exact discount so a round trip can't shift it by a cent
-            method = .exact
-            exactDiscount = abs(Money.from(model.discountAmount ?? 0))
-            rate = Decimal(Int(((model.discountRate ?? 0) * 1000).rounded())) / 1000
-            isSuggestedRate = false
-            if model.basis == .suggested, rate > 0 {
-                let worked = DiscountMath.breakdown(method: .after, amount: amount, rate: rate)
-                if worked.discount == exactDiscount { method = .after }
-            }
-            isConfirmed = model.basis == .confirmed
+            restoreDiscount(abs(Money.from(model.discountAmount ?? 0)),
+                            rate: Decimal(Int(((model.discountRate ?? 0) * 1000).rounded())) / 1000,
+                            isConfirmed: model.basis == .confirmed)
         }
+        // It's history: a new date, place or person doesn't bring in today's usual rate
+        isSuggestedRate = false
     }
 }
 

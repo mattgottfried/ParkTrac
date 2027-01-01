@@ -148,13 +148,13 @@ struct LogVisitIntent: AppIntent {
         let prefs = PassholderPrefs.shared
         let draft = VisitDraft.suggested(resort: park.resort, park: park.rawValue, store: data.store, prefs: prefs, viewModel: nil)
         let check = draft.check(in: data.store.book)
-        let names = NameList.format(draft.holders.map(data.store.name(for:)))
+        let names = NameList.format(VisitRules.adding(draft.holders, check: check).map(data.store.name(for:)))
         if case .duplicate = check {
             return .result(dialog: "You've already logged \(park.rawValue) today, so I didn't add it again.")
         }
         let value = draft.total(check: check)
         // Who came is a guess the first time
-        if draft.holders.count > 1, prefs.lastHolders[park.resort.rawValue] == nil {
+        if VisitRules.adding(draft.holders, check: check).count > 1, prefs.lastHolders[park.resort.rawValue] == nil {
             try await requestConfirmation(result: .result(dialog: "Log \(park.rawValue) today for \(names), worth \(Money.text(value))?"))
         }
         let models = try ActivityLogger.saveVisit(draft.entry(check: check), in: data.context)

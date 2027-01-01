@@ -116,6 +116,8 @@ private struct PurchaseForm: View {
             BottomActionBar(title: buttonTitle(result), enabled: draft.problem == nil, action: save)
                 .accessibilityIdentifier("savePurchase")
         }
+        // Typing the receipt's own figure makes it one
+        .onChange(of: draft.exactDiscount) { _, _ in draft.isEstimate = false }
         .onChange(of: draft.location) { _, _ in draft.suggestDiscount(store: store) }
         .onChange(of: draft.category) { _, _ in draft.suggestDiscount(store: store) }
         .onChange(of: draft.holder) { _, _ in draft.suggestDiscount(store: store) }
@@ -175,7 +177,7 @@ private struct PurchaseForm: View {
                 FigureRow(title: "Saved", value: Money.text(result.discount), valueColor: result.discount > 0 ? Theme.gain : .primary)
                 FigureRow(title: draft.isRefund ? "Refunded" : "Paid", value: Money.text(result.paid), detail: extras(result), isStrong: true)
             }
-            if result.discount > 0, draft.method != .exact {
+            if result.discount > 0, !draft.isFromReceipt {
                 Toggle(isOn: $draft.isConfirmed) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Matches my receipt")
@@ -190,8 +192,14 @@ private struct PurchaseForm: View {
                 if result.discount > 0 { CertaintyLabel(isConfirmed: draft.basis == .confirmed) }
             }
         } footer: {
-            if draft.method != .exact { Text(draft.isSuggestedRate ? "Suggested: \(draft.suggestion(resort).reason)." : "You set this discount.") }
+            if draft.method != .exact { Text(discountNote) }
         }
+    }
+
+    private var discountNote: String {
+        if draft.isSuggestedRate { return "Suggested: \(draft.suggestion(resort).reason)." }
+        if !draft.hasDiscount { return "No discount counted." }
+        return editing != nil && draft.basis == .suggested ? "Worked out when this was logged." : "You set this discount."
     }
 
     private var rateChips: some View {
@@ -300,6 +308,7 @@ private struct PurchaseForm: View {
             showsDiscount = true
             draft.method = .exact
             draft.exactDiscount = discount
+            draft.isEstimate = false
         }
         receiptNote = InlineNotice(text: "Filled in from the photo. Check the amounts before saving.", kind: .warning)
     }

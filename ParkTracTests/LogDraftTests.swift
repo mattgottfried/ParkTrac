@@ -86,7 +86,46 @@ final class LogDraftTests: XCTestCase {
         XCTAssertEqual(refund.basis, .confirmed)
     }
 
+    /// 10% off $10.05 is $1.01, and 10% worked back from the $9.04 paid is $1.00
+    func testRefundOfAnEstimateIsStillAnEstimate() {
+        let original = PurchaseDraft(resort: "R", category: SpendCategory.food, method: .before, amount: d("10.05"), rate: d("0.1"))
+        XCTAssertEqual(original.breakdown.discount, d("1.01"))
+        XCTAssertEqual(original.basis, .suggested)
+        let refund = filled(original.refund)
+        XCTAssertEqual(refund.breakdown.discount, d("1.01"))
+        XCTAssertEqual(refund.basis, .suggested)
+    }
+
+    func testRestoringADiscount() {
+        func restored(_ paid: String, _ discount: String, _ rate: String, confirmed: Bool) -> PurchaseDraft {
+            var draft = PurchaseDraft(resort: "R", category: SpendCategory.food, amount: d(paid))
+            draft.restoreDiscount(d(discount), rate: d(rate), isConfirmed: confirmed)
+            XCTAssertEqual(draft.breakdown.discount, d(discount), "the same cents")
+            XCTAssertEqual(draft.breakdown.discounted, d(paid))
+            XCTAssertEqual(draft.basis, confirmed ? .confirmed : .suggested, "and no more certain")
+            return draft
+        }
+        XCTAssertEqual(restored("9.04", "1.01", "0.1", confirmed: false).method, .before)
+        // A percentage you checked stays one, so the discount follows the amount
+        var checked = restored("40", "10", "0.2", confirmed: true)
+        checked.amount = 20
+        XCTAssertEqual(checked.breakdown.discount, 5)
+        // Nothing gives these cents, so it stays in dollars
+        XCTAssertEqual(restored("41.37", "7.01", "0.145", confirmed: false).method, .exact)
+        XCTAssertEqual(restored("41.37", "7.01", "0.145", confirmed: true).method, .exact)
+        // Free: 100% off can't be worked back from nothing
+        XCTAssertEqual(restored("0", "30", "1", confirmed: false).method, .exact)
+    }
+
     // MARK: Visits
+
+    func testOneNoticePerReasonWithEveryonesName() {
+        XCTAssertEqual(VisitNotice.merged([("Alex", .blockedOut), ("Sam", .blockedOut)]), ["Alex's & Sam's passes are blocked out on this date"])
+        XCTAssertEqual(VisitNotice.merged([("Sam", .blockedOut)]), ["Sam's pass is blocked out on this date"])
+        XCTAssertEqual(VisitNotice.merged([("Alex", .noEpic), ("Sam", .blockedOutAtEpic)]),
+                       ["Sam's pass is blocked out at Epic on this date", "Alex's pass doesn't include Epic Universe"])
+        XCTAssertEqual(VisitNotice.merged([]), [])
+    }
 
     func testOrdinaryVisitSavesOneRecord() {
         let plan = VisitRules.plan(holders: ["", "guest:Sam"], admission: 180, method: .published, parking: 30,

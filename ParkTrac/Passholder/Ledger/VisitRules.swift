@@ -52,8 +52,11 @@ enum VisitRules {
         case new
         /// These people already have admission counted at this resort today, at another park
         case parkHop(holders: [String], visitId: String)
-        /// The same park, day and person is already logged
+        /// The same park and day is already logged for everyone here
         case duplicate(visitId: String)
+        /// Some of these people are already logged at this park that day, so only the rest are
+        /// added. `hopping`: those of the rest who have admission counted at another park.
+        case joining(logged: [String], hopping: [String], visitId: String)
     }
 
     /// What logging this visit would do, given what's already saved.
@@ -63,11 +66,22 @@ enum VisitRules {
             $0.id != excluding && $0.resort == resort && calendar.isDate($0.date, inSameDayAs: date)
                 && !Set($0.holders).isDisjoint(with: holders)
         }
-        if let match = sameDay.first(where: { isSamePark($0.park, park) }) { return .duplicate(visitId: match.id) }
+        let here = sameDay.filter { isSamePark($0.park, park) }
+        let logged = holders.filter { h in here.contains { $0.holders.contains(h) } }
         let counted = sameDay.filter { $0.admission > 0 }
-        guard let first = counted.first else { return .new }
-        let already = holders.filter { h in counted.contains { $0.holders.contains(h) } }
-        return already.isEmpty ? .new : .parkHop(holders: already, visitId: first.id)
+        let hopping = holders.filter { h in !logged.contains(h) && counted.contains { $0.holders.contains(h) } }
+        if let match = here.first {
+            return logged.count == Set(holders).count ? .duplicate(visitId: match.id)
+                : .joining(logged: logged, hopping: hopping, visitId: match.id)
+        }
+        guard let first = counted.first, !hopping.isEmpty else { return .new }
+        return .parkHop(holders: hopping, visitId: first.id)
+    }
+
+    /// Who logging this would add: everyone, or only those not already logged at this park
+    static func adding(_ holders: [String], check: Check) -> [String] {
+        guard case .joining(let logged, _, _) = check else { return holders }
+        return holders.filter { !logged.contains($0) }
     }
 
     /// Who still needs admission counted, and who already has it today (a park hop). Saved as two
@@ -114,6 +128,11 @@ extension VisitRules {
     static func plan(holders: [String], admission: Decimal, method: AdmissionMethod, parking: Decimal,
                      parkingHolders: [String], check: Check, countHopAdmission: Bool) -> [PlannedVisit] {
         let parkingHolders = parking > 0 ? parkingHolders : []
+        if case .joining(_, let hopping, let visitId) = check {
+            return plan(holders: adding(holders, check: check), admission: admission, method: method, parking: parking,
+                        parkingHolders: parkingHolders, check: hopping.isEmpty ? .new : .parkHop(holders: hopping, visitId: visitId),
+                        countHopAdmission: countHopAdmission)
+        }
         guard case .parkHop(let already, _) = check, !countHopAdmission else {
             return [PlannedVisit(holders: holders, admission: admission, method: method,
                                  parking: parking, parkingHolders: parkingHolders)]

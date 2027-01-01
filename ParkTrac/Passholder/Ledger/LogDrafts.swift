@@ -22,6 +22,8 @@ struct PurchaseDraft: Equatable {
     var isConfirmed = false
     /// The discount is what you would otherwise have paid (parking), not a line on a receipt
     var isComparison = false
+    /// An `.exact` discount that was worked out earlier, not read from a receipt
+    var isEstimate = false
     var tax: Decimal = 0
     var tip: Decimal = 0
     var ineligible: Decimal = 0
@@ -49,7 +51,35 @@ struct PurchaseDraft: Equatable {
     var basis: DiscountBasis {
         guard breakdown.discount > 0 else { return .none }
         if isComparison { return .suggested }
-        return method == .exact || isConfirmed ? .confirmed : .suggested
+        return isConfirmed || isFromReceipt ? .confirmed : .suggested
+    }
+
+    /// The discount was read off a receipt, so there's no percentage to check
+    var isFromReceipt: Bool { method == .exact && !isEstimate }
+
+    /// Puts back a discount worked out before. As a percentage when that gives the same cents, from
+    /// the price after it or the price before it, so the discount follows if the amount changes.
+    /// Otherwise as the same dollars, and no more certain than it was.
+    mutating func restoreDiscount(_ discount: Decimal, rate: Decimal, isConfirmed: Bool) {
+        let paid = amount
+        self.rate = rate
+        self.isConfirmed = isConfirmed
+        isSuggestedRate = false
+        // Only whole percentages: a receipt's own figure rarely works out to one
+        let percent = rate * 100
+        if rate > 0, rate < 1, percent == Decimal(NSDecimalNumber(decimal: percent).intValue) {
+            for (method, amount) in [(DiscountEntryMethod.after, paid), (.before, paid + discount)] {
+                let worked = DiscountMath.breakdown(method: method, amount: amount, rate: rate)
+                if worked.discount == discount, worked.discounted == paid {
+                    self.method = method
+                    self.amount = amount
+                    return
+                }
+            }
+        }
+        method = .exact
+        exactDiscount = discount
+        isEstimate = !isConfirmed
     }
 
     /// An amount typed as a total can't be less than the tax, tip and other items inside it
@@ -97,6 +127,8 @@ struct LogPrefill: Hashable {
     /// A discount to use instead of the suggested one
     var rate: Decimal?
     var exactDiscount: Decimal?
+    /// `exactDiscount` was worked out, not read from a receipt
+    var isEstimate = false
     var isConfirmed = false
 }
 
@@ -121,6 +153,7 @@ extension PurchaseDraft {
             prefill.isConfirmed = basis == .confirmed
         } else {
             prefill.exactDiscount = b.discount
+            prefill.isEstimate = basis != .confirmed
         }
         return prefill
     }
@@ -147,6 +180,7 @@ extension PurchaseDraft {
         if let value = prefill.exactDiscount {
             method = .exact
             exactDiscount = value
+            isEstimate = prefill.isEstimate
             isSuggestedRate = false
         } else if let value = prefill.rate {
             rate = value
