@@ -38,7 +38,7 @@ final class RecordSavingTests: XCTestCase {
         existing.isDone = true
         context.insert(plan("Test Track"))
 
-        RecordSaving.$simulatedFailure.withValue(diskFull) {
+        try RecordSaving.$simulatedFailure.withValue(diskFull) {
             XCTAssertThrowsError(try context.insertAndSave(plan("Frozen Ever After")))
         }
         XCTAssertEqual(Set(try context.fetch(FetchDescriptor<PlanItem>()).map(\.title)), ["Soarin'", "Test Track"])
@@ -116,7 +116,7 @@ final class RecordSavingTests: XCTestCase {
             try ReturnTimeLogger.logLightningLaneNow(rideId: "tron", rideName: "TRON", parkName: "Magic Kingdom",
                                                      returnStart: start, returnEnd: nil, purchase: price(), context: context)
         }
-        RecordSaving.$simulatedFailure.withValue(diskFull) { XCTAssertThrowsError(try log()) }
+        try RecordSaving.$simulatedFailure.withValue(diskFull) { XCTAssertThrowsError(try log()) }
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlanItem>()), 0)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<PurchaseLog>()), 0)
 
@@ -133,7 +133,7 @@ final class RecordSavingTests: XCTestCase {
         let item = PlanItem(title: "TRON", kind: "aap", rideId: "test-tron", parkName: "Magic Kingdom",
                             resort: ParkGroup.disney.rawValue)
         try context.insertAndSave(item)
-        RecordSaving.$simulatedFailure.withValue(diskFull) {
+        try RecordSaving.$simulatedFailure.withValue(diskFull) {
             XCTAssertThrowsError(try ReturnTimeLogger.markAccessPassUsed(item, context: context))
         }
         XCTAssertFalse(item.isDone)
@@ -149,7 +149,7 @@ final class RecordSavingTests: XCTestCase {
         func reservation() -> DiningReservation {
             DiningReservation(restaurantName: "Le Cellier", resort: ParkGroup.disney.rawValue, date: .now)
         }
-        RecordSaving.$simulatedFailure.withValue(diskFull) {
+        try RecordSaving.$simulatedFailure.withValue(diskFull) {
             XCTAssertThrowsError(try AddDiningReservationFromEmailIntent.save(reservation(), in: context, storage: .cloud))
         }
         // Saving "works" in a temporary store, but the reservation would be gone next launch

@@ -180,7 +180,7 @@ final class WaitTimeRecorderTests: XCTestCase {
         try context.insertAndSave([wait(91), wait(89), down(95, lasting: 1), down(50, lasting: 1),
                                    down(2, lasting: nil), down(0.5, lasting: nil)])
 
-        await RecordSaving.$simulatedFailure.withValue(diskFull) {
+        try await RecordSaving.$simulatedFailure.withValue(diskFull) {
             XCTAssertThrowsError(try WaitTimeRecorder.prune(now: start, context: ModelContext(container)))
         }
         XCTAssertEqual(try snapshots().count, 2)
