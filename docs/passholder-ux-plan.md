@@ -4,7 +4,7 @@ Branch `feature/passholder-ux`, worktree-isolated, based on `7ca9270`. Another s
 reliability, privacy, persistence and the alerts server; this branch owns navigation, visual
 design, logging, savings math and their tests.
 
-**Resume here:** see "Progress" below. Everything new lives in `ParkTrac/Passholder/` (a
+**Resume here:** see "To fix next" below. Everything new lives in `ParkTrac/Passholder/` (a
 folder-synced group: new files there need no project-file edits).
 
 ## Goals
@@ -73,17 +73,75 @@ negative amounts.
 
 | Check | How | Last result |
 |---|---|---|
-| Ledger math | `swift test` in a Linux container (`ParkTrac/Passholder/Ledger` is pure Foundation) | 70 tests pass |
+| Ledger math | `swift test` in a Linux container (`ParkTrac/Passholder/Ledger` is pure Foundation) | 71 tests pass |
 | Every file parses | `swiftc -parse`, same container | passes |
-| Mac build, unit tests | `.github/workflows/ios.yml` | CHECK_BUILD |
-| UI tests, screenshots, accessibility audit | `.github/workflows/ux.yml`, on commits with `[ui]` in the message | CHECK_UI |
+| Mac build, unit tests | `.github/workflows/ios.yml` | At ff3dca7 (before the merge) the full build passed and one test failed: `testRenewalKeepsTheOldYearAndItsRates`. 623cef9 has the fix. The merged code hasn't been built or tested on a Mac yet |
+| UI tests, screenshots, accessibility audit | `.github/workflows/ux.yml`, on commits with `[ui]` in the message | Before the merge, `ScreenshotTests` ran on a small iPhone and an iPad; they led to the list below. `PassholderFlowTests`, `AccessibilityAuditTests` and the largest iPhone have never run |
 
 UI tests launch with made-up records: `-demoData empty|typical|large`. They live in memory, only in
 debug builds on a simulator (`Passholder/Services/DemoData.swift`). The real store isn't opened.
 
+On a Mac:
+
+```bash
+xcodebuild test -project ParkTrac.xcodeproj -scheme ParkTrac -destination 'platform=iOS Simulator,name=iPhone 17'
+xcodebuild test -project ParkTrac.xcodeproj -scheme ParkTracUITests -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
 Before this branch the unit tests didn't compile (`CommunityHistoryTests` called main-actor code), so
 there is no passing baseline to compare with. Four older tests were also wrong; the reliability work
 fixed those.
+
+## To fix next
+
+Found in the first screenshots. None of these is started. Causes marked "likely" come from reading
+the code and aren't proven.
+
+**Wrong behavior**
+
+1. The one-tap visit card (`VisitQuickCard` in `Log/QuickLogSheet.swift`) is missing from Home and
+   Quick Log until something is logged. Likely cause: its body is a `Group` with nothing in it until
+   `onAppear` fills in `draft`, and `onAppear` doesn't run on an empty `Group`. Put it in a real
+   container such as `VStack(spacing: 0)`. `HomeMilestone` has the same shape. Add a UI test that
+   `quickLogVisit` is on Home at launch.
+2. Activity didn't list a visit logged a moment earlier, though Home's Today card did. Likely only the
+   test: opening a link may relaunch the app, which rebuilds the made-up records. Log a visit, go to
+   Activity by tapping, and expect "Today". If it's missing there, the fault is in `ActivitySource` or
+   `ActivityView`.
+3. "On Pace For" is far too low for a household ($3,784 projected with $3,680 already earned).
+   `projection()` in `SavingsLedger.swift` divides everyone's value by the days since the *earliest*
+   pass started. Work it out per pass (its own start and value), then add them up. Show nothing if a
+   pass with value has under 30 days. Add a test.
+
+**Looks**
+
+4. At the largest text sizes amounts wrap ("$53.5 / 1") in "What It's Made Of", activity rows and pass
+   cards. Keep amounts on one line and stack the rows. The hero's small heading is cut off too.
+5. `TodayBlockOutBanner` has no limit on its text size.
+6. `ResortMenu` in the toolbar gets a second capsule on iOS 26, squeezes the title, and falls into the
+   "…" menu on iPad. Move it into the page on Home, My Trips, Quick Log and the ride form.
+7. iPad: Savings and Activity toolbar buttons also fall into "…". Activity has a gap above the Day /
+   Trip / Park control. The form's bottom button bar looks wider than its sheet.
+8. Gold buttons: "Add a Pass" is brown on dark gold in light mode, and "Log Visit" is white on light
+   gold in dark mode. Use one label color: white in light mode, `Theme.accentInk` in dark.
+9. Activity and the other new lists and forms use the system background. Add `.canvasBackground()`,
+   and `Theme.canvas` behind `ContentView`'s stack, where a lavender strip shows under the banner.
+10. The visit form shows a separate blocked-out notice for each person. Make it one line with the names.
+11. A form opened from Quick Log has Back but no Cancel.
+12. Home on iPad once said "No park information right now". Check whether it happens again.
+
+**Tests**
+
+13. `ScreenshotTests.walk` taps `cancelLog` on a pushed form, where it doesn't exist, so the pictures
+    after it are wrong. Check `PassholderFlowTests` for the same assumption.
+14. The location question covers the screen. Have `AppDriver` answer it.
+15. `ux.yml`: an attachment name with quotes in it breaks the upload, and the first launch on a cold
+    simulator can time out.
+
+**Then:** look at every main screen on a small, standard and large iPhone and an iPad, in light and
+dark, at the largest text size, with VoiceOver, and with empty, typical and large records. Finish
+reading the diff of `DayRecapView`, `LocationPickerView`, `SpendingView`, `StatsView`, `ParkMapView`,
+the widget and the project file. Update the table above with real results.
 
 ## Merging with the other branches
 
