@@ -283,14 +283,16 @@ private struct ActivityFilterSheet: View {
 }
 
 private struct ActivityExportMenu: View {
-    @Query private var visits: [VisitSaving]
-    @Query private var purchases: [PurchaseLog]
-    private let store = SavingsStore.shared
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         Menu {
-            ShareLink(item: DataExport.visits(visits, name: store.name), preview: SharePreview("Visits")) { Label("Export Visits", systemImage: "ticket") }
-            ShareLink(item: DataExport.purchases(purchases), preview: SharePreview("Purchases")) { Label("Export Purchases", systemImage: "creditcard") }
+            ShareLink(item: RecordExport(kind: .visits, container: context.container), preview: SharePreview("Visits")) {
+                Label("Export Visits", systemImage: "ticket")
+            }
+            ShareLink(item: RecordExport(kind: .purchases, container: context.container), preview: SharePreview("Purchases")) {
+                Label("Export Purchases", systemImage: "creditcard")
+            }
         } label: {
             Image(systemName: "square.and.arrow.up")
         }

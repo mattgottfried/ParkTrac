@@ -1,4 +1,29 @@
+import CoreTransferable
 import Foundation
+import SwiftData
+import UniformTypeIdentifiers
+
+/// A spreadsheet that's written when it's shared. Writing it whenever Activity opened took longer
+/// than the list did, with a few years of purchases.
+struct RecordExport: Transferable {
+    enum Kind { case visits, purchases }
+    let kind: Kind
+    let container: ModelContainer
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { Data(try await $0.file().text.utf8) }
+            .suggestedFileName { $0.kind == .visits ? "ThrillTrack Visits.csv" : "ThrillTrack Spending.csv" }
+    }
+
+    @MainActor
+    func file() throws -> CSVFile {
+        let context = container.mainContext
+        switch kind {
+        case .visits:    return DataExport.visits(try context.fetch(FetchDescriptor<VisitSaving>()), name: SavingsStore.shared.name)
+        case .purchases: return DataExport.purchases(try context.fetch(FetchDescriptor<PurchaseLog>()))
+        }
+    }
+}
 
 extension DataExport {
     /// Every logged visit, with what admission and parking were valued at

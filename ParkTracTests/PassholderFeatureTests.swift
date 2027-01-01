@@ -203,6 +203,19 @@ final class PassholderFeatureTests: XCTestCase {
         XCTAssertTrue(text.contains("219.00"), text)
     }
 
+    /// Activity's export is written when it's shared, so it has whatever is saved by then
+    func testSharedExportReadsWhatIsSavedNow() throws {
+        let purchases = RecordExport(kind: .purchases, container: container), visits = RecordExport(kind: .visits, container: container)
+        XCTAssertFalse(try purchases.file().text.contains("Le Cellier"))
+        let draft = PurchaseDraft(resort: ParkGroup.disney.rawValue, park: "EPCOT", location: "Le Cellier", category: SpendCategory.food,
+                                  method: .before, amount: 100)
+        try ActivityLogger.savePurchase(draft, in: container.mainContext)
+        let visit = VisitSaving(date: .now, resort: ParkGroup.disney.rawValue, gateValue: 189, parkingValue: 30, parkingType: "Standard")
+        try container.mainContext.insertAndSave(visit)
+        XCTAssertTrue(try purchases.file().text.contains("Le Cellier"))
+        XCTAssertTrue(try visits.file().text.contains("219.00"))
+    }
+
     // MARK: Recaps
 
     func testDayRecapWithoutMoneyHasNoAmounts() {
