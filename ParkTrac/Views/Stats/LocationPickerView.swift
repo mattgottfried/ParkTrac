@@ -261,3 +261,23 @@ struct LocationPickerView: View {
         allSeedRestaurants.first(where: { $0.name == name })?.category
     }
 }
+
+// Share the same store inventory and eligibility rules with the pass directory.
+extension LocationPickerView {
+    static func pocketPlaces(_ group: ParkGroup) -> [PocketPlace] {
+        let picker = LocationPickerView(resort: group.rawValue, category: "Food",
+                                        selectedPark: .constant(""), selectedLocation: .constant(""),
+                                        isAPEligible: .constant(false))
+        let food = allSeedRestaurants.filter { $0.resort == group.rawValue }.map {
+            PocketPlace(name: $0.name, park: $0.park, category: "Food",
+                        eligible: picker.isEligible(location: $0.name, park: $0.park))
+        }
+        let shops = LocationPickerView(resort: group.rawValue, category: "Merchandise",
+                                       selectedPark: .constant(""), selectedLocation: .constant(""),
+                                       isAPEligible: .constant(false))
+        return food + shops.merchLocations.flatMap { park, names in
+            names.map { PocketPlace(name: $0, park: park, category: "Merchandise",
+                                    eligible: shops.isEligible(location: $0, park: park)) }
+        }
+    }
+}
