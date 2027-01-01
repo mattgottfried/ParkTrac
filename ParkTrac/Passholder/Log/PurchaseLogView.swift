@@ -29,18 +29,13 @@ struct PurchaseLogView: View {
     private func makeDraft() -> PurchaseDraft {
         let store = SavingsStore.shared
         if let editing {
-            let rate = store.book.pass(resort: editing.resort, holder: PassHolders.key(editing.passHolder), on: editing.date)?.rate(for: editing.category) ?? 0
-            return PurchaseDraft(editing: editing, legacyRate: rate)
+            return PurchaseDraft(editing: editing, legacyRate: store.legacyRate(for: editing))
         }
         let resort = prefill.resort.flatMap(ParkGroup.init(rawValue:)) ?? appState.selectedResort
         var draft = PurchaseDraft(resort: resort.rawValue, category: prefill.category ?? action.category ?? SpendCategory.other)
-        draft.location = prefill.location ?? ""
-        draft.park = prefill.park ?? VisitDraft.parkToday(resort: resort, book: store.book, viewModel: viewModel)
-        draft.amount = prefill.amount ?? 0
-        draft.holder = prefill.holder ?? store.people(at: resort).first?.key ?? PassHolders.me
-        draft.memo = prefill.memo ?? ""
-        draft.date = prefill.date ?? .now
-        draft.isRefund = prefill.isRefund
+        draft.park = VisitDraft.parkToday(resort: resort, book: store.book, viewModel: viewModel)
+        draft.holder = store.people(at: resort).first?.key ?? PassHolders.me
+        draft.fill(from: prefill)
         draft.suggestDiscount(store: store)
         return draft
     }

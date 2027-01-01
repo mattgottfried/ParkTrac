@@ -79,15 +79,79 @@ struct SavingDraft: Equatable {
     var memo = ""
 }
 
-/// What the Home Screen quick log starts from: everything a form can be opened with.
+/// Everything a form can be opened with.
 struct LogPrefill: Hashable {
     var resort: String?
     var park: String?
     var location: String?
     var category: String?
+    /// Eligible items after the discount; tax, tip and other items are on their own below
     var amount: Decimal?
     var holder: String?
     var memo: String?
     var date: Date?
     var isRefund = false
+    var tax: Decimal = 0
+    var tip: Decimal = 0
+    var ineligible: Decimal = 0
+    /// A discount to use instead of the suggested one
+    var rate: Decimal?
+    var exactDiscount: Decimal?
+    var isConfirmed = false
+}
+
+extension PurchaseDraft {
+    /// Buying the same thing again. A discount you checked last time is used again, as an estimate
+    /// until you check the new receipt, and so is no discount with a pass. Otherwise it's
+    /// suggested afresh.
+    var again: LogPrefill {
+        var prefill = base
+        if basis == .confirmed || (basis == .none && !tierRaw.isEmpty) { prefill.rate = breakdown.rate }
+        return prefill
+    }
+
+    /// Money back for this purchase: the discount goes back with it, as certain as it was.
+    var refund: LogPrefill {
+        var prefill = base
+        prefill.isRefund = true
+        let b = breakdown
+        // A rate follows along when only part is refunded, so use one if it gives the same cents
+        if DiscountMath.breakdown(method: .after, amount: b.discounted, rate: b.rate).discount == b.discount {
+            prefill.rate = b.rate
+            prefill.isConfirmed = basis == .confirmed
+        } else {
+            prefill.exactDiscount = b.discount
+        }
+        return prefill
+    }
+
+    private var base: LogPrefill {
+        let b = breakdown
+        return LogPrefill(resort: resort, park: park.isEmpty ? nil : park, location: location, category: category, amount: b.discounted,
+                          holder: holder, tax: b.tax, tip: b.tip, ineligible: b.ineligible)
+    }
+
+    /// Takes everything the prefill has an answer for
+    mutating func fill(from prefill: LogPrefill) {
+        if let value = prefill.location { location = value }
+        if let value = prefill.category { category = value }
+        if let value = prefill.park { park = value }
+        if let value = prefill.holder { holder = value }
+        if let value = prefill.memo { memo = value }
+        if let value = prefill.date { date = value }
+        amount = prefill.amount ?? 0
+        tax = prefill.tax
+        tip = prefill.tip
+        ineligible = prefill.ineligible
+        isRefund = prefill.isRefund
+        if let value = prefill.exactDiscount {
+            method = .exact
+            exactDiscount = value
+            isSuggestedRate = false
+        } else if let value = prefill.rate {
+            rate = value
+            isSuggestedRate = false
+            isConfirmed = prefill.isConfirmed
+        }
+    }
 }

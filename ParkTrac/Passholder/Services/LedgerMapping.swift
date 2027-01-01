@@ -189,6 +189,11 @@ final class SavingsStore {
     func currentTier(at resort: ParkGroup, holder: String) -> String {
         book.passes.first { $0.isCurrent && $0.resort == resort.rawValue && $0.holder == holder }?.tierRaw ?? ""
     }
+
+    /// The usual discount of the pass held on the day of a purchase, for ones saved without their own
+    func legacyRate(for purchase: PurchaseLog) -> Decimal {
+        book.pass(resort: purchase.resort, holder: PassHolders.key(purchase.passHolder), on: purchase.date)?.rate(for: purchase.category) ?? 0
+    }
 }
 
 extension SavingsStore {

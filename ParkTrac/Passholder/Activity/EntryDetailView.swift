@@ -33,19 +33,27 @@ enum EntryActions {
         if let visit = find(VisitSaving.self, id, in: context) {
             LogCenter.shared.open(.visit, prefill: LogPrefill(resort: visit.resort, park: visit.parkName))
         } else if let purchase = find(PurchaseLog.self, id, in: context) {
-            LogCenter.shared.open(purchase.isSavingOnly ? .saving : LogAction(category: purchase.category), prefill: prefill(purchase))
+            let again = repeating(purchase)
+            LogCenter.shared.open(again.action, prefill: again.prefill)
         }
     }
 
-    static func refund(_ purchase: PurchaseLog) {
-        var prefill = prefill(purchase)
-        prefill.isRefund = true
-        LogCenter.shared.open(LogAction(category: purchase.category), prefill: prefill)
+    /// The form and starting point for the same thing again, whatever kind of entry it was
+    static func repeating(_ purchase: PurchaseLog) -> (action: LogAction, prefill: LogPrefill) {
+        if purchase.isSavingOnly {
+            return (.saving, LogPrefill(resort: purchase.resort, park: purchase.park.isEmpty ? nil : purchase.park, location: purchase.note,
+                                        category: purchase.category, amount: Money.from(purchase.discountAmount ?? 0),
+                                        holder: PassHolders.key(purchase.passHolder)))
+        }
+        return (LogAction(category: purchase.category), draft(purchase).again)
     }
 
-    private static func prefill(_ purchase: PurchaseLog) -> LogPrefill {
-        LogPrefill(resort: purchase.resort, park: purchase.park.isEmpty ? nil : purchase.park, location: purchase.note, category: purchase.category,
-                   amount: abs(Money.from(purchase.amount)), holder: PassHolders.key(purchase.passHolder))
+    static func refund(_ purchase: PurchaseLog) {
+        LogCenter.shared.open(LogAction(category: purchase.category), prefill: draft(purchase).refund)
+    }
+
+    private static func draft(_ purchase: PurchaseLog) -> PurchaseDraft {
+        PurchaseDraft(editing: purchase, legacyRate: SavingsStore.shared.legacyRate(for: purchase))
     }
 
     static func find<T: PersistentModel>(_ type: T.Type, _ id: PersistentIdentifier, in context: ModelContext) -> T? {
@@ -241,7 +249,7 @@ private struct PurchaseEntryView: View {
                 if !purchase.memo.isEmpty { LabeledContent("Note", value: purchase.memo) }
                 if purchase.hasReceipt { Button("View Receipt", systemImage: "doc.text.image") { showsReceipt = true } }
             }
-            if !purchase.isRefund, !purchase.isSavingOnly {
+            if !purchase.isRefund, !purchase.isSavingOnly, purchase.category != SpendCategory.parking {
                 Section { Button("Log a Refund", systemImage: "arrow.uturn.backward") { EntryActions.refund(purchase) } }
             }
             EntryButtons(key: RecordKeys.shared.key(purchase)) { isEditing = true }
@@ -282,8 +290,7 @@ private struct PurchaseEntryView: View {
 
     private func confirm() {
         let before = PurchaseSnapshot(purchase), purchase = purchase, context = context
-        let rate = store.book.pass(resort: purchase.resort, holder: PassHolders.key(purchase.passHolder), on: purchase.date)?.rate(for: purchase.category) ?? 0
-        var draft = PurchaseDraft(editing: purchase, legacyRate: rate)
+        var draft = PurchaseDraft(editing: purchase, legacyRate: store.legacyRate(for: purchase))
         draft.isConfirmed = true
         do {
             try ActivityLogger.updatePurchase(purchase, with: draft, in: context)

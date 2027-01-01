@@ -37,6 +37,55 @@ final class LogDraftTests: XCTestCase {
         XCTAssertNotNil(draft.problem)
     }
 
+    // MARK: Again, and refunds
+
+    private func lunch(confirmed: Bool = false, tier: String = "Gold") -> PurchaseDraft {
+        PurchaseDraft(resort: "R", park: "EPCOT", location: "Le Cellier", category: SpendCategory.food, method: .after, amount: 90, rate: d("0.1"),
+                      isConfirmed: confirmed, tax: d("5.85"), tip: 18, holder: "self", tierRaw: tier)
+    }
+
+    private func filled(_ prefill: LogPrefill) -> PurchaseDraft {
+        var draft = PurchaseDraft(resort: "R", category: SpendCategory.other)
+        draft.fill(from: prefill)
+        return draft
+    }
+
+    func testAgainKeepsTaxAndTipOutOfTheDiscount() {
+        let again = filled(lunch(confirmed: true).again)
+        XCTAssertEqual(again.breakdown.paid, d("113.85"))
+        XCTAssertEqual(again.breakdown.discount, 10)
+        XCTAssertEqual(again.basis, .suggested, "a new receipt hasn't been checked yet")
+        XCTAssertEqual(again.location, "Le Cellier")
+        XCTAssertFalse(again.isRefund)
+        XCTAssertNotEqual(again.entryId, lunch().entryId)
+    }
+
+    func testAgainSuggestsAfreshUnlessYouChecked() {
+        XCTAssertNil(lunch().again.rate)
+        var none = lunch()
+        none.rate = 0
+        XCTAssertEqual(none.again.rate, 0, "no discount there, even with a pass")
+        none.tierRaw = ""
+        XCTAssertNil(none.again.rate, "no pass then says nothing about now")
+    }
+
+    func testRefundTakesTheDiscountBack() {
+        for confirmed in [true, false] {
+            let original = lunch(confirmed: confirmed)
+            let refund = filled(original.refund)
+            XCTAssertEqual(refund.sign, -1)
+            XCTAssertEqual(refund.breakdown, original.breakdown)
+            XCTAssertEqual(refund.basis, original.basis, "a confirmed discount doesn't turn into an estimate")
+        }
+    }
+
+    func testRefundOfAnOddReceiptDiscountIsExact() {
+        let original = PurchaseDraft(resort: "R", category: SpendCategory.merchandise, method: .exact, amount: d("41.37"), exactDiscount: d("7.01"))
+        let refund = filled(original.refund)
+        XCTAssertEqual(refund.breakdown.discount, d("7.01"))
+        XCTAssertEqual(refund.basis, .confirmed)
+    }
+
     // MARK: Visits
 
     func testOrdinaryVisitSavesOneRecord() {

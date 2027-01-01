@@ -66,12 +66,14 @@ private struct VisitForm: View {
     }
 
     var body: some View {
-        let check = draft.check(in: store.book, excluding: editing.map { RecordKeys.shared.key($0) })
+        let found = draft.check(in: store.book, excluding: editing.map { RecordKeys.shared.key($0) })
+        // An edit keeps the value that's in the form; the park-hop rule only fills in new visits
+        let check = editing == nil ? found : .new
         let total = draft.total(check: check)
         Form {
             placeSection
             if people.count > 1 { peopleSection }
-            noticesSection(check)
+            noticesSection(found)
             admissionSection
             parkingSection
             Section {
@@ -155,8 +157,13 @@ private struct VisitForm: View {
                 case .duplicate:
                     InlineNotice(text: "\(draft.park) is already logged that day.", kind: .warning)
                 case .parkHop(let already, _):
-                    InlineNotice(text: "Park hop: \(NameList.format(already.map(store.name))) already had admission counted that day, so this park adds none.")
-                    Toggle("Count a second full ticket", isOn: $draft.countsHopAdmission)
+                    let names = NameList.format(already.map(store.name))
+                    if editing == nil {
+                        InlineNotice(text: "Park hop: \(names) already had admission counted that day, so this park adds none.")
+                        Toggle("Count a second full ticket", isOn: $draft.countsHopAdmission)
+                    } else if draft.admission > 0 {
+                        InlineNotice(text: "\(names) already had admission counted that day. If this was a park hop, set Admission to Don't count.", kind: .warning)
+                    }
                 }
                 ForEach(notices, id: \.self) { InlineNotice(text: $0, kind: .warning) }
             }

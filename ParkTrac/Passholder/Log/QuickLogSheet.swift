@@ -55,6 +55,7 @@ private struct QuickLogMenu: View {
     let onDone: () -> Void
 
     @Environment(AppState.self) private var appState
+    @Environment(\.modelContext) private var context
     private let store = SavingsStore.shared
     private let prefs = PassholderPrefs.shared
     @ScaledMetric(relativeTo: .subheadline) private var tileWidth: CGFloat = 104
@@ -78,9 +79,10 @@ private struct QuickLogMenu: View {
                             ForEach(recents) { purchase in
                                 let action = LogAction(category: purchase.category)
                                 ChoiceChip(title: "\(purchase.title) \(Money.text(purchase.paid))", symbol: action.symbol, isSelected: false) {
-                                    open(action, LogPrefill(resort: purchase.resort, park: purchase.park.isEmpty ? nil : purchase.park,
-                                                            location: purchase.title == purchase.category ? nil : purchase.title,
-                                                            category: purchase.category, amount: purchase.paid, holder: purchase.holder))
+                                    guard let id = RecordKeys.shared.identifier(for: purchase.id),
+                                          let model = EntryActions.find(PurchaseLog.self, id, in: context) else { return }
+                                    let again = EntryActions.repeating(model)
+                                    open(again.action, again.prefill)
                                 }
                             }
                         }

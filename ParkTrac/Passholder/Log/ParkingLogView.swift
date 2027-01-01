@@ -75,11 +75,9 @@ struct ParkingLogView: View {
 
     private func start() {
         if let editing {
-            let saved = PurchaseDraft(editing: editing, legacyRate: 0)
+            draft = PurchaseDraft(editing: editing, legacyRate: 0)
             kind = ParkingChoice(rawValue: editing.note) ?? .standard
-            paid = saved.breakdown.paid
-            regular = paid + Money.from(abs(editing.discountAmount ?? 0))
-            draft = saved
+            useSavedPrices(editing)
             return
         }
         let group = prefill.resort.flatMap(ParkGroup.init(rawValue:)) ?? appState.selectedResort
@@ -95,12 +93,17 @@ struct ParkingLogView: View {
 
     /// Included → you paid nothing. Better than what's included → you paid the difference.
     private func suggestPrices(_ kind: ParkingChoice) {
-        // Opening a saved one sets the type too; leave its prices alone
-        if let editing, kind.rawValue == editing.note { return }
+        // The type it was saved with goes with the prices it was saved with
+        if let editing, kind.rawValue == editing.note { return useSavedPrices(editing) }
         let price = kind.typicalPrice(at: resort)
         let included = ParkingChoice.included(resort: resort, tierRaw: draft?.tierRaw ?? "").typicalPrice(at: resort)
         regular = price
         paid = max(price - included, 0)
+    }
+
+    private func useSavedPrices(_ model: PurchaseLog) {
+        paid = abs(Money.from(model.amount))
+        regular = paid + abs(Money.from(model.discountAmount ?? 0))
     }
 
     private func save() {
