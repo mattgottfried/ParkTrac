@@ -31,7 +31,7 @@ final class ParkingGuessTests: XCTestCase {
         XCTAssertEqual(mk.rows(for: "Simba").first, "110")
         XCTAssertEqual(mk.rows(for: "Simba").last, "126")
         XCTAssertEqual(ParkingLots.lot(named: "Typhoon Lagoon")?.rows(for: nil).last, "Peak")
-        XCTAssertEqual(ParkingLots.lot(named: "CityWalk Garages")?.rows(for: "King Kong").contains("410"), true)
+        XCTAssertEqual(ParkingLots.lot(named: "CityWalk Garages")?.rows(for: "Minions 4").contains("410"), true)
         XCTAssertEqual(ParkingLots.lot(named: "Epic Universe")?.rows(for: "Valet"), [])
         XCTAssertEqual(ParkingLots.r(1...3, extra: ["Peak"]), ["1", "2", "3", "Peak"])
     }
