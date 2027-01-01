@@ -136,11 +136,11 @@ final class PassholderFeatureTests: XCTestCase {
         summary.visits = 4
         summary.visitsToBreakEven = 2
         let short = PassSavingsAnswer.text(summary, resort: "Disney")
-        XCTAssertTrue(short.contains("$850.00"), short)
-        XCTAssertTrue(short.contains("$249.00 to go"), short)
+        XCTAssertTrue(short.contains("$850 of value"), short)
+        XCTAssertTrue(short.contains("$249 to go"), short)
         XCTAssertTrue(short.contains("2 more visits"), short)
         summary.estimatedAdmission = 1_200
-        XCTAssertTrue(PassSavingsAnswer.text(summary, resort: "Disney").contains("$151.00 more than you paid"))
+        XCTAssertTrue(PassSavingsAnswer.text(summary, resort: "Disney").contains("$151 more than you paid"))
         summary.passes = [LedgerPass(id: "p", resort: "r", holder: "self", cost: 0)]
         XCTAssertTrue(PassSavingsAnswer.text(summary, resort: "Disney").contains("Add what you paid"), "no price, so no claim about breaking even")
     }

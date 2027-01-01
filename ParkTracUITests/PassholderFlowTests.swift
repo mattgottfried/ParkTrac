@@ -36,17 +36,32 @@ final class PassholderFlowTests: XCTestCase {
         let driver = AppDriver(.typical)
         driver.launch()
         driver.openTab("Log")
-        driver.tap(id: "log-dining")
+        driver.tap(id: "log-merchandise")
         let amount = driver.app.textFields["amountField"].firstMatch
         XCTAssertTrue(amount.waitForExistence(timeout: 10))
         XCTAssertTrue(driver.app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keypad should already be up")
-        amount.typeText("45")
-        driver.expectText(containing: "$50.00")   // 10% off $50 is $45
+        amount.typeText("40")
         driver.tap(id: "savePurchase")
         XCTAssertTrue(driver.find("savedToast").waitForExistence(timeout: 10), "no confirmation")
-        driver.expectText(containing: "saved $5.00")
+        driver.expectText(containing: "saved $10")   // 20% off $50 is $40
         XCTAssertEqual(driver.taps, 3, "plus typing the amount")
-        report("Log a dining purchase, plus the amount", driver.taps)
+        report("Log a merchandise purchase, plus the amount", driver.taps)
+    }
+
+    /// Most Disney meals have no discount, so a restaurant or a percentage has to be picked
+    func testLogDiningWithADiscount() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Log")
+        driver.tap(id: "log-dining")
+        let amount = driver.app.textFields["amountField"].firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 10))
+        amount.typeText("45")
+        driver.tap(driver.app.buttons["10%"].firstMatch, "10% chip")
+        driver.tap(id: "savePurchase")
+        driver.expectText(containing: "saved $5")
+        XCTAssertEqual(driver.taps, 4, "plus typing the amount")
+        report("Log a dining purchase with a discount, plus the amount", driver.taps)
     }
 
     func testLogDoesNotLoseYourPlace() {
@@ -138,5 +153,9 @@ final class PassholderFlowTests: XCTestCase {
         driver.openTab("Savings")
         XCTAssertTrue(driver.find("savingsHero").waitForExistence(timeout: 15))
         print("TIME Savings with a large history: \(Date().timeIntervalSince(start)) s, including the test's own waiting")
+        let again = Date()
+        driver.app.open(URL(string: "thrilltrack://activity")!)
+        XCTAssertTrue(driver.app.navigationBars["Activity"].waitForExistence(timeout: 15))
+        print("TIME Activity with a large history: \(Date().timeIntervalSince(again)) s, including the test's own waiting")
     }
 }
