@@ -38,6 +38,8 @@ struct SavingsHero: View {
 
             pills
         }
+        // Its own height, always: offered less, the figures shrink and leave a gap under the card
+        .fixedSize(horizontal: false, vertical: true)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { HeroBackground() }
@@ -89,6 +91,8 @@ struct SavingsHero: View {
 extension Money {
     /// "+$312" / "−$188"
     static func signedHeadline(_ value: Decimal) -> String { value > 0 ? "+\(headline(value))" : headline(value) }
+    /// "+$428" that never breaks after the plus when a button's label takes two lines
+    static func signedUnbroken(_ value: Decimal) -> String { signed(value).replacingOccurrences(of: "+", with: "+\u{2060}") }
 }
 
 /// Asks for a pass price instead of showing a net figure that would be wrong without it.

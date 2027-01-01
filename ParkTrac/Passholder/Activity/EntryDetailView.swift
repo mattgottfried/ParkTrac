@@ -90,6 +90,8 @@ struct EntryDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        // Delete is the last row, and the saved message would cover it
+        .contentMargins(.bottom, 84, for: .scrollContent)
     }
 
     private var gone: some View {

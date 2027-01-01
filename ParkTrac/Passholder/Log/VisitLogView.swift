@@ -262,7 +262,7 @@ private struct VisitForm: View {
     private func buttonTitle(_ total: Decimal) -> String {
         if let problem = draft.problem { return problem }
         if editing != nil { return "Save Changes" }
-        return total > 0 ? "Log Visit \(Money.signed(total))" : "Log Visit"
+        return total > 0 ? "Log Visit \(Money.signedUnbroken(total))" : "Log Visit"
     }
 
     private func reprice() {

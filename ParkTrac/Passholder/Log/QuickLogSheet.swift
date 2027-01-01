@@ -213,7 +213,7 @@ struct VisitQuickCard: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Button { log() } label: {
-                    Text(total > 0 ? "Log Visit \(Money.signed(total))" : "Log Visit")
+                    Text(total > 0 ? "Log Visit \(Money.signedUnbroken(total))" : "Log Visit")
                         .font(.headline)
                         .monospacedDigit()
                         .foregroundStyle(Theme.accentInk)

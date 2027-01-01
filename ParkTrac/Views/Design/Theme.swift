@@ -12,6 +12,8 @@ enum Theme {
 
     static let accent = Color(light: Color(red: 0.76, green: 0.52, blue: 0.12),
                               dark: Color(red: 0.95, green: 0.73, blue: 0.33))      // warm gold
+    /// Gold for small text. `accent` itself is only 3:1 on white, too light to read.
+    static let accentText = Color(light: Color(red: 0.60, green: 0.39, blue: 0.07), dark: Color(red: 0.95, green: 0.73, blue: 0.33))
     static let accentInk = Color(red: 0.38, green: 0.24, blue: 0.04)
     /// A button's label on a fill of `accent`. On the lighter gold and sand fills, use `accentInk`.
     static let onAccent = Color(light: .white, dark: accentInk)
@@ -28,7 +30,7 @@ enum Theme {
                               dark: Color(red: 0.13, green: 0.15, blue: 0.20))
     static let hairline = Color(light: .black.opacity(0.06), dark: .white.opacity(0.07))
 
-    static let gain = Color(light: Color(red: 0.10, green: 0.56, blue: 0.38),
+    static let gain = Color(light: Color(red: 0.08, green: 0.49, blue: 0.33),
                             dark: Color(red: 0.36, green: 0.86, blue: 0.60))
     static let loss = Color(light: Color(red: 0.80, green: 0.24, blue: 0.24),
                             dark: Color(red: 1.00, green: 0.47, blue: 0.45))

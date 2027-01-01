@@ -50,7 +50,7 @@ final class ScreenshotTests: XCTestCase {
 
     func testLight() { walk(AppDriver(.typical), "light") }
     func testDark() { walk(AppDriver(.typical, dark: true), "dark") }
-    func testLargestText() { walk(AppDriver(.typical, textSize: "UICTContentSizeCategoryAccessibilityXXL"), "largetext") }
+    func testLargestText() { walk(AppDriver(.typical, textSize: "UICTContentSizeCategoryAccessibilityXXXL"), "largetext") }
 
     func testEmpty() {
         let driver = AppDriver(.empty, pass: false)

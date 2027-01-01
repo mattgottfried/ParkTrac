@@ -226,7 +226,7 @@ struct CardTitle<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).displayFont(20).accessibilityAddTraits(.isHeader)
             Spacer()
-            trailing.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            trailing.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentText)
         }
     }
 }
@@ -263,7 +263,7 @@ struct ResortMenu: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: appState.selectedResort.systemImage)
-                Text(appState.selectedResort.shortName).lineLimit(1)
+                Text(appState.selectedResort.shortName).lineLimit(1).minimumScaleFactor(0.6)
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold))
             }
             .font(.subheadline.weight(.semibold))

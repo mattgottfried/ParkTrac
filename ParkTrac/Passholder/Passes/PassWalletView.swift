@@ -96,7 +96,7 @@ struct PassWalletView: View {
                     .strokeBorder(Theme.accent.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
                 .contentShape(Rectangle())
         }
-        .foregroundStyle(Theme.accent)
+        .foregroundStyle(Theme.accentText)
         .accessibilityIdentifier("addPass")
     }
 
