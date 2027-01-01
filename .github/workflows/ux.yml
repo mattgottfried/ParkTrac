@@ -35,9 +35,9 @@ jobs:
           find ParkTrac -name "*.swift" > files.txt
           xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 5 -module-name ParkTrac -D DEBUG \
             -target arm64-apple-ios17.0-simulator -j 4 -continue-building-after-errors @files.txt > check.log 2>&1 || failed=1
-          sed "s|$PWD/||" check.log | grep -E "^[^ ]+: (error|fatal)" | sort -u | head -150
+          sed "s|$PWD/||" check.log | grep -E "^[^ ]+: (error|fatal)" | sort -u | head -150 || true
           echo "--- warnings in the new code"
-          sed "s|$PWD/||" check.log | grep -E "^ParkTrac/(Passholder|ContentView).*warning" | sort -u | head -60
+          sed "s|$PWD/||" check.log | grep -E "^ParkTrac/(Passholder|ContentView).*warning" | sort -u | head -60 || true
           [ -z "$failed" ] || { grep -c "error:" check.log; tail -5 check.log; exit 1; }
 
   ui-build:
@@ -104,7 +104,7 @@ jobs:
           only=""; for t in $TESTS; do only="$only -only-testing:ParkTracUITests/$t"; done
           xcodebuild test-without-building -xctestrun "$(ls products/*.xctestrun | head -1)" \
             -destination "platform=iOS Simulator,id=$udid" -resultBundlePath UI.xcresult $only > ui.log 2>&1 || failed=1
-          grep -E "TAPS|TIME|AUDIT|error:|Test Case.*(passed|failed)|crash" ui.log | sort -u | head -150
+          grep -E "TAPS|TIME|AUDIT|error:|Test Case.*(passed|failed)|crash" ui.log | sort -u | head -150 || true
           xcrun xcresulttool export attachments --path UI.xcresult --output-path shots > /dev/null || true
           python3 - <<'PY'
           import json, os, re
