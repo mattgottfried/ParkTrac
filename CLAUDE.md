@@ -21,7 +21,7 @@ xcodebuild -project ParkTrac.xcodeproj -scheme ParkTrac -destination 'platform=i
 xcodebuild test -project ParkTrac.xcodeproj -scheme ParkTrac -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
-`ParkTracTests/` is a folder-synced group (like `TrillTrackWidget/`): new test files there are picked up automatically, no pbxproj edits. Tests cover the AAP/DAS return rules, themeparks.wiki Lightning Lane + schedule decoding, `LightningLaneWatchService.alertStart`, deep-link parsing, CSV/day-summary export, `WalkEstimate`, ride heights / name matching / `AreaEntry`, the instant-alerts payload, parking spots, Good Time to Ride, the Trip Planner, the Smart Planner engine / Siri pick, and the Genie-style live plan (order, interests, Tip Board), `MapFocus`, `LaunchResort`, and the lookup tables and caches behind smooth scrolling (`SpeedTests`). Keep new business logic in pure/static functions so it can be tested here. Resort `rawValue`s are persisted in SwiftData (`PlanItem.resort`, `RideLog.resort`, …) — never rename existing `ParkGroup` cases/raw values.
+`ParkTracTests/` is a folder-synced group (like `TrillTrackWidget/`): new test files there are picked up automatically, no pbxproj edits. Tests cover the AAP/DAS return rules, themeparks.wiki Lightning Lane + schedule decoding, `LightningLaneWatchService.alertStart`, deep-link parsing, CSV/day-summary export, `WalkEstimate`, ride heights / name matching / `AreaEntry`, the instant-alerts payload, the savings ledger and everything logged through it, parking spots, Good Time to Ride, the Trip Planner, the Smart Planner engine / Siri pick, and the Genie-style live plan (order, interests, Tip Board), `MapFocus`, `LaunchResort`, and the lookup tables and caches behind smooth scrolling (`SpeedTests`). Keep new business logic in pure/static functions so it can be tested here. Resort `rawValue`s are persisted in SwiftData (`PlanItem.resort`, `RideLog.resort`, …) — never rename existing `ParkGroup` cases/raw values.
 
 **When adding new Swift source files**, the file MUST be registered in `ParkTrac.xcodeproj/project.pbxproj` in four places: `PBXBuildFile`, `PBXFileReference`, the owning `PBXGroup`'s `children`, and `PBXSourcesBuildPhase`. Missing this step causes "No such module" or linker errors at build time. When deleting files, remove all four entries. The project uses synthetic sequential IDs (`AA00…`) — take the next unused pair.
 
@@ -60,14 +60,33 @@ Every push to `claude/vigilant-lamport-6DitA` triggers an Xcode Cloud archive + 
 - To build (user asked / testing truly needed): merge without `[ci skip]`, or have the user start the workflow in Xcode Cloud on the latest commit. Changes that need a new App ID capability (push, Time Sensitive, …) must wait until the user has enabled it in the developer portal.
 - When merging via the GitHub API, pass `commit_title: "Merge pull request #N … [ci skip]"`.
 
-### Five-Tab Structure (`ContentView.swift`)
-1. **Wait Times** — `ParkMapView` — full-screen MapKit map with live ride wait time pins + a bottom panel listing rides/shows
-2. **My Day** — `DayPlannerView` — today's plan (rides, dining, Lightning Lane windows, guests)
-3. **Bucket List** — `BucketListView` — restaurants/hotels/characters checklists with filters, sort, custom entries, and photos. Each list is one full-screen `List` whose first row is `BucketListHeader` (hero + category picker), so the header scrolls away — don't pin content above the list
-4. **Stats** — `StatsView` — hub linking dining log (`MyDiningView`), ride counter, spending, crowd calendar, badges, etc.
-5. **Settings** — `SettingsView` — prefs, resort switch, passes, tools, storage/sync status
+### Five tabs (`ContentView.swift`)
+1. **Home** — `HomeView` (`Passholder/Home/`) — pass savings, Quick Log, today, coming up, the park; sections can be reordered or hidden (`HomeLayout`)
+2. **Parks** — `ParksTab` → `ParkMapView` — full-screen MapKit map with live ride wait time pins + a bottom panel listing rides/shows
+3. **Log** — not a screen: choosing it opens Quick Log (`LogCenter.request`) over the tab you were on
+4. **Savings** — `SavingsView` — what the passes saved, what they cost, charts, and a way into passes, spending and activity
+5. **My Trips** — `TripsView` — My Day, Trip Planner, dining, Bucket List, visit history, Stats, recaps
 
-A banner stack (resort switcher, blockout, return-time, wait-timer) sits above the TabView. On cold launch a `LaunchResortView` overlay (in `ContentView.swift`) asks for the resort while parks load underneath — it suggests the resort you're at (`LaunchResort.suggested`, last known location within 10 km) else the last one; skipped for deep links/notifications/Siri/quick actions and right after onboarding; Settings → "Choose Resort at Launch" (`askResortOnLaunch`, default on). The app has **no third-party dependencies** — no SPM packages (GoogleMobileAds was removed).
+Settings is a sheet, opened by the profile button (`ProfileButton`) in the corner of each tab. `docs/navigation-map.md` lists every feature and where it lives. Tab paths are in `DeepLinkRouter` (`homePath`, `savingsPath`, `tripsPath`): push a screen with `router.push(.route)`, or `NavigationLink(value: AppRoute…)`. New pushed screens get a case in `AppRoute`, and a screen that also works on its own takes `embedded: Bool` and wraps itself in `StackUnlessEmbedded`. Never present Log or Settings by replacing a tab's stack.
+
+A banner stack (storage warning, blockout, return-time, wait-timer) sits above the tabs. `LaunchResortView` can ask for the resort at launch (Settings → "Choose Resort at Launch", `askResortOnLaunch`) but is **off by default** now (`LaunchResort.asksByDefault`): the app opens on the resort you're at (last known location within 10 km), else the last one. The app has **no third-party dependencies** — no SPM packages (GoogleMobileAds was removed).
+
+**`LiveUpdates`** (`Passholder/Navigation/`, one invisible view at the root) loads and refreshes waits while Home or Parks is showing, and runs everything that follows a refresh: recording waits, alerts, community history, rain and heat, parking reminder, morning briefing, rope-drop activity, Epic checks, Parky data, live plan. Older notes below say "`ParkMapView`'s refresh" — that list is in `LiveUpdates.afterRefresh()` now. Add to it there, not in a screen.
+
+### Passholder: logging and savings (`ParkTrac/Passholder/`)
+
+A folder-synced group: new files there need no project-file edits. Plan, decisions and merge notes are in `docs/passholder-ux-plan.md`.
+
+- **One ledger.** `Ledger/` is pure Foundation in `Decimal` (it also builds and tests on Linux). `SavingsBook` turns visits, purchases and passes into `ValueLine`s, and every total is a sum of them. `SavingsFeed` (root) builds it from SwiftData into `SavingsStore.shared.book`; screens, Siri and recaps all ask that book. **Never add up purchases or savings in a view.**
+- **Words have fixed meanings.** *Confirmed discounts* came off a receipt or you confirmed them. *Estimated benefits* are admission, parking and discounts worked out from the usual rate. *Total pass value* is both; *net* is total − pass price; *recovered* is total ÷ price. Pass price only counts over whole pass years, and if any pass in view has no price there's no net. Always say which is which in words, not only color (`CertaintyLabel`).
+- **History doesn't change.** A visit keeps the admission value it was logged with; a purchase keeps its discount, rate and tier. Purchases from before this have no saved discount, so it's worked out from the tier held on that date and counted as estimated.
+- **Visits are days at a resort.** A second park the same day adds no admission unless `countsHopAdmission`; parking is once per car a day; a household total counts each purchase and each car once (`VisitRules`).
+- **Saving** goes through `ActivityLogger` only: it throws, leaves nothing half-saved, and a retry with the same `entryId` can't add a second record. Show success with `LogCenter.didSave(…, undo:)`, and only after the save returned.
+- **Opening a form**: `LogCenter.shared.open(.dining, prefill:)`, or `thrilltrack://log/<LogAction>`. `LogAction`, `HomeSection`, `DiscountBasis` and `AdmissionMethod` raw values are saved — don't rename.
+- **Discounts**: `DiscountRules` is the only place for which pass gets what where. Its answer is a suggestion until confirmed.
+- **Passes**: read and change them through `PassBook` / `PassEditor`, whoever holds them. `PassSavingsView`, `AddVisitSavingSheet` and `AddPurchaseView` are thin wrappers kept for older links.
+- **UI tests** (`ParkTracUITests`, own scheme; `.github/workflows/ux.yml` on commits with `[ui]`) launch with `-demoData empty|typical|large`: made-up records, in memory, simulator debug builds only.
+- An app can have ten spoken Siri shortcuts, and all ten are used (`ParkTracShortcuts`).
 
 ### Keeping the app smooth
 

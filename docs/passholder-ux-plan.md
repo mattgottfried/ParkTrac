@@ -58,11 +58,84 @@ negative amounts.
 |---|---|---|
 | 0 | Audit, worktree, baseline | done |
 | 1 | Ledger engine + tests | done |
-| 2 | Saved-data fields, safe saving, undo | in progress |
-| 3 | Quick Log: visit, purchase, ride, hotel, other | |
-| 4 | Navigation: Home / Parks / Log / Savings / My Trips, profile button | |
-| 5 | Home dashboard, Savings dashboard, passes | |
-| 6 | Activity history: filters, edit, duplicate, delete with undo, export | |
-| 7 | Recaps and milestones | |
-| 8 | Siri, Shortcuts, widgets, receipt scanning | |
-| 9 | UI tests, screenshots, accessibility, docs, final review | |
+| 2 | Saved-data fields, safe saving, undo | done |
+| 3 | Quick Log: visit, purchase, parking, ride, hotel, experience, other | done |
+| 4 | Navigation: Home / Parks / Log / Savings / My Trips, profile button | done |
+| 5 | Home, Savings, passes | done |
+| 6 | Activity: filters, edit, duplicate, delete with undo, export | done |
+| 7 | Recaps and milestones | done |
+| 8 | Siri, Shortcuts, Quick Log widgets and controls, receipt scanning | done; savings widgets need an App Group (below) |
+| 9 | Mac build, unit and UI tests, screenshots, accessibility, final review | in progress |
+
+"Done" means written. See "Checks" for what has actually been run.
+
+## Checks
+
+| Check | How | Last result |
+|---|---|---|
+| Ledger math | `swift test` in a Linux container (`ParkTrac/Passholder/Ledger` is pure Foundation) | 66 tests pass |
+| Every file parses | `swiftc -parse`, same container | passes |
+| Mac build, unit tests | `.github/workflows/ios.yml` | CHECK_BUILD |
+| UI tests, screenshots, accessibility audit | `.github/workflows/ux.yml`, on commits with `[ui]` in the message | CHECK_UI |
+
+UI tests launch with made-up records: `-demoData empty|typical|large`. They live in memory, only in
+debug builds on a simulator (`Passholder/Services/DemoData.swift`). The real store isn't opened.
+
+Before this branch the unit tests didn't compile (`CommunityHistoryTests` called main-actor code), so
+there is no passing baseline to compare with. Three older tests were also known to be wrong; PR #109
+fixes them (Nearby & Short, most-ridden tie, Parky predictions).
+
+## Merging with the other branches
+
+Order: reliability (`claude/dazzling-fermat-6jzua5`), then this branch, then the passholder tools
+(`codex/passholder-tools`).
+
+**Reliability.** Five files conflict in a trial merge (`git merge-tree`):
+
+| File | Do this |
+|---|---|
+| `ContentView.swift` | Keep this branch's. Add `UnsavedChangesBanner()` under `StorageWarningBanner()` |
+| `Views/Settings/PassSavingsView.swift` | Keep this branch's. The screen it fixes is gone; `Passholder/Passes/` replaces it |
+| `Views/Settings/RenewPassSheet.swift` | Keep reliability's. `onRenew` throws in both; check that `PassDetailView` still passes a throwing closure |
+| `Views/Settings/SettingsView.swift` | Keep both: this branch's Resort and Look sections and Done button, and reliability's alert status, storage details and parking-sharing question |
+| `Views/Stats/SpendingView.swift` | Keep this branch's. Saving and its errors are in `PurchaseLogView` now |
+
+Afterwards:
+
+- `ActivityLogger.insert` can call reliability's `insertAndSave`. Until then it saves, and removes the
+  record again if that fails, on its own.
+- `PersistenceController.container` starts with a three-line demo-data check. Put it at the top of
+  `StorageOpener.open()`.
+- `ReturnTimeLogger.log` and friends throw there. This branch doesn't call them from new code.
+- `LiveUpdates` (this branch) runs everything that used to follow a refresh in `ParkMapView`.
+  A change to that list belongs in `LiveUpdates.afterRefresh()` now.
+
+**Passholder tools.** Use these instead of building a second version:
+
+| Need | Use |
+|---|---|
+| Open a form with things filled in | `LogCenter.shared.open(_:prefill:)` with `LogPrefill` |
+| The old sheets by name | `AddVisitSavingSheet`, `AddPurchaseView(resort:prefillNote:)` (now wrappers) |
+| Any total, by day, pass, person or resort | `SavingsStore.shared.book`: `summary`, `day`, `months`, `cumulative`, `passYears` |
+| Price before/after a discount | `DiscountMath.breakdown` |
+| The usual discount for a pass and place | `DiscountRules.suggestion` |
+| Pass cards, renewing, upgrading | `AppRoute.passes`, `.pass(_:holder:)`, `PassEditor` |
+| Dashboard layout | `HomeLayout` in `PassholderPrefs.shared.home` |
+| Milestones | `SavingsBook.milestones`, `MilestonesView` |
+
+Its discount calculator, month calendar, benefits directory, search, display presets and discreet
+mode aren't built here.
+
+## Needs your account or a decision
+
+- **Savings widgets** (pass savings, today's savings). A widget can't read the app's data without an
+  App Group, which means adding the capability to both App IDs in the developer portal and new
+  provisioning. Once it's on, the app would write a small summary to the shared container after each
+  ledger update. Nothing has been added to the entitlements.
+- **CloudKit schema**: see the note above.
+- **Apple Watch**: worth doing later as a small app with one screen, Log Visit, and today's savings.
+  It needs a new target, App ID and provisioning, and the same App Group or a phone connection.
+  The ledger code is plain Foundation, so it would run there as it is.
+- **Arrival and departure reminders**: not built. They need "Always" location, which the app doesn't
+  ask for, and a region for each park (iOS allows 20 per app). The visit card on Home already has the
+  park you're in when the app is open.
