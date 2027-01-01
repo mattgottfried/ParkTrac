@@ -19,6 +19,38 @@ struct PassEditor {
 
     // MARK: Changing
 
+    /// Picks another pass, or none. What's already logged keeps the value it had: purchases from
+    /// before discounts were saved with them are worked out from the pass held that day, so their
+    /// discount is written down first, still marked as an estimate.
+    func changeTier(_ raw: String, book: SavingsBook, in context: ModelContext) {
+        guard raw != details.tierRaw else { return }
+        if keepOlderDiscounts(book: book, in: context) { context.saveOrReport("Your pass") }
+        setTier(raw)
+    }
+
+    /// True if anything was written
+    @discardableResult
+    func keepOlderDiscounts(book: SavingsBook, in context: ModelContext) -> Bool {
+        guard let pass = book.passes.first(where: { $0.isCurrent && $0.resort == resort.rawValue && $0.holder == holder }) else { return false }
+        let name = resort.rawValue
+        let found = (try? context.fetch(FetchDescriptor<PurchaseLog>(predicate: #Predicate { $0.resort == name && $0.discountBasis == "" && $0.isAPEligible }))) ?? []
+        var wrote = false
+        for purchase in found {
+            let entry = purchase.ledgerEntry
+            guard entry.holder == holder, book.pass(resort: name, holder: holder, on: purchase.date)?.id == pass.id else { continue }
+            let discount = book.discount(of: entry).amount
+            // Nothing worked out yet: picking a pass is what will
+            guard discount != 0 else { continue }
+            purchase.listAmount = Money.double(entry.paid + discount)
+            purchase.discountAmount = Money.double(discount)
+            purchase.discountRate = Money.double(pass.rate(for: purchase.category))
+            purchase.discountBasis = DiscountBasis.suggested.rawValue
+            purchase.passTierRaw = pass.tierRaw
+            wrote = true
+        }
+        return wrote
+    }
+
     func setTier(_ raw: String) {
         if let guest {
             switch resort {
@@ -82,8 +114,9 @@ struct PassEditor {
 
     // MARK: Renewing
 
-    /// Closes the current pass year into a `PassPeriod`, then moves on to the new pass. If the old
-    /// year can't be saved nothing changes, because moving on without it would lose that year.
+    /// Closes the current pass year into a `PassPeriod` and moves on to the new pass. If that can't
+    /// be saved nothing changes: moving on without the old year would lose it, and a closed year
+    /// with the old pass still open would be closed a second time by trying again.
     func renew(cost: Double, expiry: Date, tierRaw: String, epic: Bool?, book: SavingsBook, name: String,
                in context: ModelContext, saver: ActivityLogger.Saver = ActivityLogger.defaultSaver) throws {
         let old = details
@@ -91,13 +124,15 @@ struct PassEditor {
         let firstLogged = book.firstLogged(resort: resort.rawValue, holder: holder)
         let period = PassPeriod(resort: resort.rawValue, tier: old.tierRaw, cost: old.cost, startDate: current?.start ?? firstLogged ?? .now,
                                 endDate: .now, holder: PassHolders.store(holder))
-        try ActivityLogger.insert([period], in: context, saver: saver)
-        setCost(cost)
-        setExpiry(expiry)
-        setTier(tierRaw)
-        if let epic { setEpic(epic) }
-        // The guest's own record; the pass year above is already safe if this has to wait
-        if !isMine { try saver(context) }
+        func moveOn() {
+            setCost(cost)
+            setExpiry(expiry)
+            setTier(tierRaw)
+            if let epic { setEpic(epic) }
+        }
+        // A guest's pass is a saved record, so it goes in the same save. Yours is a setting.
+        try ActivityLogger.insert([period], in: context, saver: saver) { if !isMine { moveOn() } }
+        if isMine { moveOn() }
         scheduleReminder(expiry: expiry, tierRaw: tierRaw, name: name)
     }
 

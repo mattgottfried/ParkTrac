@@ -12,7 +12,8 @@ struct SavingsHero: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(eyebrow.uppercased()).font(.caption.weight(.heavy)).tracking(1.5).foregroundStyle(Theme.gold).lineLimit(2)
+            Text(eyebrow.uppercased()).font(.caption.weight(.heavy)).tracking(1.5).foregroundStyle(Theme.gold)
+                .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(Money.headline(summary.totalValue))
@@ -47,6 +48,7 @@ struct SavingsHero: View {
 
     private var caption: String {
         guard let cost = summary.passCost else { return plainCaption }
+        if summary.valueWithoutPass != 0 { return "in value, \(Money.headline(summary.valueWithoutPass)) of it without a pass" }
         return "in value from \(Money.headline(cost)) in passes"
     }
 

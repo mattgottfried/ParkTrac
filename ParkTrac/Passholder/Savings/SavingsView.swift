@@ -74,7 +74,7 @@ struct SavingsView: View {
             breakdown(summary, query)
             insights(summary)
 
-            if figures.cumulative.count >= 2 { CumulativeChart(points: figures.cumulative, passCost: summary.passCost) }
+            if figures.cumulative.count >= 2 { CumulativeChart(points: figures.cumulative, passCost: summary.valueWithoutPass == 0 ? summary.passCost : nil) }
             if figures.months.count >= 2 {
                 MonthlyChart(months: figures.months, measure: .value)
                 MonthlyChart(months: figures.months, measure: .visits)
@@ -124,6 +124,9 @@ struct SavingsView: View {
             Divider()
             FigureRow(title: "Total Pass Value", value: Money.text(summary.totalValue), isStrong: true)
             if let cost = summary.passCost, let net = summary.netValue {
+                if summary.valueWithoutPass != 0 {
+                    FigureRow(title: "Without a Pass", value: Money.text(-summary.valueWithoutPass), detail: "No pass here to set it against")
+                }
                 FigureRow(title: summary.passes.count == 1 ? "Pass Cost" : "Cost of \(summary.passes.count) Passes", value: Money.text(-cost))
                 FigureRow(title: "Net Pass Value", value: Money.signed(net), detail: net >= 0 ? "Your pass has paid for itself" : "Not paid back yet",
                           valueColor: net >= 0 ? Theme.gain : .primary, isStrong: true)
@@ -138,13 +141,15 @@ struct SavingsView: View {
     private func part(_ part: ValuePart, _ amount: Decimal, _ detail: String, _ query: SavingsQuery, isConfirmed: Bool = false) -> some View {
         NavigationLink(value: AppRoute.valueLines(query, part)) {
             HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(part.title).font(.subheadline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                    CertaintyLabel(isConfirmed: isConfirmed)
+                SideBySide {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(part.title).font(.subheadline)
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                        CertaintyLabel(isConfirmed: isConfirmed)
+                    }
+                } trailing: {
+                    Text(Money.text(amount)).figureFont(17, weight: .semibold).monospacedDigit().oneLineFigure()
                 }
-                Spacer(minLength: 12)
-                Text(Money.text(amount)).figureFont(17, weight: .semibold).monospacedDigit()
                 Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
             }
             .frame(minHeight: 44)
@@ -321,6 +326,7 @@ private struct CustomDatesSheet: View {
                 DatePicker("From", selection: $selection.customStart, in: ...selection.customEnd, displayedComponents: .date)
                 DatePicker("To", selection: $selection.customEnd, in: selection.customStart..., displayedComponents: .date)
             }
+            .canvasBackground()
             .navigationTitle("Custom Dates")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

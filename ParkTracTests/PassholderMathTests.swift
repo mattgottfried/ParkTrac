@@ -52,6 +52,18 @@ final class UpgradeMathTests: XCTestCase {
         book.extraDiscount(resort: "Universal Orlando", holder: "self", foodRate: food, merchRate: merch, now: now)
     }
 
+    func testADiscountThatWasAlreadyBetterAddsNothing() {
+        // 20% off at a place where the pass usually gives 10%. 15% would have been worse.
+        let b = book(food: d("0.1"), merch: d("0.1"), [purchase(SpendCategory.food, paid: 80, discount: 20)])
+        XCTAssertEqual(extra(b, food: d("0.15"), merch: d("0.15")), 0)
+    }
+
+    func testTaxAndTipWouldNotHaveBeenDiscounted() {
+        var lunch = purchase(SpendCategory.food, paid: d("37.95"), discount: nil)   // $30 + $1.95 tax + $6 tip
+        lunch.extras = d("7.95")
+        XCTAssertEqual(extra(book(food: 0, merch: 0, [lunch]), food: d("0.1"), merch: d("0.1")), 3)
+    }
+
     func testComparesPricesBeforeTheDiscount() {
         // $100 of food at 10% → $90 paid. At 15% it's $5 more.
         let b = book(food: d("0.1"), merch: d("0.1"), [purchase(SpendCategory.food, paid: 90, discount: 10)])

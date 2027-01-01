@@ -79,6 +79,8 @@ struct LedgerPurchase: Equatable, Identifiable {
     var basis: DiscountBasis = .legacy
     /// Older records: "AP Discount Eligible"
     var isEligible: Bool = false
+    /// The part of `paid` that never earns a discount: tax, tip and other items (negative for a refund)
+    var extras: Decimal = 0
     let holder: String
     var title: String = ""
 }
@@ -183,6 +185,11 @@ struct SavingsSummary: Equatable {
     /// Passes this scope is measured against. Empty for today, a trip or a custom range, where a
     /// whole pass price doesn't apply.
     var passes: [LedgerPass] = []
+    /// Value in `totalValue` from a resort or person with none of these passes, such as a discount
+    /// at a resort whose pass you've removed. No pass price covers it, so net leaves it out.
+    var valueWithoutPass: Decimal = 0
+    /// `visits` made on these passes, when some weren't
+    var visitsOnPasses: Int?
     var breakEvenDate: Date?
     var visitsToBreakEven: Int?
     var projectedAnnual: Decimal?
@@ -197,13 +204,16 @@ struct SavingsSummary: Equatable {
         guard !passes.isEmpty, passesMissingPrice.isEmpty else { return nil }
         return passes.sum(\.cost)
     }
-    var netValue: Decimal? { passCost.map { totalValue - $0 } }
+    /// What the passes in view gave, to set against what they cost
+    var passValue: Decimal { totalValue - valueWithoutPass }
+    var netValue: Decimal? { passCost.map { passValue - $0 } }
     /// 1 = paid for itself
     var recovered: Double? {
-        passCost.map { Money.double(totalValue) / Money.double($0) }
+        passCost.map { Money.double(passValue) / Money.double($0) }
     }
     var hasPaidOff: Bool { (netValue ?? -1) >= 0 }
     var costPerVisit: Decimal? {
+        let visits = visitsOnPasses ?? visits
         guard let passCost, visits > 0 else { return nil }
         return Money.round(passCost / Decimal(visits))
     }
@@ -371,14 +381,25 @@ struct SavingsBook: Equatable {
         result.visits = visitDays(visits)
         result.passes = applicablePasses(query)
 
+        guard !result.passes.isEmpty else { return result }
+        func hasPass(_ resort: String, _ holder: String) -> Bool {
+            result.passes.contains { $0.resort == resort && $0.holder == holder }
+        }
+        let passLines = lines.filter { hasPass($0.resort, $0.holder) }
+        let passVisits = visits.filter { visit in visit.holders.contains { hasPass(visit.resort, $0) } }
+        let passVisitDays = visitDays(passVisits)
+        result.valueWithoutPass = result.totalValue - passLines.sum(\.amount)
+        if passVisitDays != result.visits { result.visitsOnPasses = passVisitDays }
+
         if let cost = result.passCost {
-            result.breakEvenDate = Self.breakEvenDate(lines: lines, cost: cost)
-            result.visitsToBreakEven = Self.visitsToBreakEven(cost: cost, value: result.totalValue, visits: result.visits)
+            result.breakEvenDate = Self.breakEvenDate(lines: passLines, cost: cost)
+            result.visitsToBreakEven = Self.visitsToBreakEven(cost: cost, value: result.passValue, visits: passVisitDays)
         }
         if query.scope == .passYear {
             result.nextExpiry = result.passes.compactMap(\.expiry).filter { $0 >= calendar.startOfDay(for: now) }.min()
-            result.projectedAnnual = projection(value: result.totalValue, visits: result.visits, lines: lines,
-                                                visitDates: visits.map(\.date), passes: result.passes, now: now)
+            if passVisitDays >= Self.minimumProjectionVisits {
+                result.projectedAnnual = projection(lines: passLines, visits: passVisits, passes: result.passes, now: now)
+            }
         }
         return result
     }
@@ -417,18 +438,25 @@ struct SavingsBook: Equatable {
         return Int((Money.double(cost - value) / perVisit).rounded(.up))
     }
 
-    /// This pass year's value at the pace so far, over a full year. Needs enough visits and days.
-    private func projection(value: Decimal, visits: Int, lines: [ValueLine], visitDates: [Date],
-                            passes: [LedgerPass], now: Date) -> Decimal? {
-        guard visits >= Self.minimumProjectionVisits, value > 0, !passes.isEmpty else { return nil }
-        let first = (lines.map(\.date) + visitDates).min() ?? now
-        // A pass year that has a start counts from it; otherwise from the first thing logged
-        let starts = passes.map { $0.start ?? first }
-        guard let start = starts.min() else { return nil }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
-                                           to: calendar.startOfDay(for: now)).day ?? 0
-        guard days >= Self.minimumProjectionDays, days <= 366 else { return nil }
-        return Money.round(value / Decimal(days) * 365)
+    /// This pass year's value at the pace so far, over a full year. Each pass is worked out from
+    /// its own start and added up: a pass that started last month would look far too slow spread
+    /// over the days since the household's first one. nil while any pass with value is too new to
+    /// say, since leaving it out would understate the total.
+    private func projection(lines: [ValueLine], visits: [LedgerVisit], passes: [LedgerPass], now: Date) -> Decimal? {
+        var total: Decimal = 0
+        for pass in passes {
+            let own = lines.filter { $0.resort == pass.resort && $0.holder == pass.holder }
+            let value = own.sum(\.amount)
+            guard value > 0 else { continue }
+            let visited = visits.filter { $0.resort == pass.resort && $0.holders.contains(pass.holder) }.map(\.date)
+            // A pass year that has a start counts from it; otherwise from the first thing logged
+            guard let start = pass.start ?? (own.map(\.date) + visited).min() else { continue }
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
+                                               to: calendar.startOfDay(for: now)).day ?? 0
+            guard days >= Self.minimumProjectionDays, days <= 366 else { return nil }
+            total += value / Decimal(days) * 365
+        }
+        return total > 0 ? Money.round(total) : nil
     }
 
     // MARK: Recents

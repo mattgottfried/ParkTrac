@@ -84,6 +84,43 @@ final class PassholderFeatureTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<PassPeriod>()), 0)
     }
 
+    /// The closed year and the guest's new pass are one save, so trying again can't close it twice
+    func testARenewalTriedAgainClosesTheYearOnce() throws {
+        let (guest, store, appState) = try sam()
+        let editor = PassEditor(resort: .disney, holder: samKey, appState: appState, guests: [guest])
+        func renew(_ saver: ActivityLogger.Saver) throws {
+            try editor.renew(cost: 1199, expiry: .now, tierRaw: DisneyPassTier.incredi.rawValue, epic: nil, book: store.book, name: "Sam",
+                             in: context, saver: saver)
+        }
+        XCTAssertThrowsError(try renew { _ in throw DiskFull() })
+        XCTAssertEqual(guest.disneyPassCost, 1099, "the form can be tried again with the old pass still there")
+        try renew(ActivityLogger.defaultSaver)
+        let years = try context.fetch(FetchDescriptor<PassPeriod>())
+        XCTAssertEqual(years.map(\.cost), [1099])
+        XCTAssertEqual(years.map(\.tier), [DisneyPassTier.sorcerer.rawValue])
+        XCTAssertEqual(guest.disneyPassCost, 1199)
+    }
+
+    /// Purchases from before discounts were saved with them go by the pass, until the pass changes
+    func testRemovingAPassKeepsWhatOlderPurchasesSaved() throws {
+        let (guest, store, appState) = try sam()
+        let shirt = PurchaseLog(amount: 80, category: SpendCategory.merchandise, resort: ParkGroup.disney.rawValue, note: "Shirt",
+                                isAPEligible: true, passHolder: samKey)
+        context.insert(shirt)
+        try context.save()
+        try reload(store, appState)
+        let before = store.book.summary(mine(.lifetime)).estimatedDiscounts
+        XCTAssertEqual(before, 20)
+
+        let editor = PassEditor(resort: .disney, holder: samKey, appState: appState, guests: [guest])
+        editor.changeTier(DisneyPassTier.none.rawValue, book: store.book, in: context)
+        try reload(store, appState)
+        XCTAssertFalse(editor.details.hasPass)
+        let after = store.book.summary(mine(.lifetime))
+        XCTAssertEqual(after.estimatedDiscounts, before)
+        XCTAssertEqual(after.confirmedDiscounts, 0, "and it's still only an estimate")
+    }
+
     // MARK: Suggesting a visit
 
     func testSuggestedVisitHasAPriceAndOneCarsParking() throws {

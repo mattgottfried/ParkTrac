@@ -345,6 +345,33 @@ final class SavingsLedgerTests: XCTestCase {
         XCTAssertEqual(spread.summary(SavingsQuery(), now: date(2026, 3, 15)).projectedAnnual, 1500)
     }
 
+    /// Spread over the days since the first pass, a newer one would look far too slow
+    func testEachPassIsProjectedFromItsOwnStart() {
+        let first = (1...3).map { visit("v\($0)", date(2026, $0, 1), admission: 100) }
+        func household(_ when: Date) -> SavingsBook {
+            book(first + [LedgerVisit(id: "sam", date: when, resort: first[0].resort, park: "EPCOT", admission: 84, holders: ["guest:Sam"])], [],
+                 [pass(start: date(2026, 1, 1)), pass("sam", holder: "guest:Sam")])
+        }
+        let now = date(2026, 3, 15)
+        // 300 over 73 days → 1500 a year, and 84 over 42 days → 730
+        XCTAssertEqual(household(date(2026, 2, 1)).summary(SavingsQuery(), now: now).projectedAnnual, 2230)
+        XCTAssertNil(household(date(2026, 3, 1)).summary(SavingsQuery(), now: now).projectedAnnual, "two weeks is too little to go by")
+    }
+
+    /// A discount somewhere you have no pass isn't what the other pass paid for
+    func testValueWithoutAPassIsNotSetAgainstAnotherPass() {
+        let here = visit("a", date(2026, 2, 1), admission: 100)
+        let elsewhere = LedgerVisit(id: "b", date: date(2026, 2, 3), resort: "Somewhere Else", park: "", admission: 300, holders: here.holders)
+        let summary = book([here, elsewhere], [], [pass(cost: 400)]).summary(SavingsQuery(), now: date(2026, 3, 1))
+        XCTAssertEqual(summary.totalValue, 400, "it's still value, and still shown")
+        XCTAssertEqual(summary.valueWithoutPass, 300)
+        XCTAssertEqual(summary.netValue, -300)
+        XCTAssertFalse(summary.hasPaidOff)
+        XCTAssertNil(summary.breakEvenDate)
+        XCTAssertEqual(summary.visits, 2)
+        XCTAssertEqual(summary.costPerVisit, 400, "one visit was on the pass")
+    }
+
     // MARK: Trends
 
     func testMonthsIncludeQuietOnes() {
@@ -406,6 +433,28 @@ final class VisitRulesTests: XCTestCase {
                        .new, "someone else's visit")
         XCTAssertEqual(VisitRules.check(date: day.addingTimeInterval(86_400), resort: "Disney", park: "Magic Kingdom", holders: ["self"], existing: existing), .new)
         XCTAssertEqual(VisitRules.check(date: day, resort: "Universal", park: "Magic Kingdom", holders: ["self"], existing: existing), .new)
+    }
+
+    /// One person was logged already; adding the other mustn't count the first again
+    func testSomeoneJoiningAddsOnlyThemselves() {
+        let check = VisitRules.check(date: day, resort: "Disney", park: "EPCOT", holders: ["self", "guest:Sam"],
+                                     existing: [visit("1", park: "EPCOT")])
+        XCTAssertEqual(check, .joining(logged: ["self"], hopping: [], visitId: "1"))
+        let plan = VisitRules.plan(holders: ["self", "guest:Sam"], admission: 150, method: .published, parking: 0, parkingHolders: [],
+                                   check: check, countHopAdmission: false)
+        XCTAssertEqual(plan.map(\.holders), [["guest:Sam"]])
+        XCTAssertEqual(plan.sum(\.total), 150)
+    }
+
+    /// Me at EPCOT, Sam at Magic Kingdom, then both at EPCOT: nobody's ticket counts twice
+    func testSomeoneHoppingInAddsNoSecondTicket() {
+        let existing = [visit("1", park: "EPCOT"), visit("2", park: "Magic Kingdom", holders: ["guest:Sam"])]
+        let check = VisitRules.check(date: day, resort: "Disney", park: "EPCOT", holders: ["self", "guest:Sam"], existing: existing)
+        XCTAssertEqual(check, .joining(logged: ["self"], hopping: ["guest:Sam"], visitId: "1"))
+        let plan = VisitRules.plan(holders: ["self", "guest:Sam"], admission: 150, method: .published, parking: 0, parkingHolders: [],
+                                   check: check, countHopAdmission: false)
+        XCTAssertEqual(plan.map(\.holders), [["guest:Sam"]])
+        XCTAssertEqual(plan.sum(\.total), 0)
     }
 
     func testSecondParkIsAHop() {

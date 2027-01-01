@@ -150,9 +150,10 @@ extension PurchaseLog {
     var basis: DiscountBasis { DiscountBasis(rawValue: discountBasis) ?? .legacy }
 
     var ledgerEntry: LedgerPurchase {
-        LedgerPurchase(id: RecordKeys.shared.key(self), date: date, resort: resort, park: park, category: category,
-                       paid: Money.from(amount), discount: discountAmount.map(Money.from), basis: basis,
-                       isEligible: isAPEligible, holder: PassHolders.key(passHolder), title: title)
+        let extras = Money.from(taxAmount) + Money.from(tipAmount) + Money.from(ineligibleAmount)
+        return LedgerPurchase(id: RecordKeys.shared.key(self), date: date, resort: resort, park: park, category: category,
+                              paid: Money.from(amount), discount: discountAmount.map(Money.from), basis: basis,
+                              isEligible: isAPEligible, extras: amount < 0 ? -extras : extras, holder: PassHolders.key(passHolder), title: title)
     }
 }
 

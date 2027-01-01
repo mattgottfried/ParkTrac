@@ -45,6 +45,7 @@ struct PassDetailView: View {
                 moreSection(details)
             }
         }
+        .canvasBackground()
         .navigationTitle("\(resort.shortName) Pass")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: store.book, initial: true) { _, book in
@@ -69,7 +70,7 @@ struct PassDetailView: View {
             Text("You'll be notified 30 days before this pass expires.")
         }
         .confirmationDialog("Remove this pass?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
-            Button("Remove Pass", role: .destructive) { editor.setTier("None") }
+            Button("Remove Pass", role: .destructive) { editor.changeTier("None", book: store.book, in: context) }
         } message: {
             Text("Visits and purchases you've logged stay. You can pick a tier again at any time.")
         }
@@ -81,7 +82,7 @@ struct PassDetailView: View {
 
     private func passSection(_ details: PassDetails) -> some View {
         Section {
-            Picker("Pass", selection: Binding(get: { details.hasPass ? details.tierRaw : "None" }, set: { editor.setTier($0) })) {
+            Picker("Pass", selection: Binding(get: { details.hasPass ? details.tierRaw : "None" }, set: { editor.changeTier($0, book: store.book, in: context) })) {
                 ForEach(PassEditor.tiers(resort, current: details.tierRaw), id: \.self) { Text(PassDetails.tierName($0, resort: resort)).tag($0) }
             }
             .accessibilityIdentifier("passTier")
@@ -190,7 +191,7 @@ struct PassDetailView: View {
                 }
             }
             if let best { FigureRow(title: "Best Year", value: Money.signedHeadline(best.net), detail: best.label) }
-            if let trend { FigureRow(title: "Pass Price", value: trend.value, detail: trend.detail) }
+            if let trend { FigureRow(title: "What You've Paid", value: trend.value, detail: trend.detail) }
         } header: {
             Text("Year by Year")
         }
@@ -213,8 +214,9 @@ struct PassDetailView: View {
         let priced = years.filter(\.pass.hasPrice)
         guard let first = priced.first?.pass.cost, let last = priced.last?.pass.cost, priced.count >= 2 else { return nil }
         let change = Money.double(last - first) / Money.double(first)
+        // An upgrade's price counts too, and can be much less than a whole pass
         return ("\(Money.headline(first)) → \(Money.headline(last))",
-                "\(change >= 0 ? "Up" : "Down") \(Money.percent(abs(change))) over \(priced.count - 1) renewal\(priced.count == 2 ? "" : "s")")
+                "\(change >= 0 ? "Up" : "Down") \(Money.percent(abs(change))) over \(priced.count) payments, upgrades included")
     }
 
     // MARK: More
@@ -268,6 +270,7 @@ struct ClosedPassView: View {
                     NavigationLink(value: AppRoute.passYearRecap(passId: passId)) { Label("Pass Year Recap", systemImage: "sparkles") }
                 }
             }
+            .canvasBackground()
             .navigationTitle(pass.end.map { "Ended \($0.formatted(.dateTime.month(.abbreviated).year()))" } ?? "Pass Year")
             .navigationBarTitleDisplayMode(.inline)
         } else {
