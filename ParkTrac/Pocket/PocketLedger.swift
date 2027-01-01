@@ -208,6 +208,7 @@ struct PocketRide: Hashable, Identifiable {
 }
 
 struct PocketTotals: Equatable {
+    /// Days at a resort: two parks there in one day are one visit
     var visits = 0
     var purchases = 0
     var rides = 0
@@ -298,8 +299,14 @@ struct PocketLedger: Equatable {
         return out
     }
 
+    private struct VisitDay: Hashable {
+        let resort: String
+        let day: Date
+    }
+
     var totals: PocketTotals {
-        PocketTotals(visits: visits.count, purchases: purchases.count, rides: rides.count,
+        PocketTotals(visits: Set(visits.map { VisitDay(resort: $0.resort, day: PocketMath.day($0.date)) }).count,
+                     purchases: purchases.count, rides: rides.count,
                      gate: visits.reduce(0) { $0 + $1.gateTotal },
                      parking: visits.reduce(0) { $0 + $1.parkingTotal },
                      discounts: purchases.reduce(0) { $0 + discount($1) },

@@ -140,11 +140,11 @@ private struct PocketYearCard: View {
         .pocketCard()
     }
 
-    @ViewBuilder private func row(_ label: String, _ then: Double, _ now: Double, money: Bool) -> some View {
+    private func row(_ label: String, _ then: Double, _ now: Double, money: Bool) -> some View {
         let change = now - then
         func text(_ value: Double) -> String { money ? pocketMoney(value, whole: true) : value.formatted(.number.precision(.fractionLength(0))) }
         let sign = change > 0 ? "+" : change < 0 ? "−" : ""
-        GridRow {
+        return GridRow {
             Text(label).font(.subheadline)
             Text(text(then)).pocketQuiet()
             Text(text(now)).fontWeight(.semibold)

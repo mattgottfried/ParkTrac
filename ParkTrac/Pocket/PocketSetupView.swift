@@ -19,7 +19,7 @@ struct PocketSetupView: View {
         List {
             Section {
                 ForEach(PocketPreset.allCases) { option in
-                    Button { preferences.layout.preset = option } label: {
+                    Button { preferences.choose(option) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: option.symbol).foregroundStyle(Theme.accent).frame(width: 28)
                             VStack(alignment: .leading, spacing: 2) {
@@ -37,7 +37,7 @@ struct PocketSetupView: View {
             } header: {
                 ListSectionHeader(title: "Layout")
             } footer: {
-                Text("Chooses what Passholder Tools opens with. Every tool stays available in all of them.")
+                Text(PocketFormText.layouts)
             }
 
             if preset == .custom { blocks(hasPass: hasPass) }
@@ -59,7 +59,7 @@ struct PocketSetupView: View {
                 NavigationLink { AnnualPassView() } label: {
                     step("Passes & Expiry Dates", passSummary(passes), done: hasPass && passes.allSatisfy { $0.expiry != nil })
                 }
-                NavigationLink { PassSavingsView() } label: {
+                PocketManageLink {
                     step("What You Paid", hasPass ? "\(passes.filter { $0.cost > 0 }.count) of \(passes.count) set" : "Add a pass first",
                          done: hasPass && passes.allSatisfy { $0.cost > 0 })
                 }

@@ -186,6 +186,18 @@ final class PocketEngineTests: XCTestCase {
         XCTAssertEqual(only.days()[at(2026, 5, 5, 0)]?.totals.entries, 1)
     }
 
+    func testParkHoppingIsOneVisitAndTwoResortsAreTwo() {
+        func visit(_ ref: Int, _ day: Int, _ resort: String, _ park: String, gate: Double = 0) -> PocketVisit {
+            PocketVisit(ref: ref, date: at(2027, 1, day, 9 + ref), resort: resort, place: park, gate: gate, holders: [PassHolders.me])
+        }
+        let ledger = PocketLedger(visits: [visit(0, 2, disney, "EPCOT", gate: 180), visit(1, 2, disney, "Magic Kingdom"),
+                                           visit(2, 2, universal, "Epic Universe", gate: 150), visit(3, 3, disney, "EPCOT", gate: 170)])
+        XCTAssertEqual(ledger.totals.visits, 3)
+        XCTAssertEqual(ledger.filtered(resort: disney).totals.visits, 2)
+        XCTAssertEqual(ledger.days()[at(2027, 1, 2, 0)]?.totals.visits, 2)
+        XCTAssertEqual(ledger.totals.gate, 500)
+    }
+
     func testEditingARecordMovesItsDay() {
         var ledger = sample()
         ledger.purchases[0] = PocketPurchase(ref: 0, date: at(2026, 11, 2), resort: disney, category: "Merchandise",

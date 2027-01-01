@@ -1,33 +1,6 @@
 import SwiftData
 import SwiftUI
 
-// The one place saved records become ledger rows. If a record gains real discount fields (or the
-// shared savings calculator arrives), change `PocketPurchase(_:ref:)` and `PocketVisit(_:ref:)`
-// here; no screen reads the models for math.
-
-// MARK: - Records → rows
-
-extension PocketVisit {
-    init(_ saving: VisitSaving, ref: Int) {
-        self.init(ref: ref, date: saving.date, resort: saving.resort, place: saving.note, gate: saving.gateValue,
-                  holders: saving.holders, parking: saving.parkingValue, parkingType: saving.parkingType,
-                  parkingHolders: [PassHolders.key(saving.parkingHolder)])
-    }
-}
-
-extension PocketPurchase {
-    init(_ log: PurchaseLog, ref: Int) {
-        self.init(ref: ref, date: log.date, resort: log.resort, category: log.category, place: log.note, amount: log.amount,
-                  eligible: log.isAPEligible, holder: PassHolders.key(log.passHolder))
-    }
-}
-
-extension PocketRide {
-    init(_ log: RideLog, ref: Int) {
-        self.init(ref: ref, date: log.riddenAt, resort: log.resort, name: log.rideName, park: log.parkName, rideId: log.rideId)
-    }
-}
-
 // MARK: - Passes
 
 /// One person's pass at one resort, from Settings (you) or the party list (everyone else).

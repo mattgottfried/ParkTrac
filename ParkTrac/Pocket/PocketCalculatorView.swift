@@ -98,7 +98,7 @@ private struct PocketCalculatorForm: View {
                         amountField("Full-price items", text: $excluded, field: .excluded)
                         amountField("Tax", text: $tax, field: .tax)
                         amountField("Tip", text: $tip, field: .tip)
-                        Text("These get no discount. They're saved as a separate purchase, so your savings stay right.")
+                        Text(PocketFormText.extras)
                             .font(.footnote).pocketQuiet().frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .pocketCard()
@@ -182,7 +182,7 @@ private struct PocketCalculatorForm: View {
                 }
                 .padding(12)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
-                Text("Saved as spending only: Pass Savings works discounts out from your pass's standard rate.")
+                Text(PocketFormText.customRate)
                     .font(.footnote).pocketQuiet()
             }
         }

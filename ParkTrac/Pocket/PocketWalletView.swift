@@ -208,7 +208,7 @@ private struct PocketPassDetail: View {
             VStack(spacing: 0) {
                 NavigationLink { PocketBenefitsView(start: card.resort) } label: { PocketLinkLabel("Benefits & Limits", symbol: "tag.fill") }
                 Divider()
-                NavigationLink { PassSavingsView() } label: { PocketLinkLabel("Renew, Upgrade or Compare", symbol: "arrow.triangle.2.circlepath") }
+                PocketManageLink(card: card) { PocketLinkLabel("Renew, Upgrade or Compare", symbol: "arrow.triangle.2.circlepath") }
                 Divider()
                 NavigationLink { AnnualPassView() } label: { PocketLinkLabel("Edit Tier, Price & Expiry", symbol: "pencil") }
                 Divider()
@@ -239,11 +239,11 @@ private struct PocketPassDetail: View {
             Text(card.yearStart.map { "Since you renewed on \(PocketRecords.dayText($0))." }
                  ?? "Counts everything logged, because no renewal is on record.")
                 .font(.footnote).pocketQuiet()
-            if !ledger.visits.isEmpty || ledger.purchases.contains(where: { $0.eligible }) {
+            if !ledger.visits.isEmpty || ledger.purchases.contains(where: { ledger.discount($0) != 0 }) {
                 NavigationLink {
                     PocketEntriesView(title: "\(card.tier.name) Entries",
                                       selection: book.selection(PocketEntries(visits: ledger.visits.map(\.ref),
-                                                                              purchases: ledger.purchases.filter(\.eligible).map(\.ref))))
+                                                                              purchases: ledger.purchases.filter { ledger.discount($0) != 0 }.map(\.ref))))
                 } label: { PocketLinkLabel("See What Counts", symbol: "list.bullet") }
             }
         }

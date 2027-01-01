@@ -178,12 +178,11 @@ private struct PocketPurchaseRow: View {
         PocketEntryRow(symbol: purchase.category == "Food" ? "fork.knife" : purchase.category == "Merchandise" ? "bag.fill" : "cart.fill",
                        tint: Theme.accent, title: purchase.place.isEmpty ? purchase.category : purchase.place,
                        detail: ([purchase.category, PocketRecords.formatted(purchase.date, .dateTime.hour().minute())] + who).joined(separator: " · "),
-                       amount: purchase.amount,
+                       // A benefit logged on its own cost nothing
+                       amount: purchase.amount == 0 && discount > 0 ? nil : purchase.amount,
                        amountNote: discount > 0 ? "Saved \(purchase.isConfirmed ? "" : "about ")\(pocketMoney(discount))" : nil) {
             Button("Edit", systemImage: "pencil") { draft = .editPurchase(log) }
-            if let again = PocketPurchaseDraft.repeating(purchase) {
-                Button("Log Again", systemImage: "arrow.clockwise") { draft = .purchase(again) }
-            }
+            Button("Log Again", systemImage: "arrow.clockwise") { draft = .again(log) }
             Button("Delete", systemImage: "trash", role: .destructive) {
                 UndoDeleteCenter.shared.delete([log], message: "Deleted purchase", in: context)
             }

@@ -429,9 +429,7 @@ private struct PocketSearchScreen: View {
             }
         case .purchase(let log):
             Button("Edit", systemImage: "pencil") { draft = .editPurchase(log) }
-            if let again = PocketPurchaseDraft.repeating(PocketPurchase(log, ref: 0)) {
-                Button("Log Again", systemImage: "arrow.clockwise") { draft = .purchase(again) }
-            }
+            Button("Log Again", systemImage: "arrow.clockwise") { draft = .again(log) }
         case .visit(let saving):
             Button("Edit", systemImage: "pencil") { draft = .editVisit(saving) }
         case .tool, .ride, .benefit, .reservations, .setting:

@@ -29,6 +29,7 @@ struct PocketToolsSheet: View {
                 }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .modifier(PocketSheetExtras())
         }
         .tint(Theme.accent)
         // The app's own toasts are underneath this sheet
@@ -90,7 +91,7 @@ private struct PocketToolsScreen: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Picker("Layout", selection: Binding(get: { preferences.layout.preset ?? .suggested(hasPass: hasPass) },
-                                                        set: { preferences.layout.preset = $0 })) {
+                                                        set: { preferences.choose($0) })) {
                         ForEach(PocketPreset.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }
                     Toggle("Hide Amounts", systemImage: "eye.slash", isOn: Binding(get: { preferences.hidesAmounts }, set: { preferences.hidesAmounts = $0 }))
@@ -221,7 +222,7 @@ private struct PocketToolsScreen: View {
             PocketGrid(minimum: 150) {
                 ForEach(frequent) { item in
                     Button {
-                        if let again = PocketPurchaseDraft.repeating(item.last) { draft = .purchase(again) }
+                        draft = .again(book.purchases[item.last.ref])
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: item.last.category == "Food" ? "fork.knife" : item.last.category == "Merchandise" ? "bag.fill" : "cart.fill")
