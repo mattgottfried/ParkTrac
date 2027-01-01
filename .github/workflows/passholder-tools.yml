@@ -1,5 +1,7 @@
 # For the passholder tools branch. Every push gets a quick check that the app and its unit tests
-# compile, in a couple of minutes. The full build and test run is in ios.yml.
+# compile, in a few minutes, alone and joined to the passholder UX branch. A commit message with
+# [joined] also builds the joined app, runs every unit test on it and takes pictures of the tools.
+# The full build and test run of this branch alone is in ios.yml.
 name: Passholder tools checks
 
 on:
@@ -10,6 +12,7 @@ on:
       - "ParkTracTests/**"
       - "docs/passholder-integration/**"
       - ".github/workflows/passholder-tools.yml"
+      - ".github/scripts/**"
 
 permissions:
   contents: read
@@ -29,3 +32,145 @@ jobs:
 
       - name: Type-check the app and its tests
         run: bash .github/scripts/typecheck.sh
+
+  # The join is made in the runner's own copy and never pushed
+  typecheck-joined:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Join the UX branch
+        run: bash docs/passholder-integration/combine.sh
+
+      - name: Type-check the app and its tests
+        run: bash .github/scripts/typecheck.sh
+
+  joined-build:
+    if: contains(github.event.head_commit.message, '[joined]')
+    needs: typecheck-joined
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Join the UX branch
+        run: bash docs/passholder-integration/combine.sh
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          for scheme in ParkTrac ParkTracUITests; do
+            xcodebuild build-for-testing -project ParkTrac.xcodeproj -scheme $scheme \
+              -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64 \
+              CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > build.log 2>&1 \
+              || { grep -E "error:|fatal error|BUILD|The following" build.log | sort -u | head -80; exit 1; }
+          done
+          tar -czf products.tgz -C build/Build/Products .
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: joined-products
+          path: products.tgz
+          retention-days: 2
+
+  joined-test:
+    needs: joined-build
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone, scheme: ParkTrac, device: "iPhone 17|iPhone 16", width: 480, only: "" }
+          - { name: ipad, scheme: ParkTrac, device: "iPad Air 11-inch*|iPad Pro 11-inch*|iPad*", width: 760, only: "-only-testing:ParkTracTests/PocketScreenTests" }
+          # Tapped through in the whole app: the tools, then the UX branch's own jobs with the tools there
+          - { name: taps, scheme: ParkTracUITests, device: "iPhone 17|iPhone 16", width: 480, only: "-only-testing:ParkTracUITests/PocketFlowTests -only-testing:ParkTracUITests/PassholderFlowTests" }
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: joined-products
+
+      - name: Test
+        env:
+          ONLY: ${{ matrix.only }}
+        run: |
+          xcodebuild -version
+          mkdir products shots && tar -xzf products.tgz -C products
+          udid=$(bash .github/scripts/simulator.sh "${{ matrix.device }}")
+          TEST_RUNNER_POCKET_SHOTS=$PWD/shots xcodebuild test-without-building \
+            -xctestrun "$(ls products/${{ matrix.scheme }}_*.xctestrun | head -1)" -destination "platform=iOS Simulator,id=$udid" \
+            -resultBundlePath Tests.xcresult $ONLY > test.log 2>&1 \
+            || { grep -E "error:|Fatal|crash|TEST" test.log | sort -u | head -80; failed=1; }
+          grep -E "^(TAPS|TIME|AUDIT)" test.log | awk '!seen[$0]++' | head -120 || true
+          xcrun xcresulttool get test-results summary --path Tests.xcresult --compact \
+            | python3 -c 'import json,sys; s=json.load(sys.stdin); print({k: s.get(k) for k in ("result","totalTestCount","passedTests","failedTests","skippedTests")}); [print("FAILED", f.get("testName"), f.get("failureText")) for f in s.get("testFailures", [])]'
+          ls shots | wc -l
+          exit ${failed:-0}
+
+      - name: Shrink the pictures
+        if: always()
+        env:
+          WIDTH: ${{ matrix.width }}
+        run: |
+          python3 -m venv venv && venv/bin/pip install --quiet pillow
+          venv/bin/python - <<'PY'
+          import glob, os
+          from PIL import Image
+          for name in glob.glob("shots/*.png"):
+              shot = Image.open(name).convert("RGB")
+              width = int(os.environ["WIDTH"])
+              shot.resize((width, round(shot.height * width / shot.width)), Image.LANCZOS).save(name[:-4] + ".webp", quality=55, method=6)
+              os.remove(name)
+          PY
+          du -sh shots
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: shots-${{ matrix.name }}
+          path: shots
+          retention-days: 14
+
+  # Made-up records only. Kept with the docs so they can be looked at without downloading anything.
+  # This is the one job that may write to the branch, and it runs none of the app's code.
+  pictures:
+    if: always() && needs.joined-test.result != 'skipped'
+    needs: joined-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: codex/passholder-tools
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: shots-*
+          path: new
+          merge-multiple: true
+
+      - name: Save them in docs
+        run: |
+          rm -rf docs/passholder-screens && mkdir -p docs/passholder-screens
+          mv new/*.webp docs/passholder-screens/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/passholder-screens
+          git diff --cached --quiet && exit 0
+          git commit -qm "Pictures of the passholder tools, joined to the UX branch [skip ci]"
+          git pull -q --rebase && git push -q

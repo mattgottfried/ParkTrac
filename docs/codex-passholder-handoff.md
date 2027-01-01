@@ -52,6 +52,7 @@ The hooks, all in `hooks.patch`:
 - `DeepLinkRouter`: session 2's links and `tools` side by side.
 - `SettingsView`: session 2's Done button, which the merge drops.
 - `PersistenceController`: session 2's demo-data check, moved ahead of session 1's `StorageOpener().open()`.
+- `LogPrefill.method`: lets a form open with the price before the discount. Without it, the calculator's figures could land a cent off, or a typed percentage would count as confirmed.
 - `PocketCatalog.isEligible` asks `DiscountRules.isEligible`, so there's one list of rules.
 
 Afterwards `PocketCatalog.outdoorCart`, `docs/passholder-integration/` and `.github/workflows/passholder-tools.yml` can go.

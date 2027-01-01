@@ -1,0 +1,256 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index b57c265..d5a4e60 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -21,7 +21,7 @@ xcodebuild -project ParkTrac.xcodeproj -scheme ParkTrac -destination 'platform=i
+ xcodebuild test -project ParkTrac.xcodeproj -scheme ParkTrac -destination 'platform=iOS Simulator,name=iPhone 16'
+ ```
+ 
+-`ParkTracTests/` is a folder-synced group (like `TrillTrackWidget/`): new test files there are picked up automatically, no pbxproj edits. Tests cover the AAP/DAS return rules, themeparks.wiki Lightning Lane + schedule decoding, `LightningLaneWatchService.alertStart`, deep-link parsing, CSV/day-summary export, `WalkEstimate`, ride heights / name matching / `AreaEntry`, the instant-alerts payload, parking spots, Good Time to Ride, the Trip Planner, the Smart Planner engine / Siri pick, and the Genie-style live plan (order, interests, Tip Board), `MapFocus`, `LaunchResort`, and the lookup tables and caches behind smooth scrolling (`SpeedTests`). Saving, storage, recorder, background refresh, alert sync and parking consent have their own suites (`RecordSavingTests`, `StorageTests`, `WaitTimeRecorderTests`, `BackgroundRefreshTests`, `AlertSyncEngineTests`, `ParkingSharingTests`). Keep new business logic in pure/static functions so it can be tested here. GitHub Actions runs these and the server's tests on every push (`.github/workflows/ios.yml`, `server.yml`); it never deploys. Resort `rawValue`s are persisted in SwiftData (`PlanItem.resort`, `RideLog.resort`, …) — never rename existing `ParkGroup` cases/raw values.
++`ParkTracTests/` is a folder-synced group (like `TrillTrackWidget/`): new test files there are picked up automatically, no pbxproj edits. Tests cover the AAP/DAS return rules, themeparks.wiki Lightning Lane + schedule decoding, `LightningLaneWatchService.alertStart`, deep-link parsing, CSV/day-summary export, `WalkEstimate`, ride heights / name matching / `AreaEntry`, the instant-alerts payload, the savings ledger and everything logged through it, parking spots, Good Time to Ride, the Trip Planner, the Smart Planner engine / Siri pick, and the Genie-style live plan (order, interests, Tip Board), `MapFocus`, `LaunchResort`, and the lookup tables and caches behind smooth scrolling (`SpeedTests`). Saving, storage, recorder, background refresh, alert sync and parking consent have their own suites (`RecordSavingTests`, `StorageTests`, `WaitTimeRecorderTests`, `BackgroundRefreshTests`, `AlertSyncEngineTests`, `ParkingSharingTests`). Keep new business logic in pure/static functions so it can be tested here. GitHub Actions runs these and the server's tests on every push (`.github/workflows/ios.yml`, `server.yml`); it never deploys. Resort `rawValue`s are persisted in SwiftData (`PlanItem.resort`, `RideLog.resort`, …) — never rename existing `ParkGroup` cases/raw values.
+ 
+ **When adding new Swift source files**, the file MUST be registered in `ParkTrac.xcodeproj/project.pbxproj` in four places: `PBXBuildFile`, `PBXFileReference`, the owning `PBXGroup`'s `children`, and `PBXSourcesBuildPhase`. Missing this step causes "No such module" or linker errors at build time. When deleting files, remove all four entries. The project uses synthetic sequential IDs (`AA00…`) — take the next unused pair.
+ 
+diff --git a/ParkTrac/ContentView.swift b/ParkTrac/ContentView.swift
+index a2618a9..73c53ba 100644
+--- a/ParkTrac/ContentView.swift
++++ b/ParkTrac/ContentView.swift
+@@ -20,11 +20,14 @@ struct ContentView: View {
+             if PersistenceController.storageMode == .inMemory {
+                 StorageWarningBanner()
+             }
++            UnsavedChangesBanner()
++                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+             TodayBlockOutBanner(appState: appState)
+             ReturnTimeBanner()
+             if appState.activeTimerRideId != nil {
+                 WaitTimerBanner(appState: appState)
+             }
++            PassPocketBar(resort: appState.selectedResort)
+ 
+             MainTabs()
+                 .preferredColorScheme(appearance.scheme(for: appState.selectedResort))
+@@ -61,6 +64,7 @@ struct ContentView: View {
+             let here = LaunchResort.suggested(last: appState.selectedResort, location: LaunchResort.lastLocation)
+             if here != appState.selectedResort { appState.selectedResort = here }
+         }
++        .pocketHost(appState: appState, viewModel: waitTimesVM)
+         .onOpenURL { url in router.open(url: url) }
+         // `initial: true` catches a link that arrived before this view existed (cold launch)
+         .onChange(of: router.pending, initial: true) { _, link in
+@@ -82,7 +86,8 @@ struct ContentView: View {
+             OnboardingView()
+                 .environment(appState)
+         }
+-        .sheet(item: $log.request) { request in
++        // With the tools open, they show it over themselves (`PocketSheetExtras`)
++        .sheet(item: Binding(get: { PocketRouter.shared.route == nil ? log.request : nil }, set: { log.request = $0 })) { request in
+             QuickLogSheet(request: request)
+                 .tint(Theme.accent)
+                 .environment(appState)
+@@ -115,6 +120,8 @@ struct ContentView: View {
+     private func handle(_ link: DeepLink) {
+         // Opened from a notification, Siri, a Home Screen shortcut or a link — go straight there
+         showLaunchPicker = false
++        // The tools cover everything, so they close first and then this link opens
++        if PocketRouter.shared.covers(link) { PocketRouter.shared.leave(for: link); return }
+         if link != .settings { router.showSettings = false }
+         switch link {
+         case .waitTimes:
+@@ -148,6 +155,8 @@ struct ContentView: View {
+             router.show(.activity(ActivityFilter()), in: .savings)
+         case .log(let action):
+             log.open(action)
++        case .tools(let tool):
++            PocketRouter.shared.open(tool)
+         }
+     }
+ }
+diff --git a/ParkTrac/Passholder/Navigation/AppRoute.swift b/ParkTrac/Passholder/Navigation/AppRoute.swift
+index ea3da7c..a3d46db 100644
+--- a/ParkTrac/Passholder/Navigation/AppRoute.swift
++++ b/ParkTrac/Passholder/Navigation/AppRoute.swift
+@@ -17,6 +17,8 @@ enum AppRoute: Hashable {
+     case offers
+     case epicReservations
+     case milestones
++    /// Passholder Tools; nil = its main screen
++    case tools(PocketTool?)
+     case passYearRecap(passId: String)
+     // Trips
+     case myDay, tripPlanner, vacationCalendar, dining, bucketList, visitHistory, rideCounter, recaps, stats, badges, crowdCalendar
+@@ -46,6 +48,7 @@ struct AppRouteView: View {
+         case .offers:                          APOffersView()
+         case .epicReservations:                EpicReservationsView()
+         case .milestones:                      MilestonesView()
++        case .tools(let tool):                 if let tool { tool.screen } else { PocketToolsView() }
+         case .passYearRecap(let id):           PassYearRecapView(passId: id)
+         case .myDay:                           DayPlannerView(embedded: true)
+         case .tripPlanner:                     TripPlannerView()
+diff --git a/ParkTrac/Passholder/Savings/SavingsView.swift b/ParkTrac/Passholder/Savings/SavingsView.swift
+index 88ef208..8e9eba0 100644
+--- a/ParkTrac/Passholder/Savings/SavingsView.swift
++++ b/ParkTrac/Passholder/Savings/SavingsView.swift
+@@ -194,6 +194,8 @@ struct SavingsView: View {
+             link("Pass Offers", "Discounts and perks for your tier", "tag.fill", .offers)
+             Divider().padding(.leading, 52)
+             link("Milestones", "First visit, break-even and more", "trophy.fill", .milestones)
++            Divider().padding(.leading, 52)
++            link("Passholder Tools", "Calculator, calendar, search and records", "square.grid.2x2.fill", .tools(nil))
+         }
+         .cardStyle(padding: 6)
+     }
+diff --git a/ParkTrac/Pocket/PocketCatalog.swift b/ParkTrac/Pocket/PocketCatalog.swift
+index 684973e..80b83ba 100644
+--- a/ParkTrac/Pocket/PocketCatalog.swift
++++ b/ParkTrac/Pocket/PocketCatalog.swift
+@@ -8,29 +8,8 @@ enum PocketCatalog {
+     static func places(_ resort: ParkGroup) -> [PocketPlace] { all[resort] ?? [] }
+ 
+     /// Does a place usually take the pass discount? nil = it isn't on the app's lists, so ask.
+-    /// The location picker uses this too.
+-    ///
+-    /// Universal: everywhere Universal runs, CityWalk included. Disney food: table service and
+-    /// character dining only. Disney merchandise: every listed shop. SeaWorld publishes no list of
+-    /// exceptions, so only its outside brands are left out.
+     static func isEligible(location: String, park: String, category: String, resort: String) -> Bool? {
+-        guard !location.isEmpty else { return nil }
+-        if location == outdoorCart { return false }
+-        switch ParkGroup(rawValue: resort) {
+-        case .universal:
+-            return true
+-        case .seaworld:
+-            return !["Chick-fil-A", "Rita's Italian Ice", "Build-A-Bear Workshop"].contains(location)
+-        case .disney:
+-            if category == "Merchandise" { return true }
+-            guard category == "Food" else { return false }
+-            guard let seed = allSeedRestaurants.first(where: {
+-                $0.name == location && $0.resort == resort && (park.isEmpty || $0.park == park)
+-            }) else { return nil }
+-            return seed.category == "Table Service" || seed.category == "Character Dining"
+-        case nil:
+-            return false
+-        }
++        DiscountRules.isEligible(location: location, park: park, category: category, resort: resort)
+     }
+ 
+     /// Built once: the lists never change while the app runs.
+diff --git a/ParkTrac/Services/DeepLinkRouter.swift b/ParkTrac/Services/DeepLinkRouter.swift
+index e87a7e9..aa4fd35 100644
+--- a/ParkTrac/Services/DeepLinkRouter.swift
++++ b/ParkTrac/Services/DeepLinkRouter.swift
+@@ -10,6 +10,8 @@ import UserNotifications
+ /// URL forms: `thrilltrack://waittimes`, `thrilltrack://ride/<rideId>`,
+ /// `thrilltrack://timer`, `thrilltrack://plan`, `thrilltrack://dining`, `thrilltrack://settings`,
+ /// `thrilltrack://bucketlist`, `thrilltrack://parking`, `thrilltrack://planner`,
++/// `thrilltrack://home`, `thrilltrack://savings`, `thrilltrack://passes`, `thrilltrack://activity`,
++/// `thrilltrack://log`, `thrilltrack://log/<LogAction>` (`visit`, `dining`, `parking`, …),
+ /// `thrilltrack://tools`, `thrilltrack://tools/<PocketTool>` (e.g. `tools/calendar`)
+ enum DeepLink: Equatable {
+     case waitTimes
+@@ -24,6 +26,12 @@ enum DeepLink: Equatable {
+     case parking
+     /// Smart Planner (My Day), optionally with `DeepLinkRouter.plannerRequest` from Siri
+     case planner
++    case home
++    case savings
++    case passes
++    case activity
++    /// Quick Log, or straight to one of its forms
++    case log(LogAction?)
+     /// Passholder Tools (sheet over whatever tab is showing); nil = its main screen
+     case tools(PocketTool?)
+ 
+@@ -44,6 +52,11 @@ enum DeepLink: Equatable {
+         case "bucketlist": self = .bucketList
+         case "parking":   self = .parking
+         case "planner":   self = .planner
++        case "home":      self = .home
++        case "savings":   self = .savings
++        case "passes":    self = .passes
++        case "activity":  self = .activity
++        case "log":       self = .log(parts.first.flatMap { LogAction(rawValue: $0.lowercased()) })
+         case "tools":     self = .tools(parts.first.flatMap { PocketTool(rawValue: $0.lowercased()) })
+         default:          return nil
+         }
+@@ -62,6 +75,11 @@ enum DeepLink: Equatable {
+         case .bucketList:      return URL(string: "\(Self.scheme)://bucketlist")!
+         case .parking:         return URL(string: "\(Self.scheme)://parking")!
+         case .planner:         return URL(string: "\(Self.scheme)://planner")!
++        case .home:            return URL(string: "\(Self.scheme)://home")!
++        case .savings:         return URL(string: "\(Self.scheme)://savings")!
++        case .passes:          return URL(string: "\(Self.scheme)://passes")!
++        case .activity:        return URL(string: "\(Self.scheme)://activity")!
++        case .log(let action): return URL(string: "\(Self.scheme)://log" + (action.map { "/\($0.rawValue)" } ?? ""))!
+         case .tools(let tool): return URL(string: "\(Self.scheme)://tools\(tool.map { "/\($0.rawValue)" } ?? "")")!
+         }
+     }
+diff --git a/ParkTrac/Services/PersistenceController.swift b/ParkTrac/Services/PersistenceController.swift
+index 760c4c7..f8f5433 100644
+--- a/ParkTrac/Services/PersistenceController.swift
++++ b/ParkTrac/Services/PersistenceController.swift
+@@ -71,7 +71,17 @@ enum PersistenceController {
+         DowntimeRecord.self,
+     ]
+ 
+-    private static let opened = StorageOpener().open()
++    private static let opened: (container: ModelContainer, report: StorageReport) = {
++        #if DEBUG && targetEnvironment(simulator)
++        // UI tests and screenshots: made-up records in memory, never the real store
++        if let demo = DemoData.requested {
++            var report = StorageReport()
++            report.user = .localOnly
++            return (demo.makeContainer(), report)
++        }
++        #endif
++        return StorageOpener().open()
++    }()
+ 
+     static var container: ModelContainer { opened.container }
+     static var report: StorageReport { opened.report }
+diff --git a/ParkTrac/Views/Settings/SettingsView.swift b/ParkTrac/Views/Settings/SettingsView.swift
+index 75eebca..7ce8796 100644
+--- a/ParkTrac/Views/Settings/SettingsView.swift
++++ b/ParkTrac/Views/Settings/SettingsView.swift
+@@ -361,6 +361,11 @@ struct SettingsView: View {
+             .canvasBackground()
+             .appDestinations()
+             .navigationTitle("Settings")
++            .toolbar {
++                ToolbarItem(placement: .confirmationAction) {
++                    Button("Done") { dismiss() }.accessibilityIdentifier("closeSettings")
++                }
++            }
+             .saveFailureAlert($saveFailure)
+         }
+     }
+diff --git a/ParkTrac/Passholder/Ledger/LogDrafts.swift b/ParkTrac/Passholder/Ledger/LogDrafts.swift
+index 7545bfd..f0e8979 100644
+--- a/ParkTrac/Passholder/Ledger/LogDrafts.swift
++++ b/ParkTrac/Passholder/Ledger/LogDrafts.swift
+@@ -85,7 +85,8 @@ struct LogPrefill: Hashable {
+     var park: String?
+     var location: String?
+     var category: String?
+-    /// Eligible items after the discount; tax, tip and other items are on their own below
++    /// Eligible items after the discount, or before it with `method: .before`; tax, tip and other
++    /// items are on their own below
+     var amount: Decimal?
+     var holder: String?
+     var memo: String?
+@@ -98,6 +99,7 @@ struct LogPrefill: Hashable {
+     var rate: Decimal?
+     var exactDiscount: Decimal?
+     var isConfirmed = false
++    var method: DiscountEntryMethod?
+ }
+ 
+ extension PurchaseDraft {
+@@ -144,6 +146,7 @@ extension PurchaseDraft {
+         tip = prefill.tip
+         ineligible = prefill.ineligible
+         isRefund = prefill.isRefund
++        if let value = prefill.method { method = value }
+         if let value = prefill.exactDiscount {
+             method = .exact
+             exactDiscount = value
