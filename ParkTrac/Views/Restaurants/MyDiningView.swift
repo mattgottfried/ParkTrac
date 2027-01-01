@@ -274,6 +274,7 @@ struct AddReservationSheet: View {
     @State private var notes = ""
     @State private var isMobileOrder = false
     @State private var pickupWindowEnd = Date().addingTimeInterval(30 * 60)
+    @State private var saveFailure: SaveFailure?
 
     var body: some View {
         NavigationStack {
@@ -345,6 +346,7 @@ struct AddReservationSheet: View {
                         .disabled(restaurantName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
     }
 
@@ -359,8 +361,12 @@ struct AddReservationSheet: View {
             isMobileOrder: isMobileOrder,
             pickupWindowEnd: isMobileOrder ? pickupWindowEnd : nil
         )
-        context.insert(res)
-        try? context.save()
+        do {
+            try context.insertAndSave(res)
+        } catch {
+            saveFailure = SaveFailure("Your reservation", error) { save() }
+            return
+        }
         LiveActivityManager.syncDiningActivity(context: context)
         dismiss()
     }

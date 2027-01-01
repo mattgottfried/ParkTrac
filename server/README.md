@@ -10,6 +10,7 @@ It sends four kinds of alert:
 
 The app stays in charge:
 - Each phone uploads its own watches (`POST /v1/sync`).
+- The server answers with `acceptedIds`: the watches it will really check. The app keeps checking every other watch itself.
 - The server pushes alerts and remembers which ones it has sent.
 - On the next sync, the app marks those alerts as handled.
 - If the server can't be reached, the app goes back to checking on the phone.
@@ -20,7 +21,10 @@ It also keeps a **community wait history**:
 - `GET /v1/history?parkId=…&weekday=1…7` (1 = Sunday) returns each ride's typical wait by local hour. That's the median for that weekday once two of those days are recorded, otherwise the median over all days. The answer is cached for 6 hours.
 - The app downloads it once per park per day. It's used for hours your own phone has no history for, in the Wait Forecast, the Smart Planner and the Tip Board.
 
-The server stores only a random ID for each install, the push token, the phone's time zone and the watches. It stores no names or accounts.
+## What it stores
+
+- **Alerts:** a random ID for each install, the push token, the phone's time zone and the watches. A watch names the ride or event. A wait alert also says whether that phone's owner uses DAS, AAP or RAP, because the push wording and buttons depend on it. An Epic Universe watch carries the first names typed into the app for that day, because the push says who it's for. There are no accounts or email addresses. Turning Instant Alerts off deletes all of it. So does 30 days without a sync, once no watch is left: a phone waiting on a future reservation day keeps its registration until that day is over.
+- **Parking samples:** lot, section, row and GPS point, with no ID of any kind. They're kept only if the app says the person turned on "Help Map This Lot" (`consent` in the request), for 90 days. `GET /v1/parking/samples` returns one average position per row, and only for rows with at least 3 samples. It never returns a sample.
 
 ## Files
 
@@ -29,6 +33,7 @@ The server stores only a random ID for each install, the push token, the phone's
 | `main.ts` | Deno Deploy entry point: runs the poll every minute and serves the HTTP API |
 | `app.ts` | Sync and unregister endpoints, and the poll loop (Deno KV storage) |
 | `logic.ts` | The alert rules. Pure functions that mirror the Swift rules; keep the two in step |
+| `parking.ts` | Shared parking rows: consent check, 90-day retention, averaged positions |
 | `history.ts` | Community wait history: the 10-minute recorder and `GET /v1/history` |
 | `apns.ts` | APNs client (ES256 provider token over HTTP/2) |
 | `*_test.ts` | Tests: `deno task test` |
@@ -63,8 +68,10 @@ The server stores only a random ID for each install, the push token, the phone's
    | `APNS_TEAM_ID` | `X796Z5UW4P` |
    | `APNS_TOPIC` | `com.mattgottfried.parktrac` |
    | `PARKY_KEY` | Optional. A free key from parkypass.com/developers/keys — raises Parky's limits for the Epic Universe availability watcher (works without one) |
+   | `ALERTS_MAX_DEVICES` | Optional. How many phones can be registered (default 200) |
+   | `ALERTS_MAX_WATCHES` | Optional. Watches per phone (default 60, at most 120 because one phone's watches share a 64 KiB Deno KV value) |
 
-6. Open `https://thrilltrack-alerts.mattgottfried.deno.net/health`. It should return `{"ok":true,...}`.
+6. Open `https://thrilltrack-alerts.mattgottfried.deno.net/health`. It should return `{"ok":true,...}` with `devices` and `maxDevices`.
 
 ### 3. The app
 
@@ -84,4 +91,13 @@ deno task start   # http://localhost:8000 (no pushes unless APNS_* are set)
 - Each poll fetches one themeparks.wiki `/live` request per park that has an active watch, and only while watches exist.
 - The history recorder makes one `/live` request per park every 10 minutes (about 10 parks), plus `/destinations` once a day. That's roughly 1,500 KV writes a day, and storage stays under a few MB.
 - Two phones fit comfortably inside Deno Deploy's free tier.
-- The server caps usage at 60 watches per device and 200 devices.
+- The server caps usage at 60 watches per device and 200 devices unless the environment variables above say otherwise. When it's full, registrations that have expired make room for a new phone.
+
+## Old and new versions together
+
+Deploy the server before releasing an app version that depends on it. Both directions work:
+
+| | Older server | This server |
+|---|---|---|
+| **Older app** | as before | Ignores `acceptedIds`. Its parking samples are answered with OK but not kept, because that version shared without asking. |
+| **This app** | No `acceptedIds`: if the server's `watching` count equals what was sent, everything is covered. Otherwise the phone checks everything itself. | Covered exactly by `acceptedIds`. |

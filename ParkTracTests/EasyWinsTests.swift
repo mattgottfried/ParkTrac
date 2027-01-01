@@ -35,7 +35,7 @@ final class NearbyShortTests: XCTestCase {
 
     func testPicksNearestFirstAmongQualifyingRides() {
         let rides: [Candidate] = [
-            ("A", 15, true, 4), ("B", 10, true, 2), ("C", 15, true, 2),
+            ("A", 15, true, 4), ("B", 15, true, 2), ("C", 10, true, 2),
         ]
         // B and C tie on walk distance (2 min); C's shorter wait breaks the tie.
         XCTAssertEqual(NearbyShort.pick(rides: rides), ["C", "B", "A"])

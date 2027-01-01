@@ -292,6 +292,8 @@ struct AddPurchaseView: View {
         return ["Food", "Merchandise", "Tickets", returnPass, "Other"]
     }
 
+    @State private var saveFailure: SaveFailure?
+
     init(resort: String, prefillNote: String? = nil) {
         self.resort = resort
         self.prefillNote = prefillNote
@@ -348,17 +350,11 @@ struct AddPurchaseView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let value = Double(amount), value > 0 {
-                            context.insert(PurchaseLog(amount: value, category: category, resort: resort, note: note,
-                                                       isAPEligible: isAPEligible, passHolder: passHolder))
-                            try? context.save()
-                            dismiss()
-                        }
-                    }
-                    .disabled(Double(amount) == nil || (Double(amount) ?? 0) <= 0)
+                    Button("Save") { save() }
+                        .disabled(Double(amount) == nil || (Double(amount) ?? 0) <= 0)
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
         .presentationDetents([.medium])
         .sheet(isPresented: $showLocationPicker) {
@@ -370,6 +366,17 @@ struct AddPurchaseView: View {
                 isAPEligible: $isAPEligible
             )
             .presentationDetents([.large])
+        }
+    }
+
+    private func save() {
+        guard let value = Double(amount), value > 0 else { return }
+        do {
+            try context.insertAndSave(PurchaseLog(amount: value, category: category, resort: resort, note: note,
+                                                  isAPEligible: isAPEligible, passHolder: passHolder))
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your purchase", error) { save() }
         }
     }
 }

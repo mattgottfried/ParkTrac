@@ -245,6 +245,7 @@ struct PassSavingsView: View {
     /// Whose pass this screen shows (`PassHolders` key)
     @State private var holderKey = PassHolders.me
     @State private var newHolderName = ""
+    @State private var saveFailure: SaveFailure?
 
     @State private var showAddVisit = false
     @State private var showRenewDisney = false
@@ -608,7 +609,7 @@ struct PassSavingsView: View {
                     }
                     .onDelete { offsets in
                         for i in offsets { modelContext.delete(allSavings[i]) }
-                        try? modelContext.save()
+                        modelContext.saveOrReport("Your visit savings")
                     }
                 }
             } header: {
@@ -656,16 +657,17 @@ struct PassSavingsView: View {
             RenewPassSheet(resortLabel: "Disney", tierOptions: DisneyPassTier.allCases.map(\.rawValue),
                           currentTierRaw: dTier.rawValue, oldCost: dCost,
                           oldExpiry: dExpiry) { newCost, newExpiry, newTierRaw, _ in
-                renew(.disney, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+                try renew(.disney, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
             }
         }
+        .saveFailureAlert($saveFailure)
         .sheet(isPresented: $showRenewUniversal) {
             RenewPassSheet(resortLabel: "Universal", tierOptions: universalTierOptions,
                           tierLabel: UniversalPassTier.displayName(forRaw:),
                           currentTierRaw: uTier.rawValue, oldCost: uCost,
                           oldExpiry: uExpiry,
                           epicChoice: uEpic) { newCost, newExpiry, newTierRaw, epic in
-                renew(.universal, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+                try renew(.universal, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
                 if let epic { uEpic = epic }
             }
         }
@@ -675,7 +677,7 @@ struct PassSavingsView: View {
                           currentTierRaw: uTier.rawValue, oldCost: uCost,
                           oldExpiry: uExpiry,
                           epicChoice: true, isUpgrade: true) { newCost, newExpiry, newTierRaw, epic in
-                renew(.universal, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+                try renew(.universal, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
                 if let epic { uEpic = epic }
             }
         }
@@ -683,14 +685,14 @@ struct PassSavingsView: View {
             RenewPassSheet(resortLabel: "SeaWorld", tierOptions: SeaWorldPassTier.allCases.map(\.rawValue),
                           currentTierRaw: sTier.rawValue, oldCost: sCost,
                           oldExpiry: sExpiry) { newCost, newExpiry, newTierRaw, _ in
-                renew(.seaworld, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+                try renew(.seaworld, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
             }
         }
         .sheet(isPresented: $showUpgradeSeaWorld) {
             RenewPassSheet(resortLabel: "SeaWorld", tierOptions: SeaWorldPassTier.allCases.map(\.rawValue),
                           currentTierRaw: sTier.rawValue, oldCost: sCost,
                           oldExpiry: sExpiry, isUpgrade: true, upgradeRestartsYear: false) { newCost, newExpiry, newTierRaw, _ in
-                renew(.seaworld, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
+                try renew(.seaworld, newCost: newCost, newExpiry: newExpiry, newTierRaw: newTierRaw)
             }
         }
     }
@@ -758,15 +760,15 @@ struct PassSavingsView: View {
     }
 
     /// Snapshots the ending period into a `PassPeriod`, then moves `AppState`'s fields on to the
-    /// new one and reschedules the 30-day renewal reminder.
-    private func renew(_ resort: ParkGroup, newCost: Double, newExpiry: Date, newTierRaw: String) {
+    /// new one and reschedules the 30-day renewal reminder. Throws, with nothing changed, if the
+    /// ending period can't be saved: moving on without it would lose that pass year.
+    private func renew(_ resort: ParkGroup, newCost: Double, newExpiry: Date, newTierRaw: String) throws {
         let oldCost = cost(resort)
         let oldTierRaw = tierRaw(resort)
         let earliestVisit = holderSavings.filter { $0.resort == resort.rawValue }.map(\.date).min()
         let start = periodStart(resort) ?? earliestVisit ?? .now
-        modelContext.insert(PassPeriod(resort: resort.rawValue, tier: oldTierRaw, cost: oldCost, startDate: start, endDate: .now,
-                                       holder: holderKey))
-        try? modelContext.save()
+        try modelContext.insertAndSave(PassPeriod(resort: resort.rawValue, tier: oldTierRaw, cost: oldCost,
+                                                  startDate: start, endDate: .now, holder: holderKey))
 
         switch resort {
         case .disney:
@@ -798,17 +800,21 @@ struct PassSavingsView: View {
     private func addHolder() {
         let name = newHolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        if let g = guests.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-            if !g.hasAnyPass { markPass(g) }
-            holderKey = PassHolders.guestKey(g.name)
-        } else {
-            let guest = Guest(name: name)
-            markPass(guest)
-            modelContext.insert(guest)
-            holderKey = PassHolders.guestKey(name)
+        do {
+            if let g = guests.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                if !g.hasAnyPass { markPass(g) }
+                try RecordSaving.save(modelContext)
+                holderKey = PassHolders.guestKey(g.name)
+            } else {
+                let guest = Guest(name: name)
+                markPass(guest)
+                try modelContext.insertAndSave(guest)
+                holderKey = PassHolders.guestKey(name)
+            }
+            newHolderName = ""
+        } catch {
+            saveFailure = SaveFailure(name, error) { addHolder() }
         }
-        try? modelContext.save()
-        newHolderName = ""
     }
 
     /// A new holder starts with a pass at the resort you're using; their tiers are picked next.
@@ -1144,6 +1150,7 @@ struct AddVisitSavingSheet: View {
     }
 
     @State private var date = Date()
+    @State private var saveFailure: SaveFailure?
     @State private var gateValueText = ""
     @State private var note = ""
     @State private var selectedResort: ParkGroup = .disney
@@ -1359,31 +1366,36 @@ struct AddVisitSavingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        let saving = VisitSaving(
-                            date: date,
-                            resort: selectedResort.rawValue,
-                            gateValue: gateValue,
-                            note: note.isEmpty
-                                ? parkName
-                                : note,
-                            parkingValue: parkingValue,
-                            parkingType: parking == .none ? "" : parking.rawValue,
-                            holderKeys: eligibleHolders.map(\.key).filter { selectedHolders.contains($0) },
-                            parkingHolder: parkingHolder
-                        )
-                        modelContext.insert(saving)
-                        try? modelContext.save()
-                        dismiss()
-                    }
-                    .disabled((gateValue <= 0 && parkingValue <= 0) || selectedHolders.isEmpty)
+                    Button("Save") { save() }
+                        .disabled((gateValue <= 0 && parkingValue <= 0) || selectedHolders.isEmpty)
                 }
             }
+            .saveFailureAlert($saveFailure)
             .onAppear {
                 selectedResort = appState.selectedResort
                 applyPrice()
                 selectedHolders = Set(eligibleHolders.map(\.key))
             }
+        }
+    }
+
+    private func save() {
+        do {
+            try modelContext.insertAndSave(VisitSaving(
+                date: date,
+                resort: selectedResort.rawValue,
+                gateValue: gateValue,
+                note: note.isEmpty
+                    ? parkName
+                    : note,
+                parkingValue: parkingValue,
+                parkingType: parking == .none ? "" : parking.rawValue,
+                holderKeys: eligibleHolders.map(\.key).filter { selectedHolders.contains($0) },
+                parkingHolder: parkingHolder
+            ))
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your visit", error) { save() }
         }
     }
 

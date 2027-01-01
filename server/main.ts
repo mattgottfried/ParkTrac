@@ -11,7 +11,8 @@ import { createApp, fetchLiveFromThemeParks, fetchParkyAvailability } from "./ap
 import { createFastLive, fetchParkyWaitsLive, fetchThemeParksBody, PARKY_ATTRIBUTION, parkyKeyStatus } from "./fastlive.ts";
 import { createParkyData, parkyGet } from "./parkydata.ts";
 import { createHistory, fetchDestinationsFromThemeParks } from "./history.ts";
-import { createParking } from "./parking.ts";
+import { limitsFromEnv } from "./logic.ts";
+import { createParking, PARKING_RETENTION_DAYS } from "./parking.ts";
 
 const kv = await Deno.openKv();
 const apns = ApnsClient.fromEnv();
@@ -33,6 +34,7 @@ const app = createApp({
     return e && new Map(e.nights.map((n: { event: string; date: string; available: boolean }) => [`${n.event}|${n.date}`, n.available] as [string, boolean]));
   },
   lightningRisk: async (parkId) => (await parkyData.conditions(parkId))?.weather?.lightningRisk,
+  limits: limitsFromEnv((name) => Deno.env.get(name)),
   send: (token, environment, push) => apns ? apns.send(token, environment, push) : Promise.resolve("failed"),
 });
 
@@ -52,8 +54,12 @@ Deno.cron("record wait history", "*/10 * * * *", async () => {
   if (parks > 0) console.log(`history: ${parks} parks, ${rides} rides`);
 });
 
-// Shared parking lot layouts (anonymous row positions)
+// Shared parking lot layouts (anonymous row positions, kept 90 days)
 const parking = createParking({ kv });
+Deno.cron("expire parking samples", "23 9 * * *", async () => {
+  const dropped = await parking.prune();
+  if (dropped > 0) console.log(`parking: dropped ${dropped} samples past ${PARKING_RETENTION_DAYS} days`);
+});
 
 /** /v1/days (measured history) + Parky's 30-day crowd forecast for Orlando, when available */
 async function daysWithForecast(url: URL): Promise<Response> {

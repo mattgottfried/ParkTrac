@@ -14,6 +14,7 @@ struct BookReturnTimeSheet: View {
     @State private var returnStart = Date()
     @State private var trackNextBooking = false
     @State private var nextBookingAt = Date().addingTimeInterval(5400)
+    @State private var saveFailure: SaveFailure?
 
     /// Commonly-cited modern Lightning Lane re-booking interval (90 min),
     /// presented as an editable estimate — not asserted as authoritative.
@@ -123,9 +124,10 @@ struct BookReturnTimeSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save(); dismiss() }
+                    Button("Save") { save() }
                 }
             }
+            .saveFailureAlert($saveFailure)
             .onAppear {
                 passKind = availableKinds.first ?? .ll
                 applyDefaultReturn()
@@ -155,17 +157,22 @@ struct BookReturnTimeSheet: View {
 
     private func save() {
         // PlanItem + Live Activity + reminder (return-open for DAS/AAP, closing-soon for timed)
-        ReturnTimeLogger.log(
-            passLabel: passKind.rawValue,
-            isOpenEnded: isOpenEnded,
-            rideId: ride.id,
-            rideName: ride.name,
-            parkName: parkName,
-            resort: parkGroup.rawValue,
-            returnStart: returnStart,
-            returnEnd: returnEnd,
-            context: context
-        )
+        do {
+            try ReturnTimeLogger.log(
+                passLabel: passKind.rawValue,
+                isOpenEnded: isOpenEnded,
+                rideId: ride.id,
+                rideName: ride.name,
+                parkName: parkName,
+                resort: parkGroup.rawValue,
+                returnStart: returnStart,
+                returnEnd: returnEnd,
+                context: context
+            )
+        } catch {
+            saveFailure = SaveFailure("Your return time", error) { save() }
+            return
+        }
         // Optional concurrent "next booking eligibility" countdown (LL / Express
         // Now only). Runs alongside the return-time activity — ActivityKit
         // supports multiple concurrent activities from one app.
@@ -173,5 +180,6 @@ struct BookReturnTimeSheet: View {
             LiveActivityManager.startNextBooking(rideName: ride.name, eligibleAt: nextBookingAt,
                                                  resortRaw: parkGroup.rawValue)
         }
+        dismiss()
     }
 }

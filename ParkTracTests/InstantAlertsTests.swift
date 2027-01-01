@@ -81,6 +81,25 @@ final class InstantAlertsTests: XCTestCase {
         XCTAssertNil(r.lastError)
     }
 
+    func testDecodesWhatTheServerTook() throws {
+        func decode(_ json: String) throws -> InstantAlertsSyncResponse {
+            try JSONDecoder().decode(InstantAlertsSyncResponse.self, from: Data(json.utf8))
+        }
+        let new = try decode(#"{"ok":true,"watching":2,"acceptedIds":["a","b"],"maxWatches":60,"states":{}}"#)
+        XCTAssertEqual(new.acceptedIds, ["a", "b"])
+        XCTAssertNil(try decode(#"{"ok":true,"watching":2,"states":{}}"#).acceptedIds, "a server from before January 2027")
+    }
+
+    /// Over the server's limit, the ones left out should be those this phone checks well itself.
+    func testWhatOnlyTheServerCanDoGoesFirst() {
+        let kinds: [ServerWatch.Kind] = [.down, .reopen, .wait, .ll, .epic, .event, .wait]
+        let watches = kinds.enumerated().map { index, kind in
+            ServerWatch(id: "\(index)", kind: kind, rideId: "r", rideName: "R", parkId: "p", parkName: "P",
+                        resort: "Walt Disney World", expiresAt: 1)
+        }
+        XCTAssertEqual(InstantAlertsPayload.mostImportantFirst(watches).map(\.id), ["5", "4", "3", "2", "6", "1", "0"])
+    }
+
     func testReopenRule() throws {
         let down = DisplayRide(catalogId: "c", name: "Ride", parkId: "p", location: nil)
         XCTAssertFalse(ReopenWatch.shouldFire(ride: down))

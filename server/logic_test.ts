@@ -5,8 +5,12 @@ import {
   type DownWatch,
   evaluate,
   type LiveEntry,
+  LIMITS,
+  limitsFromEnv,
   type LLWatch,
+  MAX_WATCHES_PER_DEVICE,
   parseSync,
+  registrationExpired,
   type ReopenWatch,
   type WaitWatch,
 } from "./logic.ts";
@@ -222,4 +226,35 @@ Deno.test("epic: pushes once when the day opens, again only after it fills", () 
   assertEquals(filled.state.epicOpen, false);
   assertEquals(evaluateEpic(epicWatch, "open", filled.state).push !== undefined, true);
   assertEquals(evaluateEpic(epicWatch, "unknown", first.state).state, first.state, "a failed check changes nothing");
+});
+
+Deno.test("limitsFromEnv: defaults unless the value is usable, and the KV-safe ceiling", () => {
+  const from = (env: Record<string, string>) => limitsFromEnv((name) => env[name]);
+  assertEquals(from({}), LIMITS);
+  assertEquals(from({ ALERTS_MAX_DEVICES: "500", ALERTS_MAX_WATCHES: " 80 " }), { devices: 500, watchesPerDevice: 80 });
+  for (const bad of ["", "0", "-5", "ten", "1.5"]) {
+    assertEquals(from({ ALERTS_MAX_DEVICES: bad, ALERTS_MAX_WATCHES: bad }), LIMITS, bad);
+  }
+  assertEquals(from({ ALERTS_MAX_WATCHES: "5000" }).watchesPerDevice, MAX_WATCHES_PER_DEVICE);
+});
+
+Deno.test("registrationExpired: 30 quiet days and nothing left to watch", () => {
+  const day = 86_400;
+  const over = { expiresAt: T - 1 };
+  const ahead = { expiresAt: T + 60 * day };
+  assertEquals(registrationExpired({ updatedAt: T - 30 * day, watches: [] }, T), true);
+  assertEquals(registrationExpired({ updatedAt: T - 30 * day, watches: [over] }, T), true);
+  assertEquals(registrationExpired({ updatedAt: T - 29 * day, watches: [over] }, T), false, "synced recently");
+  assertEquals(registrationExpired({ updatedAt: T - 300 * day, watches: [over, ahead] }, T), false, "a day still to come");
+});
+
+Deno.test("parseSync keeps the first of a repeated id and stops at the limit", () => {
+  const request = (watches: unknown[]) => ({ deviceId: "x", token: "a".repeat(64), environment: "production", watches });
+  const many = Array.from({ length: 61 }, (_, i) => ({ ...wait, id: `w${i}` }));
+  const ok = parseSync(request([many[0], ...many]), T);
+  assert(typeof ok !== "string");
+  assertEquals(ok.watches.map((w) => w.id), many.slice(0, 60).map((w) => w.id));
+  const small = parseSync(request(many), T, { devices: 1, watchesPerDevice: 5 });
+  assert(typeof small !== "string");
+  assertEquals(small.watches.length, 5);
 });

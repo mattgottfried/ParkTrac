@@ -237,6 +237,7 @@ private struct AddHotelSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
+    @State private var saveFailure: SaveFailure?
     @State private var name = ""
     @State private var tier: String
 
@@ -274,6 +275,7 @@ private struct AddHotelSheet: View {
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
     }
 
@@ -283,8 +285,11 @@ private struct AddHotelSheet: View {
             resort: resort.rawValue,
             tier: tier
         )
-        context.insert(hotel)
-        try? context.save()
-        dismiss()
+        do {
+            try context.insertAndSave(hotel)
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your hotel", error) { save() }
+        }
     }
 }

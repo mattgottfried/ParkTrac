@@ -1,6 +1,16 @@
 import AppIntents
 import Foundation
+import OSLog
 import SwiftData
+
+/// What Shortcuts shows when the reservation couldn't be saved.
+enum DiningEmailError: Error, CustomLocalizedStringResourceConvertible {
+    case notSaved
+
+    var localizedStringResource: LocalizedStringResource {
+        "ThrillTrack couldn't save this reservation, so it wasn't added. Check that your device has free storage, open ThrillTrack once, then run this again."
+    }
+}
 
 /// Parses a dining confirmation email (piped in from a Shortcuts personal
 /// automation, e.g. "when email received from Disney/Universal") and creates
@@ -40,16 +50,14 @@ struct AddDiningReservationFromEmailIntent: AppIntent {
         let partySize = Self.parsePartySize(in: text) ?? 2
         let confirmation = Self.parseConfirmation(in: text) ?? ""
 
-        let reservation = DiningReservation(
+        let context = ModelContext(PersistenceController.container)
+        try Self.save(DiningReservation(
             restaurantName: restaurant.name,
             resort: restaurant.resort,
             date: date,
             partySize: partySize,
             confirmationNumber: confirmation
-        )
-        let context = ModelContext(PersistenceController.container)
-        context.insert(reservation)
-        try? context.save()
+        ), in: context, storage: PersistenceController.storageMode)
 
         // Refresh the dining countdown if this reservation is later today.
         LiveActivityManager.syncDiningActivity(context: context)
@@ -60,6 +68,18 @@ struct AddDiningReservationFromEmailIntent: AppIntent {
             dialog += " Confirmation \(confirmation)."
         }
         return .result(dialog: "\(dialog)")
+    }
+
+    /// Fails the Shortcuts action when the reservation isn't really kept, so an automation shows
+    /// it and can be run again. Nothing half-added is left behind.
+    static func save(_ reservation: DiningReservation, in context: ModelContext, storage: StorageMode) throws {
+        guard storage != .inMemory else { throw DiningEmailError.notSaved }
+        do {
+            try context.insertAndSave(reservation)
+        } catch {
+            Logger.storage.error("Dining email reservation wasn't saved: \(RecordSaving.describe(error), privacy: .public)")
+            throw DiningEmailError.notSaved
+        }
     }
 
     // MARK: - Parsing helpers

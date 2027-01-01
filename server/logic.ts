@@ -343,7 +343,42 @@ export interface SyncRequest {
   watches: Watch[];
 }
 
-export const LIMITS = { watchesPerDevice: 60, devices: 200 };
+export interface Limits {
+  watchesPerDevice: number;
+  devices: number;
+}
+
+export const LIMITS: Limits = { watchesPerDevice: 60, devices: 200 };
+
+/** Highest per-phone limit: a phone's watches share one Deno KV value, which can't pass 64 KiB. */
+export const MAX_WATCHES_PER_DEVICE = 120;
+
+/** A phone that hasn't synced for this long, with nothing left to watch, gives up its place. */
+export const INACTIVE_SECONDS = 30 * 86_400;
+
+/** Capacity from ALERTS_MAX_DEVICES / ALERTS_MAX_WATCHES; anything unusable keeps the default. */
+export function limitsFromEnv(get: (name: string) => string | undefined): Limits {
+  const whole = (name: string, fallback: number, max: number) => {
+    const raw = get(name)?.trim();
+    if (!raw || !/^\d+$/.test(raw) || Number(raw) < 1) return fallback;
+    return Math.min(Number(raw), max);
+  };
+  return {
+    devices: whole("ALERTS_MAX_DEVICES", LIMITS.devices, 100_000),
+    watchesPerDevice: whole("ALERTS_MAX_WATCHES", LIMITS.watchesPerDevice, MAX_WATCHES_PER_DEVICE),
+  };
+}
+
+/**
+ * True when a registration can be dropped: no sync for 30 days and every watch has expired.
+ * A phone waiting on a future day (an Epic Universe reservation, an event night) keeps its place.
+ */
+export function registrationExpired(
+  device: { updatedAt?: number; watches: { expiresAt: number }[] },
+  now: number,
+): boolean {
+  return now - (device.updatedAt ?? 0) >= INACTIVE_SECONDS && device.watches.every((w) => w.expiresAt <= now);
+}
 
 const str = (v: unknown, max = 200): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -374,8 +409,12 @@ function validWatch(w: any): w is Watch {
   }
 }
 
-/** Returns a clean request, or an error message. Unknown/invalid watches are dropped, not fatal. */
-export function parseSync(body: unknown, now: number): SyncRequest | string {
+/**
+ * Returns a clean request, or an error message. Unknown, invalid, repeated and over-the-limit
+ * watches are dropped, not fatal: the sync response lists the ids that were kept (`acceptedIds`),
+ * and the app checks the others itself.
+ */
+export function parseSync(body: unknown, now: number, limits: Limits = LIMITS): SyncRequest | string {
   // deno-lint-ignore no-explicit-any -- untrusted JSON, checked field by field
   const b = body as any;
   if (!b || typeof b !== "object") return "body must be an object";
@@ -383,10 +422,11 @@ export function parseSync(body: unknown, now: number): SyncRequest | string {
   if (!str(b.token, 200) || !/^[0-9a-fA-F]{32,200}$/.test(b.token)) return "bad token";
   if (b.environment !== "sandbox" && b.environment !== "production") return "bad environment";
   const timeZone = str(b.timeZone, 64) ? b.timeZone : "UTC";
+  const seen = new Set<string>();
   const watches = (Array.isArray(b.watches) ? b.watches : [])
     .filter(validWatch)
-    .filter((w: Watch) => w.expiresAt > now)
-    .slice(0, LIMITS.watchesPerDevice);
+    .filter((w: Watch) => w.expiresAt > now && !seen.has(w.id) && seen.add(w.id))
+    .slice(0, limits.watchesPerDevice);
   return { deviceId: b.deviceId, token: b.token.toLowerCase(), environment: b.environment, timeZone, watches };
 }
 
