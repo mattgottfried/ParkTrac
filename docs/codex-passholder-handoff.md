@@ -20,11 +20,34 @@ Everything on the list below is built, in `ParkTrac/Pocket/` (25 files). This br
 
 Opened from Stats, Settings, the day bar, or `thrilltrack://tools` and `thrilltrack://tools/<search|calendar|calculator|wallet|benefits|nearby|records|setup>`.
 
-CHECKS
+## What was built and tested
+
+On Jan 1, 2027, on a Mac with Xcode 27.3, in iOS 27.3 simulators. "Joined" is this branch plus session 2's at UXHEAD, put together by `combine.sh` in a throwaway folder.
+
+| Check | Device | Result |
+|---|---|---|
+| This branch alone: build | Mac | Succeeds |
+| This branch alone: unit tests | iPhone 16 Pro Max | @TOOLSUNIT@ |
+| `combine.sh` | Mac | Joins cleanly, hooks apply |
+| Joined: build, schemes ParkTrac and ParkTracUITests | Mac | Succeeds |
+| Joined: unit tests, `PocketScreenTests` included | iPhone 16 Pro Max | @JOINUNIT@ |
+| Joined: `PocketFlowTests` | iPhone 16 Pro Max | @POCKET@ |
+| Joined: `PassholderFlowTests` | iPhone 16 Pro Max | @FLOW@ |
+| Joined: pictures looked at (light, dark, large text, Hide Amounts, Outdoor Contrast) | iPhone 16 Pro Max | @LOOK@ |
+| Joined: used by hand with `-demoData typical` and `empty` | iPhone 16 Pro Max | @HANDS@ |
+
+Not checked: an iPad, a real iPhone, and iCloud sync.
+
+**About the two tests that were failing on GitHub**
+
+- `RecordSavingTests.testAStoreThatRefusesWrites`: SwiftData keeps a refused record and writes it with the next save that works, so a retry could add it twice. Fixed in `RecordSaving.save` (418cca3), with a test for the retry.
+- The old waits that weren't cleared: this can't be reproduced on iOS 27.3, and a probe run on GitHub didn't confirm the suspected cause. The fix (3aaad86) is in, and clearing is now tested directly, but it hasn't been seen failing and then passing on iOS 26.5.
+
+**Still open, in the reliability tests:** `StorageTests.testYourDataIsNeverTouchedWhenItCantBeOpened` passes or fails by timing. The test lets go of its first store too early; holding it open (`withExtendedLifetime`) passed 25 times out of 25. No data is at risk, and it was left as it is.
 
 ## Joining the three branches
 
-Order: reliability (in the base and in session 2's branch already), session 2's `feature/passholder-ux`, then this. The kit fits session 2's branch as of `623cef9`.
+Order: reliability (in the base and in session 2's branch already), session 2's `feature/passholder-ux`, then this. The kit fits session 2's branch as of UXHEAD, and needs it: the hooks use its `PlaceDiscounts`.
 
 On a copy of this branch:
 
@@ -75,17 +98,9 @@ Afterwards `PocketCatalog.outdoorCart`, `docs/passholder-integration/` and `.git
 
 ## Needs you
 
+- **iPad**: not checked, here or on session 2's branch. Put aside on Jan 1, 2027: iPhone only for now.
 - **CloudKit**: session 2 adds saved fields. Deploy the schema to Production before the next TestFlight build, or records using them won't sync. This branch adds none.
-- **Offers list**: the dining and merchandise entries in `APOffersData` were read against the parks' own pages and corrected on session 2's branch, along with a discount for each restaurant and shop (`PlaceDiscounts`). Four other entries still don't match what the parks say, and weren't changed:
-
-| Offer in the app | What search excerpts of the parks' pages said (Jan 1, 2027) |
-|---|---|
-| `disney_photopass`: included with Incredi-Pass | A paid add-on for any pass ([passes](https://disneyworld.disney.go.com/passes/)) |
-| `disney_parking`: Sorcerer and up | Standard parking comes with an Annual Pass ([parking](https://disneyworld.disney.go.com/guest-services/parking/)) |
-| `disney_early_entry`: Pirate and up | Nothing found that says passholders get it |
-| `universal_hhn`: discounted tickets | One admission with Platinum ([offers](https://www.universalorlando.com/web/en/us/tickets-packages/annual-passes/hhn-offers)) |
-
-These four come from search results, not the pages themselves. Check them before changing the list. The Benefits screen labels each entry as checked or not.
+- **Offers list**: `APOffersData` was read against the parks' own pages and corrected on session 2's branch, along with a discount for each restaurant and shop (`PlaceDiscounts`). Parking, PhotoPass and Early Theme Park Entry were settled the same way: every Disney pass includes standard parking, PhotoPass downloads are a $109 add-on, and Early Entry is for hotel guests, so it's off the list. One entry rests on search excerpts of Universal's pass page, which wouldn't load here: Platinum's one Halloween Horror Nights admission.
 
 ---
 

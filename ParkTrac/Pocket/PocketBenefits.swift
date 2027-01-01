@@ -148,7 +148,7 @@ enum PocketBenefits {
         PocketBenefit(id: "disney-parking", resort: .disney, kind: .parking, title: "Standard theme park parking included",
                       detail: "Show your pass and photo ID at the parking entrance. Preferred parking costs the difference.",
                       exclusions: "One standard vehicle a day, when there's space.",
-                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: searched,
+                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: disneyPage,
                       link: URL(string: "https://disneyworld.disney.go.com/guest-services/parking/")),
         PocketBenefit(id: "disney-hotels-spring-2027", resort: .disney, kind: .hotels, title: "Up to 35% off select rooms",
                       detail: "Select nights from January 3 to April 29, 2027. How much depends on the resort and dates.",
@@ -165,13 +165,9 @@ enum PocketBenefits {
                       link: URL(string: "https://disneyworld.disney.go.com/en_CA/passholder-program/passholder-benefits-and-discounts/events-and-entertainment-discounts/")),
         PocketBenefit(id: "disney-photopass", resort: .disney, kind: .promotions, title: "PhotoPass downloads, paid add-on",
                       detail: "$109 plus tax a year for unlimited downloads.",
-                      exclusions: "Listed as an add-on rather than part of a pass. Check your pass account.",
-                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: searched,
-                      link: URL(string: "https://disneyworld.disney.go.com/passes/")),
-        PocketBenefit(id: "disney-early-entry", resort: .disney, kind: .promotions, title: "Early Theme Park Entry",
-                      detail: "On this app's older list, but Disney's passholder pages didn't mention it.",
-                      minimumTier: DisneyPassTier.pirate.rawValue,
-                      check: .unverified("No source on file. Don't plan a morning around it without checking.")),
+                      exclusions: "An add-on for any pass. No pass includes it.",
+                      minimumTier: DisneyPassTier.pixieDust.rawValue, check: disneyPage,
+                      link: URL(string: "https://disneyworld.disney.go.com/passholder-program/")),
     ]
 
     private static let universalTiers: [UniversalPassTier] = [.premier, .preferred, .power, .seasonal]
