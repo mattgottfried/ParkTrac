@@ -16,7 +16,7 @@ struct MyDiningView: View {
     }
 
     private var resortTotal: Int {
-        all.filter { $0.resort == appState.selectedResort.rawValue }.count
+        all.filter { $0.resort == appState.selectedResort.rawValue && $0.countsTowardList }.count
     }
 
     private var upcomingReservations: [DiningReservation] {
@@ -100,7 +100,7 @@ struct MyDiningView: View {
                 // Visited Restaurants
                 Section {
                     BucketProgressView(
-                        visited: resortVisited.count,
+                        visited: resortVisited.filter(\.countsTowardList).count,
                         total: resortTotal,
                         label: "Restaurants Visited",
                         color: .orange

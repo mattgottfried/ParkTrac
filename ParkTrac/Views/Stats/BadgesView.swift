@@ -11,7 +11,8 @@ struct BadgesView: View {
 
     var body: some View {
         // Each badge checks your whole history, so ask each one once
-        let earnedIds = Set(allBadges.filter { $0.isEarned(allRestaurants, allHotels, allRideLogs) }.map(\.id))
+        let restaurants = allRestaurants.filter(\.countsTowardList)
+        let earnedIds = Set(allBadges.filter { $0.isEarned(restaurants, allHotels, allRideLogs) }.map(\.id))
         let earned = earnedIds.count
         ScrollView {
             VStack(spacing: 16) {

@@ -5,7 +5,7 @@ enum PlaceCatalog {
     static func places(resort: String, category: String) -> [PlaceKey] {
         switch category {
         case SpendCategory.food:
-            return allSeedRestaurants.filter { $0.resort == resort }
+            return allFoodPlaces.filter { $0.resort == resort }
                 .map { PlaceKey(resort: resort, category: category, park: $0.park, name: $0.name) }
         case SpendCategory.merchandise:
             return PlaceDirectory.shops(resort: resort).flatMap { park, names in

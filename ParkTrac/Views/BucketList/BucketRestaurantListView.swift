@@ -29,7 +29,7 @@ struct BucketRestaurantListView: View {
                 switch visitedFilter {
                 case .all: return true
                 case .visited: return $0.isVisited
-                case .notVisited: return !$0.isVisited
+                case .notVisited: return !$0.isVisited && $0.countsTowardList
                 }
             }
             .filter { categoryFilter == nil || $0.category == categoryFilter }
@@ -141,7 +141,7 @@ struct BucketRestaurantListView: View {
     // MARK: - Stats strip
 
     private func statsStrip(_ restaurants: [BucketRestaurant]) -> some View {
-        let counts = VisitedCount.byGroup(restaurants, group: \.category, isVisited: \.isVisited)
+        let counts = VisitedCount.byGroup(restaurants.filter(\.countsTowardList), group: \.category, isVisited: \.isVisited)
         let cards: [(category: String, color: Color)] = [
             ("Table Service", .green), ("Quick Service", .orange), ("Character Dining", .blue),
         ]
@@ -196,6 +196,13 @@ private struct BucketRestaurantRow: View {
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Color.red.opacity(0.15), in: Capsule())
                             .foregroundStyle(.red)
+                    }
+                    if !restaurant.countsTowardList {
+                        Text("Not counted")
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                            .foregroundStyle(.secondary)
                     }
                 }
                 HStack(spacing: 6) {

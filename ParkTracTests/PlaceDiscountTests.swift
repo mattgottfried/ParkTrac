@@ -37,6 +37,9 @@ final class PlaceDiscountTests: XCTestCase {
         XCTAssertEqual(percent("Takumi-Tei", park: "EPCOT", .disney, pass), 0)                     // table service that doesn't
         XCTAssertEqual(percent("The Dining Room at Victoria & Albert's", .disney, pass), 0)
         XCTAssertEqual(percent("Casey's Corner", park: "Magic Kingdom", .disney, pass), 0)
+        for (name, park) in [("Il Mulino", "Walt Disney World Swan"), ("Capa", "Four Seasons Orlando"), ("D-Luxe Burger", "Disney Springs")] {
+            XCTAssertEqual(suggestion(name, park: park, .disney, pass).reason, "No pass discount here", name)
+        }
         XCTAssertEqual(percent(DiscountRules.outdoorCart, park: "EPCOT", .disney, pass), 0)
     }
 
@@ -78,25 +81,46 @@ final class PlaceDiscountTests: XCTestCase {
     func testUniversalParksCityWalkAndHotels() {
         XCTAssertEqual(universal("Mythos Restaurant", park: "Islands of Adventure"), [15, 10, 0, 0])
         XCTAssertEqual(universal(DiscountRules.outdoorCart, park: "Epic Universe"), [15, 10, 0, 0])
-        XCTAssertEqual(universal("Bigfire", park: "CityWalk"), [15, 10, 0, 10])
-        XCTAssertEqual(universal("Bubba Gump Shrimp Co.™ Restaurant & Market", park: "CityWalk"), [10, 10, 0, 10])
+        XCTAssertEqual(universal("Bigfire", park: "CityWalk"), [15, 10, 0, 0])
+        XCTAssertEqual(universal("Bubba Gump Shrimp Co.™ Restaurant & Market", park: "CityWalk"), [10, 10, 0, 0])
         XCTAssertEqual(universal("The Kitchen", park: "Hard Rock Hotel"), [10, 10, 10, 10])
         XCTAssertEqual(universal("Minion Mart", park: "Universal Studios Florida", SpendCategory.merchandise), [15, 10, 0, 0])
-        XCTAssertEqual(universal("Universal Studios Store at CityWalk", park: "CityWalk", SpendCategory.merchandise), [15, 10, 0, 10])
+        XCTAssertEqual(universal("Universal Studios Store at CityWalk", park: "CityWalk", SpendCategory.merchandise), [15, 10, 0, 0])
         XCTAssertEqual(percent("The Kitchen", park: "Hard Rock Hotel", .universal, "Select Pass"), 10)
     }
 
     func testUniversalPlacesThatArentListed() {
         XCTAssertEqual(universal("Hard Rock Cafe® Orlando", park: "CityWalk"), [0, 0, 0, 0])
-        let found = suggestion("Mama Della's Ristorante", park: "Portofino Bay Hotel", .universal, "Premier Pass")
-        XCTAssertEqual(found.rate, 0)
-        XCTAssertTrue(found.reason.hasPrefix("Not on"), found.reason)
+        XCTAssertEqual(suggestion("Mama Della's Ristorante", park: "Portofino Bay Hotel", .universal, "Premier Pass"),
+                       DiscountSuggestion(rate: 0, reason: "No pass discount here"))
+        XCTAssertEqual(universal("Fossil", park: "CityWalk", SpendCategory.merchandise), [0, 0, 0, 0])
+        // A name the app doesn't know stays unsure
+        XCTAssertTrue(suggestion("Somewhere New", park: "CityWalk", .universal, "Premier Pass").reason.hasPrefix("Not on"))
+    }
+
+    func testEpicUniversePlaces() {
+        for name in ["Aquaria Bar", "The Tiger Bar", "Bièraubeurre", "Ministry Munchies", "Starbucks", "Comet Dogs"] {
+            XCTAssertEqual(universal(name, park: "Epic Universe"), [15, 10, 0, 0], name)
+        }
+        let shops = PlaceDirectory.shops(resort: ParkGroup.universal.rawValue)["Epic Universe"] ?? []
+        XCTAssertEqual(shops.count, 27, "21 named shops, and the 6 general names older purchases use")
+        for name in shops { XCTAssertEqual(universal(name, park: "", SpendCategory.merchandise), [15, 10, 0, 0], name) }
+        // Epic's Starbucks says nothing about one at a hotel
+        XCTAssertEqual(universal("Starbucks", park: "Cabana Bay Beach Resort"), [0, 0, 0, 0])
+    }
+
+    /// Gold has standard parking included and pays the difference for Prime.
+    func testGoldIsCreditedStandardParkingInPrime() {
+        XCTAssertEqual(ParkingChoice.preferred.coveredPrice(at: .universal, tierRaw: "Preferred Pass"), 35)
+        XCTAssertEqual(ParkingChoice.standard.coveredPrice(at: .universal, tierRaw: "Preferred Pass"), 35)
+        XCTAssertEqual(ParkingChoice.preferred.coveredPrice(at: .universal, tierRaw: "Premier Pass"), 0, "no Prime price on file, so it's typed")
+        XCTAssertEqual(ParkingChoice.preferred.coveredPrice(at: .seaworld, tierRaw: "Gold Pass"), 47)
     }
 
     /// A CityWalk dinner on a day filed under the park is still a CityWalk dinner.
     func testThePlaceDecidesNotTheParkItsFiledUnder() {
-        XCTAssertEqual(universal("Bigfire", park: "Universal Studios Florida"), [15, 10, 0, 10])
-        XCTAssertEqual(universal("Bigfire", park: ""), [15, 10, 0, 10])
+        XCTAssertEqual(universal("Bigfire", park: "Universal Studios Florida"), [15, 10, 0, 0])
+        XCTAssertEqual(universal("Bigfire", park: ""), [15, 10, 0, 0])
     }
 
     func testSeaWorldKeepsItsPublishedRates() {

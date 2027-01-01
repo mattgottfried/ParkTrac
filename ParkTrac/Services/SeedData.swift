@@ -15,7 +15,6 @@ let allSeedRestaurants: [SeedRestaurant] = [
 
     // MARK: - Walt Disney World
     SeedRestaurant(name: "1900 Park Fare", park: "Grand Floridian Resort", resort: "Walt Disney World", category: "Character Dining", isVisited: false, mattRating: 0, wifeRating: 0),
-    SeedRestaurant(name: "4 Rivers Cantina Barbacoa Food Truck", park: "Disney Springs", resort: "Walt Disney World", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "50's Prime Time Café", park: "Hollywood Studios", resort: "Walt Disney World", category: "Table Service", isVisited: true, mattRating: 3.5, wifeRating: 4.5),
     SeedRestaurant(name: "ABC Commissary", park: "Hollywood Studios", resort: "Walt Disney World", category: "Quick Service", isVisited: true, mattRating: 1, wifeRating: 2.5),
     SeedRestaurant(name: "Akershus Royal Banquet Hall", park: "EPCOT", resort: "Walt Disney World", category: "Character Dining", isVisited: false, mattRating: 0, wifeRating: 0),
@@ -181,7 +180,6 @@ let allSeedRestaurants: [SeedRestaurant] = [
     SeedRestaurant(name: "World Premiere Food Court", park: "All-Star Movies Resort", resort: "Walt Disney World", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Yachtsman Steakhouse", park: "Yacht Club Resort", resort: "Walt Disney World", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Yak & Yeti™ Restaurant", park: "Animal Kingdom", resort: "Walt Disney World", category: "Table Service", isVisited: true, mattRating: 5, wifeRating: 5),
-    SeedRestaurant(name: "YeSake Kiosk", park: "Disney Springs", resort: "Walt Disney World", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Yorkshire County Fish Shop", park: "EPCOT", resort: "Walt Disney World", category: "Quick Service", isVisited: true, mattRating: 2, wifeRating: 5),
 
     // MARK: - Universal Orlando
@@ -197,7 +195,6 @@ let allSeedRestaurants: [SeedRestaurant] = [
     SeedRestaurant(name: "Bread Box Handcrafted Sandwiches", park: "CityWalk", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Bubba Gump Shrimp Co.™ Restaurant & Market", park: "CityWalk", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Bula Bar & Grille", park: "Royal Pacific Resort", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
-    SeedRestaurant(name: "Bumblebee Man's Taco Truck", park: "Universal Studios Florida", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Cafe 4™", park: "Islands of Adventure", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Cafe La Bamba", park: "Universal Studios Florida", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Captain America Diner®", park: "Islands of Adventure", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
@@ -254,14 +251,15 @@ let allSeedRestaurants: [SeedRestaurant] = [
     SeedRestaurant(name: "Wine Riffs", park: "Hard Rock Hotel", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
 
     // MARK: - Universal Orlando – Epic Universe
-    // Names from the park's live dining list (Dec 2026). Pickup windows, Starbucks and the
-    // popcorn/Butterbeer/drink carts are left out on purpose.
+    // Names from the park's live dining list (Dec 2026). Carts, stands and Starbucks
+    // don't count toward the list: see `allFoodStands`. Aquaria Bar and The Tiger Bar are seated bars
+    // inside Atlantic and The Blue Dragon.
+    SeedRestaurant(name: "Aquaria Bar", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Atlantic", park: "Epic Universe", resort: "Universal Orlando", category: "Table Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Bar Moonshine™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Bar Zenith", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Café L'Air De La Sirène™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "CelesTiki", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
-    SeedRestaurant(name: "Comet Dogs", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Das Stakehaus", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "De Lacey's Cottage", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Frosty Moon", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
@@ -278,6 +276,7 @@ let allSeedRestaurants: [SeedRestaurant] = [
     SeedRestaurant(name: "The Burning Blade Tavern", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "The Oak & Star Tavern", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "The Plastered Owl", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
+    SeedRestaurant(name: "The Tiger Bar", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Toadstool Cafe™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Turbo-Boost Treats", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Yoshi's Snack Island™", park: "Epic Universe", resort: "Universal Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
@@ -326,7 +325,6 @@ let allSeedRestaurants: [SeedRestaurant] = [
     SeedRestaurant(name: "Hibiscus Hideaway Bar", park: "Discovery Cove Orlando", resort: "SeaWorld Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Hibiscus Hideaway Pizza", park: "Discovery Cove Orlando", resort: "SeaWorld Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
     SeedRestaurant(name: "Laguna Grill", park: "Discovery Cove Orlando", resort: "SeaWorld Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
-    SeedRestaurant(name: "Reef Cart", park: "Discovery Cove Orlando", resort: "SeaWorld Orlando", category: "Quick Service", isVisited: false, mattRating: 0, wifeRating: 0),
 ]
 
 

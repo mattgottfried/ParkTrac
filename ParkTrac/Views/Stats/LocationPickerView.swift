@@ -42,7 +42,13 @@ private let universalMerchLocations: [String: [String]] = [
     "Epic Universe": [
         "Epic Universe main shops", "Ministry of Magic gift shop",
         "Nintendo gift shop", "How to Train Your Dragon gift shop",
-        "Universal Monsters gift shop", "Celestial Park shops"
+        "Universal Monsters gift shop", "Celestial Park shops",
+        // Universal's own list, Jan 1, 2027. The general names above are on older purchases.
+        "1-UP Factory", "Cosme Acajor Baguettes Magique", "Funky's Fly 'n' Buy", "Hiccup's Work Shop",
+        "How to Treat Your Dragon", "K. Rammelle", "Lens Flare", "Les Galeries Mirifiques", "Mario Motors",
+        "Moonship Chocolates & Celestial Sweets", "Nintendo Super Star Store", "North Star Wintry Wonders",
+        "Other Worlds Mercantile", "Pretorius' Scientific Oddities", "Sensorium Emporium", "Shop-in-Shop",
+        "The Guild of Mystics", "The Manor Storehouse", "Toothless' Treasures", "Tour en Floo", "Viking Traders"
     ],
     "CityWalk": [
         "Universal Studios Store at CityWalk", "Fossil",
@@ -104,7 +110,7 @@ struct LocationPickerView: View {
 
     private var parks: [String] {
         if category == "Food" {
-            let restaurants = allSeedRestaurants.filter { $0.resort == resort }
+            let restaurants = allFoodPlaces.filter { $0.resort == resort }
             return Array(Set(restaurants.map(\.park))).sorted()
         } else if isSeaWorld {   // same three for shops and everything else
             return ["SeaWorld Orlando", "Aquatica Orlando", "Discovery Cove Orlando"]
@@ -124,7 +130,7 @@ struct LocationPickerView: View {
 
     private func locations(for park: String) -> [String] {
         if category == "Food" {
-            let base = allSeedRestaurants
+            let base = allFoodPlaces
                 .filter { $0.resort == resort && $0.park == park }
                 .map(\.name)
                 .sorted()
@@ -230,6 +236,6 @@ struct LocationPickerView: View {
     }
 
     private func diningCategory(for name: String) -> String? {
-        allSeedRestaurants.first(where: { $0.name == name })?.category
+        allFoodPlaces.first(where: { $0.name == name })?.category
     }
 }

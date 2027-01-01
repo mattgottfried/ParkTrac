@@ -425,7 +425,8 @@ private struct StatsFigures {
 
     init(restaurants allRestaurants: [BucketRestaurant], hotels allHotels: [HotelStay],
          rideLogs allRideLogs: [RideLog], resort: String) {
-        let here = allRestaurants.filter { $0.resort == resort }
+        let counted = allRestaurants.filter(\.countsTowardList)
+        let here = counted.filter { $0.resort == resort }
         let visited = here.filter(\.isVisited)
         restaurants = VisitedCount(visited: visited.count, total: here.count)
         restaurantCategories = VisitedCount.byGroup(here, group: \.category, isVisited: \.isVisited)
@@ -454,7 +455,7 @@ private struct StatsFigures {
             .map { (name: $0.key, count: $0.value) }
 
         // Each badge checks the whole history, so ask each one once
-        let locked = allBadges.filter { !$0.isEarned(allRestaurants, allHotels, allRideLogs) }
+        let locked = allBadges.filter { !$0.isEarned(counted, allHotels, allRideLogs) }
         earnedBadgeCount = allBadges.count - locked.count
         nextBadges = Array(locked.prefix(4))
     }

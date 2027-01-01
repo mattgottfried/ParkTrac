@@ -69,11 +69,8 @@ enum PlaceDiscounts {
         let name = key(location)
         if let special = disneyDiningSpecials[name] { return special }
         if disneyDiningKeys.contains(name) { return PlaceDiscount(percents: [10]) }
-        // Every restaurant that takes part is on Disney's list, so one that isn't gives nothing.
-        // Places other companies run may have an offer of their own.
-        guard let seed = seed(name, park: park, resort: .disney) else { return nil }
-        let isOutside = disneyOutsideHotels.contains(seed.park) || disneyOutsideDining.contains(name)
-        return isOutside ? nil : PlaceDiscount(percents: [0])
+        // Every restaurant that takes part is on Disney's list, so one that isn't gives nothing
+        return seed(name, park: park, resort: .disney) == nil ? nil : PlaceDiscount(percents: [0])
     }
 
     private static func disneyShop(_ location: String) -> PlaceDiscount? {
@@ -134,9 +131,6 @@ enum PlaceDiscounts {
         "Wetzel's Pretzels Kiosk at Disney Springs West Side", "Whispering Canyon Café",
         "Yachtsman Steakhouse", "YeSake Kiosk"
     ]
-
-    private static let disneyOutsideHotels: Set<String> = ["Swan Hotel", "Walt Disney World Swan", "Dolphin Hotel", "Swan Reserve", "Four Seasons Orlando"]
-    private static let disneyOutsideDining = Set(["B.B. Wolf's Sausage Co.", "D-Luxe Burger", "Pepe by José Andrés", "The Daily Poutine"].map(key))
 
     private static let disneyShopRates: [String: PlaceDiscount] = {
         var rates: [String: PlaceDiscount] = [:]
@@ -242,12 +236,13 @@ enum PlaceDiscounts {
     // MARK: Universal
 
     /// In the parks every Universal-run place and cart takes part. At CityWalk and the hotels it's
-    /// only the places on the list. Silver gets nothing at CityWalk while Bronze does.
+    /// only the places on the list. Silver and Bronze get a discount only on food at the listed hotel
+    /// restaurants (the US page; Universal's Brazil page shows Bronze 10% at CityWalk, which is wrong here).
     private static func universal(_ location: String, park: String, isFood: Bool) -> PlaceDiscount? {
         let name = key(location)
         if isFood, name == key("Hard Rock Cafe® Orlando") { return PlaceDiscount(percents: [0]) }   // only its shop
-        if universalTenPercent.contains(name) { return PlaceDiscount(percents: [10, 10, 0, 10]) }
-        if universalUnlisted.contains(name) { return nil }
+        if universalTenPercent.contains(name) { return PlaceDiscount(percents: [10, 10, 0, 0]) }
+        if universalUnlisted.contains(name) { return PlaceDiscount(percents: [0]) }
         let isCart = location == DiscountRules.outdoorCart
         // Where the place is, which isn't always the park the purchase is filed under
         let home = isFood ? seed(name, park: park, resort: .universal)?.park
@@ -256,7 +251,7 @@ enum PlaceDiscounts {
         case "Universal Studios Florida", "Islands of Adventure", "Epic Universe", "Volcano Bay":
             return PlaceDiscount(percents: [15, 10, 0, 0])
         case "CityWalk":
-            return isCart || home != nil || (isFood && cityWalkCounters.contains(name)) ? PlaceDiscount(percents: [15, 10, 0, 10]) : nil
+            return isCart || home != nil || (isFood && cityWalkCounters.contains(name)) ? PlaceDiscount(percents: [15, 10, 0, 0]) : nil
         case "":
             return isCart ? PlaceDiscount(percents: [15, 10, 0, 0]) : nil
         default:
@@ -269,7 +264,7 @@ enum PlaceDiscounts {
     private static let cityWalkCounters = Set([
         "Auntie Anne's", "Cinnabon", "Cold Stone Creamery", "Five Guys", "Menchie's", "Moe's Southwest Grill", "Panda Express", "Starbucks", "Voodoo Doughnut",
     ].map(key))
-    /// Not on the 2027 list for their hotel or CityWalk
+    /// Not on the 2027 list for their hotel or CityWalk, so no discount
     private static let universalUnlisted = Set([
         "Bice Ristorante", "Bula Bar & Grille", "Drhum Club Kantine", "Jake's American Bar", "Mama Della's Ristorante", "Sal's Market Deli",
         "Splendido Bar & Grill™", "The Palm", "Wine Riffs", "Fossil", "Quiet Flight", "Endangered Species Store", "Hard Rock Hotel gift shop",
@@ -292,12 +287,13 @@ enum PlaceDiscounts {
         return words.joined()
     }
 
-    /// The Bucket List's entry for a restaurant. The park settles two with one name.
+    /// The app's entry for a food place. The park settles two with one name; a Starbucks is only ever
+    /// the one in its own park.
     private static func seed(_ name: String, park: String, resort: ParkGroup) -> SeedRestaurant? {
         let matches = seeds[resort.rawValue]?[name] ?? []
-        return matches.first { $0.park == park } ?? matches.first
+        return matches.first { $0.park == park } ?? (name == "starbucks" ? nil : matches.first)
     }
 
-    private static let seeds: [String: [String: [SeedRestaurant]]] = Dictionary(grouping: allSeedRestaurants, by: \.resort)
+    private static let seeds: [String: [String: [SeedRestaurant]]] = Dictionary(grouping: allFoodPlaces, by: \.resort)
         .mapValues { Dictionary(grouping: $0) { key($0.name) } }
 }

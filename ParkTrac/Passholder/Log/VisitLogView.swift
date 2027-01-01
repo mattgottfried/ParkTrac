@@ -222,8 +222,9 @@ private struct VisitForm: View {
             Picker("Parking", selection: Binding(get: { draft.parking }, set: { choice in
                 didSetParking = true
                 draft.parking = choice
-                draft.parkingPrice = choice.typicalPrice(at: draft.resort)
                 if draft.parkingHolders.isEmpty { draft.parkingHolders = Array(draft.holders.prefix(1)) }
+                let tier = store.currentTier(at: draft.resort, holder: draft.parkingHolders.first ?? PassHolders.me)
+                draft.parkingPrice = choice.coveredPrice(at: draft.resort, tierRaw: tier)
             })) {
                 ForEach(ParkingChoice.options(for: draft.resort)) { Text($0 == .none ? "Not counted" : $0.rawValue).tag($0) }
             }

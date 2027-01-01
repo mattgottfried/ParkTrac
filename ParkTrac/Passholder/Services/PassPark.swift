@@ -192,6 +192,15 @@ enum ParkingChoice: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What the pass is worth toward this kind of parking. Gold at Universal has standard parking
+    /// included and pays the difference for Prime ("Preferred" here).
+    func coveredPrice(at resort: ParkGroup, tierRaw: String) -> Decimal {
+        if resort == .universal, self == .preferred, UniversalPassTier(rawValue: tierRaw) == .preferred {
+            return ParkingChoice.standard.typicalPrice(at: resort)
+        }
+        return typicalPrice(at: resort)
+    }
+
     /// What a pass tier covers every day — only a starting suggestion, always editable. Every
     /// Disney tier includes standard theme park parking; Universal's starts at Gold and
     /// SeaWorld's at Silver (Gold and Platinum get preferred).
