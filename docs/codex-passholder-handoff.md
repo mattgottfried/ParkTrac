@@ -51,7 +51,7 @@ The hooks, all in `hooks.patch`:
 - `AppRoute.tools(PocketTool?)`, and a Passholder Tools row at the bottom of Savings.
 - `DeepLinkRouter`: session 2's links and `tools` side by side.
 - `LogPrefill.method`: lets a form open with the price before the discount. Without it, the calculator's figures could land a cent off, or a typed percentage would count as confirmed.
-- `PocketCatalog.isEligible` asks `DiscountRules.isEligible`, so there's one list of rules.
+- `PocketCatalog`: `isEligible`, `offer` and `basis` ask `DiscountRules` and `PlaceDiscounts`, so there's one list of rules, and the calculator, Discounts Near Me and the forms show the same discount for a place.
 
 Afterwards `PocketCatalog.outdoorCart`, `docs/passholder-integration/` and `.github/workflows/passholder-tools.yml` can go.
 
@@ -76,18 +76,16 @@ Afterwards `PocketCatalog.outdoorCart`, `docs/passholder-integration/` and `.git
 ## Needs you
 
 - **CloudKit**: session 2 adds saved fields. Deploy the schema to Production before the next TestFlight build, or records using them won't sync. This branch adds none.
-- **Offers list**: a few entries in `APOffersData` don't match what the parks' pages say. See the list at the end of this section. They weren't changed here.
+- **Offers list**: the dining and merchandise entries in `APOffersData` were read against the parks' own pages and corrected on session 2's branch, along with a discount for each restaurant and shop (`PlaceDiscounts`). Four other entries still don't match what the parks say, and weren't changed:
 
 | Offer in the app | What search excerpts of the parks' pages said (Jan 1, 2027) |
 |---|---|
-| `disney_dining_15`: 15% dining | Generally 10% ([dining discounts](https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/dining-discounts/)) |
-| `disney_merch_15`: 15% merchandise | Up to 20% ([discounts](https://disneyworld.disney.go.com/passholder-program/passholder-benefits-and-discounts/)) |
 | `disney_photopass`: included with Incredi-Pass | A paid add-on for any pass ([passes](https://disneyworld.disney.go.com/passes/)) |
 | `disney_parking`: Sorcerer and up | Standard parking comes with an Annual Pass ([parking](https://disneyworld.disney.go.com/guest-services/parking/)) |
 | `disney_early_entry`: Pirate and up | Nothing found that says passholders get it |
 | `universal_hhn`: discounted tickets | One admission with Platinum ([offers](https://www.universalorlando.com/web/en/us/tickets-packages/annual-passes/hhn-offers)) |
 
-The parks' sites can't be opened from where this was written, so these come from search results, not the pages themselves. Check them before changing the list. The Benefits screen labels each entry as checked or not.
+These four come from search results, not the pages themselves. Check them before changing the list. The Benefits screen labels each entry as checked or not.
 
 ---
 
