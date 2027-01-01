@@ -17,9 +17,10 @@ struct ParkTracApp: App {
         LiveActivityActionHandler.register()
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: BackgroundRefreshService.taskIdentifier,
-            using: nil
+            using: .main
         ) { task in
-            BackgroundRefreshService.run(task: task as! BGAppRefreshTask)
+            guard let task = task as? BGAppRefreshTask else { return task.setTaskCompleted(success: false) }
+            MainActor.assumeIsolated { BackgroundRefreshService.run(task: task) }
         }
     }
 

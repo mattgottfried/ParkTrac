@@ -30,6 +30,7 @@ actor ParkAPIService {
     /// else straight from themeparks.wiki.
     func fetchLiveData(for parkId: String) async throws -> [LiveDataEntry] {
         if let fast = await fetchFastLive(parkId) { return fast }
+        try Task.checkCancellation()   // a cancelled background refresh mustn't start the next request
         parkyParkIds.remove(parkId)
         let url = base.appendingPathComponent("entity/\(parkId)/live")
         let data = try await get(url)
@@ -83,6 +84,7 @@ actor ParkAPIService {
     private func fetchFastLive(_ parkId: String) async -> [LiveDataEntry]? {
         if let until = fastLiveSkipUntil, until > .now { return nil }
         guard let live = await requestFastLive(parkId) else {
+            if Task.isCancelled { return nil }   // says nothing about the server
             fastLiveSkipUntil = Date.now.addingTimeInterval(120)
             return nil
         }
