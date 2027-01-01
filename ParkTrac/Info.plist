@@ -27,7 +27,7 @@
 	<key>NSMotionUsageDescription</key>
 	<string>ThrillTrack counts your steps for the day recap — how far you walked around the parks.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>ThrillTrack uses your location to center the map on the park you're visiting and to save where you parked.</string>
+	<string>ThrillTrack uses your location to center the map on the park you're visiting, estimate walking times and save where you parked. It isn't shared with ThrillTrack's server unless you turn on Help Map This Lot.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationShortcutItems</key>

@@ -476,6 +476,66 @@ enum ParkingDistance {
 
 // MARK: - Service
 
+/// "Help Map This Lot": off until you turn it on, after being told what it sends. Saving and
+/// finding your car never needs it. The choice is this device's own and isn't synced.
+enum ParkingSharing {
+    /// The explanation's version you said yes to. Asking for more one day means a new version, and
+    /// a yes to an earlier one stops counting. The server wants the same number (server/parking.ts).
+    static let consentKey = "parkingSharingConsent"
+    static let consentVersion = 1
+    /// Before January 2027 sharing was on unless turned off. That was never a yes, so it's dropped.
+    static let oldKey = "shareParkingLayouts"
+
+    static let question = "Help Map This Lot?"
+    static let explanation = """
+        When you save a parking spot with its row, ThrillTrack sends its GPS location, lot, section and row \
+        to the ThrillTrack server. Your name, notes, photo and anything that identifies you or this phone \
+        are not included.
+
+        The server keeps it for 90 days and shares only the average position of each row, and only once at \
+        least three saves agree on where to put it.
+
+        You can turn this off at any time. Saving your spot works the same either way.
+        """
+
+    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.integer(forKey: consentKey) == consentVersion
+    }
+
+    static func setOn(_ on: Bool, _ defaults: UserDefaults = .standard) {
+        if on { defaults.set(consentVersion, forKey: consentKey) } else { defaults.removeObject(forKey: consentKey) }
+    }
+
+    static func forgetOldDefault(_ defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: oldKey)
+    }
+
+    static func body(for sample: ParkingSample, resort: ParkGroup) -> [String: Any] {
+        ["resort": resort.apiSlug, "lot": sample.lot, "section": sample.section, "row": sample.row,
+         "latitude": sample.latitude, "longitude": sample.longitude, "consent": consentVersion]
+    }
+
+    /// - Returns: whether it was sent
+    @MainActor @discardableResult
+    static func share(_ sample: ParkingSample, resort: ParkGroup, defaults: UserDefaults = .standard,
+                      send: (URLRequest) async throws -> Void = { _ = try await URLSession.shared.data(for: $0) }) async -> Bool {
+        guard let url = ThrillTrackServer.url("v1/parking/sample", query: []),
+              let body = try? JSONSerialization.data(withJSONObject: body(for: sample, resort: resort)) else { return false }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        // The last thing before sending: it may have been turned off since the spot was saved
+        guard isOn(defaults) else { return false }
+        do {
+            try await send(request)
+            return true
+        } catch {
+            return false   // one sample more or less doesn't matter, so it isn't tried again
+        }
+    }
+}
+
 @Observable
 final class ParkingService {
     static let shared = ParkingService()
@@ -490,16 +550,15 @@ final class ParkingService {
     private(set) var photoVersion = 0
     /// Your saves with GPS + row (iCloud-synced) — they teach the row guess (`ParkingGuess`)
     private(set) var samples: [ParkingSample] = []
-    /// Everyone's anonymous samples from the ThrillTrack server, by resort raw value
+    /// Where everyone's shared saves put each row, from the ThrillTrack server, by resort raw value.
+    /// Averages of at least three saves, never one person's spot.
     private(set) var sharedSamples: [String: [ParkingSample]] = [:]
     private var sharedFetchedAt: [String: Date] = [:]
     private static let samplesKey = "parkingSamples"
     static let maxSamples = 300
-    /// Send anonymous row positions to the server so everyone's guesses get better
-    static let shareKey = "shareParkingLayouts"
-    static var sharingEnabled: Bool { UserDefaults.standard.object(forKey: shareKey) as? Bool ?? true }
 
     private init() {
+        ParkingSharing.forgetOldDefault()
         spots = Self.decode(icloud.data(forKey: Self.storageKey) ?? defaults.data(forKey: Self.storageKey))
         samples = Self.decodeSamples(icloud.data(forKey: Self.samplesKey) ?? defaults.data(forKey: Self.samplesKey))
         NotificationCenter.default.addObserver(
@@ -572,7 +631,7 @@ final class ParkingService {
         samples.append(sample)
         if samples.count > Self.maxSamples { samples.removeFirst(samples.count - Self.maxSamples) }
         persistSamples()
-        if changed, Self.sharingEnabled { Task { await Self.upload(sample, resort: resort) } }
+        if changed, ParkingSharing.isOn() { Task { await ParkingSharing.share(sample, resort: resort) } }
     }
 
     static func sample(from spot: ParkingSpot) -> ParkingSample? {
@@ -599,7 +658,7 @@ final class ParkingService {
         let samples: [Row]
     }
 
-    /// Everyone's samples for the resort (at most every 6 hours)
+    /// Everyone's row positions for the resort (at most every 6 hours). Sends nothing about you.
     @MainActor
     func refreshShared(resort: ParkGroup) async {
         if let at = sharedFetchedAt[resort.rawValue], Date.now.timeIntervalSince(at) < 6 * 3600 { return }
@@ -613,18 +672,6 @@ final class ParkingService {
             ParkingSample(lot: $0.lot, section: $0.section, row: $0.row, latitude: $0.latitude,
                           longitude: $0.longitude, savedAt: .distantPast)
         }
-    }
-
-    @MainActor
-    private static func upload(_ sample: ParkingSample, resort: ParkGroup) async {
-        guard let url = ThrillTrackServer.url("v1/parking/sample", query: []) else { return }
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = ["resort": resort.apiSlug, "lot": sample.lot, "section": sample.section,
-                                   "row": sample.row, "latitude": sample.latitude, "longitude": sample.longitude]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        _ = try? await URLSession.shared.data(for: request)
     }
 
     func clear(resort: ParkGroup) {
