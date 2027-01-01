@@ -32,6 +32,33 @@ final class PassholderFlowTests: XCTestCase {
         XCTAssertTrue(driver.find("quickLogVisit").waitForExistence(timeout: 10), "undo should offer the visit again")
     }
 
+    /// Found by tapping, without a link: the visit just logged is in Activity, under Today
+    func testAVisitJustLoggedIsInActivity() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.tap(id: "quickLogVisit")
+        XCTAssertTrue(driver.find("savedToast").waitForExistence(timeout: 10), "no confirmation")
+        driver.openTab("My Trips")
+        let row = driver.find("openActivity")
+        driver.scroll(to: row)
+        driver.tap(row, "Activity")
+        XCTAssertTrue(driver.app.navigationBars["Activity"].waitForExistence(timeout: 10))
+        driver.expectText(containing: "Today")
+    }
+
+    /// Cancel closes Log from a form opened inside it; Back goes to the menu
+    func testAFormInsideLogHasBackAndCancel() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Log")
+        driver.tap(id: "log-visit")
+        XCTAssertTrue(driver.app.navigationBars["Park Visit"].waitForExistence(timeout: 10))
+        driver.app.navigationBars["Park Visit"].buttons["Log"].firstMatch.tap()
+        driver.tap(id: "log-dining")
+        driver.tap(id: "cancelLog")
+        XCTAssertTrue(driver.find("homeSavings").waitForExistence(timeout: 10), "Cancel goes back to where you were")
+    }
+
     func testLogAPurchase() {
         let driver = AppDriver(.typical)
         driver.launch()

@@ -99,7 +99,7 @@ jobs:
               if hits:
                   print(hits[-1][1], hits[-1][0], file=sys.stderr); print(hits[-1][2]); break
           else: sys.exit("none of " + os.environ["WANTED"] + " in " + str(sorted({d[1] for d in found})))')
-          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b   # boots it, and waits until it's ready
           xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           only=""; for t in $TESTS; do only="$only -only-testing:ParkTracUITests/$t"; done
           xcodebuild test-without-building -xctestrun "$(ls products/*.xctestrun | head -1)" \
@@ -112,6 +112,7 @@ jobs:
           for test in json.load(open("shots/manifest.json")) if os.path.exists("shots/manifest.json") else []:
               for a in test["attachments"]:
                   name = re.sub(r"_\d+_[0-9A-F-]{36}", "", a["suggestedHumanReadableName"])
+                  name = re.sub(r'[":<>|*?\r\n\\/]', "-", name)   # the upload refuses these
                   os.rename("shots/" + a["exportedFileName"], "named/" + name)
           PY
           cd named && for f in *.png *.jpeg *.heic; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 60 -Z 1400 "$f" --out "${f%.*}.jpg" > /dev/null && [ "${f##*.}" != jpg ] && rm "$f"; done

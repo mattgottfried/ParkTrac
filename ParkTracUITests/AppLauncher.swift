@@ -22,7 +22,8 @@ final class AppDriver {
 
     func launch(link: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         app.launch()
-        XCTAssertTrue(tab("Home").waitForExistence(timeout: 60), "the tab bar never appeared", file: file, line: line)
+        // The first launch on a simulator that has only just started is slow
+        XCTAssertTrue(tab("Home").waitForExistence(timeout: 120), "the tab bar never appeared", file: file, line: line)
         if let link { app.open(URL(string: link)!) }
     }
 
@@ -47,7 +48,18 @@ final class AppDriver {
         tap(find(id), id, timeout: timeout, file: file, line: line)
     }
 
-    func openTab(_ name: String, file: StaticString = #filePath, line: UInt = #line) { tap(tab(name), name, file: file, line: line) }
+    func openTab(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(tab(name), name, file: file, line: line)
+        if name == "Parks" { answerLocationQuestion() }
+    }
+
+    /// The map asks for location the first time. It isn't part of the job, so it isn't counted.
+    func answerLocationQuestion() {
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        guard question.waitForExistence(timeout: 5) else { return }
+        // The button's apostrophe is a curly one
+        question.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch.tap()
+    }
 
     func resetCount() { taps = 0 }
 
