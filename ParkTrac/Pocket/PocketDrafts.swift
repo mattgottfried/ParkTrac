@@ -202,17 +202,11 @@ enum PocketSaving {
     /// Adds records and saves. If that fails they're taken back out, so trying again can't add
     /// them twice, and the form stays open with what was typed.
     static func insert(_ records: [any PersistentModel], in context: ModelContext, message: String) throws {
-        for record in records { context.insert(record) }
-        do {
-            try context.save()
-        } catch {
-            for record in records { context.delete(record) }
-            throw error
-        }
+        try context.insertAndSave(records)
         PocketToastCenter.shared.show(message) {
             // No context = already deleted since
             for record in records where record.modelContext != nil { context.delete(record) }
-            try? context.save()
+            context.saveOrReport("Undoing that")
         }
     }
 
@@ -222,7 +216,7 @@ enum PocketSaving {
                        restore: @escaping @MainActor () -> Void) throws {
         change()
         do {
-            try context.save()
+            try RecordSaving.save(context)
         } catch {
             restore()
             throw error
@@ -230,7 +224,7 @@ enum PocketSaving {
         PocketToastCenter.shared.show(message) {
             guard record.modelContext != nil else { return }
             restore()
-            try? context.save()
+            context.saveOrReport("Undoing that")
         }
     }
 

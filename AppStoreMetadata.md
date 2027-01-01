@@ -56,21 +56,39 @@ disney world,universal orlando,wait times,theme park,ride times,disney,universal
 ## Privacy Policy Template (paste into a GitHub Gist at gist.github.com)
 
 **ThrillTrack Privacy Policy**
-Last updated: May 2026
+Last updated: January 2027
 
-ThrillTrack ("the App") is a personal utility app for tracking theme park wait times and visits.
+ThrillTrack ("the App") is a personal utility app for tracking theme park wait times and visits. It has no accounts, no ads, no analytics and no tracking.
 
-**Data We Collect**
-- Location: Used only to center the map on the park you're visiting. Not stored, not shared, not linked to your identity.
-- All other data (ride logs, ratings, spending, planner items) is stored locally on your device and optionally synced via iCloud to your own iCloud account. We never access it.
+**What stays with you**
+Ride logs, ratings, photos, spending, plans, reservations, passes, guests and your saved parking spot are stored on your device. If you use iCloud, they also sync through your own iCloud account, where we can't see them. The photo of your parking row sign, recorded wait times and step counts stay on the device.
 
-**Data We Do Not Collect**
-We do not collect analytics, crash reports, advertising identifiers, or any personal information beyond what you explicitly enter.
+**Location**
+Your location is used on your device to center the map, estimate walking times and save where you parked. It is not sent to us, except for what is described under Help Map This Lot if you turn that on.
 
-**Third-Party Services**
-- themeparks.wiki API: Fetches live wait time data. No personal data is sent.
-- open-meteo.com API: Fetches local weather. No personal data is sent.
-- iCloud (Apple): Optional sync of your personal data to your own iCloud account, governed by Apple's privacy policy.
+**Instant Alerts (off until you turn it on)**
+To notify you while the App is closed, our alert server stores:
+- a random ID for your installation and your device's push notification address
+- your time zone
+- what you asked to be alerted about: the rides, parks, times, wait limits, event nights and Epic Universe days
+- for wait alerts, whether you use DAS, AAP or RAP (disability access passes), because the alert tells you how to use it
+- for Epic Universe days, the names you gave the people going, because the alert says who it is for
+
+It is used only to send your alerts. Turning Instant Alerts off deletes it. It is also deleted after 30 days without the App contacting the server, once none of your alerts are still running.
+
+**Help Map This Lot (off until you turn it on)**
+When you save a parking spot with its row, the App sends its precise location, lot, section and row. No name, ID, note or photo is sent with it, and we can't tell who sent it. We keep it for 90 days. Other users receive only the average position of a row, and only once at least three saves have been received for it. Because we can't tell which saves are yours, we can't delete them individually; they are gone after 90 days.
+
+**Other services the App contacts**
+These receive what is needed to answer a request, and your IP address as any website does. They are not sent your name, your location or your IDs.
+- Our own server (hosted by Deno Deploy): wait times, wait history, and bus times for the hotel you choose in Settings
+- themeparks.wiki: wait times, shows and park hours
+- parkypass.com (Parky): Epic Universe availability for the dates you're watching
+- open-meteo.com: weather at the resort
+- Apple: maps, iCloud and push notifications, under Apple's privacy policy
+
+**Changes**
+We will update this page before the App starts collecting anything else.
 
 **Contact**
 mattgottfried@outlook.com
@@ -79,27 +97,25 @@ mattgottfried@outlook.com
 
 ## App Store Connect — Privacy Nutrition Labels
 
-Data Type: Location
-- Collected: Yes
-- Linked to identity: No
-- Used for tracking: No
-- Purpose: App Functionality
+The same answers as `ParkTrac/PrivacyInfo.xcprivacy`; change both together. For every type: Used for tracking: No. Purpose: App Functionality only.
 
-Data Type: Device ID
-- Collected: Yes (by Google AdMob for ad serving)
-- Linked to identity: No
-- Used for tracking: No
-- Purpose: Third-Party Advertising
+| Data type (App Store Connect) | Linked to identity | Why |
+|---|---|---|
+| Location → Precise Location | No | Help Map This Lot, opt-in; sent without any ID |
+| Identifiers → Device ID | Yes | Instant Alerts, opt-in: push address and random installation ID |
+| User Content → Other User Content | Yes | Instant Alerts: what you asked to be alerted about |
+| Sensitive Info | Yes | Instant Alerts: whether you use DAS, AAP or RAP (a disability access pass) |
+| Contact Info → Name | Yes | Instant Alerts: names on an Epic Universe watch |
 
-Data Type: Usage Data
-- Collected: Yes (by Google AdMob)
-- Linked to identity: No
-- Used for tracking: No
-- Purpose: Third-Party Advertising
+"Linked" is Yes for Instant Alerts because everything is stored together under one device's push address, even though there is no account.
 
-NOTE: Since we are NOT implementing ATT (App Tracking Transparency prompt),
-AdMob runs in limited ads mode — no IDFA, no cross-app tracking.
-All "Used for tracking" fields stay No.
+Not collected, so don't tick: Usage Data, Diagnostics, Advertising Data, Purchases, Photos, Health & Fitness (steps are read on the device and never sent).
+
+### To do by hand (not possible from this repository)
+1. App Store Connect → App Privacy: replace the published answers with the table above. Remove Usage Data, and Third-Party Advertising as a purpose. Earlier versions of this file listed them for AdMob, which the App no longer contains.
+2. Publish the privacy policy above at the Privacy Policy URL **before** releasing this version. The May 2026 text says location is never stored or shared and doesn't mention the alert server or parking rows.
+3. App Store Connect → In-App Purchases: if "Remove Ads" (`com.mattgottfried.parktrac.removeads`) was ever created, remove it from sale. The App has no purchases.
+4. If the age rating or review notes mention ads, take that out.
 
 ---
 
@@ -118,16 +134,6 @@ All "Used for tracking" fields stay No.
 
 ---
 
-## IAP Setup in App Store Connect
-Product Type: Non-Consumable
-Reference Name: Remove Ads
-Product ID: com.mattgottfried.parktrac.removeads
-Price: $2.99 (Tier 3)
-Display Name: Remove Ads
-Description: Removes all ads from ThrillTrack permanently.
-
----
-
 ## Categories
 Primary: Travel
 Secondary: Utilities
@@ -135,7 +141,7 @@ Secondary: Utilities
 ---
 
 ## Pricing
-Free (with $2.99 IAP to remove ads)
+Free, no ads and no in-app purchases
 
 ---
 
@@ -148,7 +154,7 @@ Recommended 5 screens:
 2. Ride detail sheet (tap any ride — shows wait time, predictions, Rode It button)
 3. Smart Planner result (My Day tab → wand icon → pick some rides → Build My Schedule)
 4. Stats view (Stats tab — shows restaurant progress, crowd calendar)
-5. Settings → Unlock section (shows the Remove Ads IAP)
+5. Bucket List (restaurants with ratings)
 
 Size required: 1320 × 2868 px (iPhone 17 Pro Max gives this automatically)
 

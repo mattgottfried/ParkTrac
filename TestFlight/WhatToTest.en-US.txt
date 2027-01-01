@@ -26,3 +26,18 @@ Please check that these still work as before:
 • Settings > Clear Wait-Time History.
 
 If anything still stutters, tell me which screen, what you were doing (scrolling, dragging, switching tabs, opening something), and whether it happened right as the waits refreshed.
+
+
+MORE RELIABLE AND MORE PRIVATE — also in this build. Your saved rides, plans and lists are not changed.
+
+What's new:
+• If something can't be saved (for example, your iPhone is full), ThrillTrack now says so, keeps what you typed and offers Try Again. It used to close the form as if it had worked.
+• Instant Alerts: Settings now says if the alert server is watching only some of your alerts. Your phone checks the rest.
+• "Help Map This Lot" is now off for everyone until you turn it on. It explains what it shares first.
+• Trouble with the recorded wait history can no longer affect your own data.
+
+Please check:
+• Add and change a few things: a purchase, a dining reservation, a plan item, a hotel, a Lightning Lane return. Each should appear once.
+• Turn Instant Alerts off and on, including once in Airplane Mode. It should settle by itself when you're back online.
+• Save a parking spot with Help Map This Lot off: the row guess and everything else should still work.
+• Settings > About says iCloud Sync is on.

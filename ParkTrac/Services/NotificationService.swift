@@ -24,7 +24,20 @@ final class NotificationService {
             alert.isActive = false  // one-shot: deactivate after firing
             fired = true
         }
-        if fired { try? context.save() }
+        if fired { context.saveOrLog("alerts that fired") }
+    }
+
+    /// A Lock Screen or notification button whose save didn't work: there's no screen to say so on.
+    func notifyNotSaved(_ title: String, _ error: any Error, link: DeepLink) {
+        let failure = SaveFailure(title, error, hint: "Open ThrillTrack and try again.")
+        let content = UNMutableNotificationContent()
+        content.interruptionLevel = .timeSensitive
+        content.title = title
+        content.body = failure.message
+        content.sound = .default
+        content.userInfo = [DeepLink.userInfoKey: link.url.absoluteString]
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "not-saved-\(UUID().uuidString)", content: content, trigger: nil))
     }
 
     private func fireNotification(for alert: RideAlert, currentWait: Int, resort: ParkGroup, parkName: String) {

@@ -317,8 +317,14 @@ enum LiveActivityActionHandler {
                 notes: "",
                 wasGoodTimeDeal: GoodTimeService.shared.deal(for: rideId) != nil)
             let context = PersistenceController.container.mainContext
-            context.insert(log)
-            try? context.save()
+            do {
+                try context.insertAndSave(log)
+            } catch {
+                // The timer keeps running, so the button can be tapped again
+                NotificationService.shared.notifyNotSaved(
+                    "\(log.rideName) wasn't logged", error, link: DeepLink.ride(id: rideId))
+                return
+            }
             RideMilestoneService.checkMilestones(rideId: log.rideId, rideName: log.rideName, resort: log.resort, context: context)
         }
         for key in ["activeTimerRideId", "activeTimerStart", "timerRideName", "timerPostedMinutes", "timerResort"] {
@@ -334,8 +340,13 @@ enum LiveActivityActionHandler {
     private static func usedReturn(rideId: String) {
         let context = PersistenceController.container.mainContext
         let items = (try? context.fetch(FetchDescriptor<PlanItem>())) ?? []
-        for item in items where TimerMath.isOpenReturn(item, rideId: rideId) {
-            ReturnTimeLogger.markAccessPassUsed(item, context: context)
+        do {
+            for item in items where TimerMath.isOpenReturn(item, rideId: rideId) {
+                try ReturnTimeLogger.markAccessPassUsed(item, context: context)
+            }
+        } catch {
+            NotificationService.shared.notifyNotSaved("Your return is still open", error, link: .plan)
+            return
         }
         LiveActivityManager.endReturnTime()
     }

@@ -84,6 +84,7 @@ struct AddPlanItemView: View {
     @State private var noteText = ""
     @State private var notes = ""
     @State private var showLocationPicker = false
+    @State private var saveFailure: SaveFailure?
 
     init(resort: String, prefillRide: DisplayRide? = nil, prefillPark: String = "", prefillShow: DisplayShow? = nil,
          day: Date? = nil) {
@@ -195,6 +196,7 @@ struct AddPlanItemView: View {
                 }
             }
             .task(id: selectedRideIds) { await computeBest() }
+            .saveFailureAlert($saveFailure)
             .sheet(isPresented: $showLocationPicker) {
                 let alwaysTrue = Binding<Bool>(get: { true }, set: { _ in })
                 LocationPickerView(resort: resort, category: "Food", selectedPark: $diningPark,
@@ -590,37 +592,42 @@ struct AddPlanItemView: View {
     private func save() {
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         var order = (planItems.map(\.sortOrder).max() ?? 0) + 1
+        var items: [PlanItem] = []
         func insert(title: String, kind: String, rideId: String?, park: String, time: Date?) {
-            context.insert(PlanItem(date: planDate, scheduledTime: time, title: title, kind: kind, rideId: rideId,
-                                    parkName: park, resort: resort, notes: trimmedNotes, sortOrder: order))
+            items.append(PlanItem(date: planDate, scheduledTime: time, title: title, kind: kind, rideId: rideId,
+                                  parkName: park, resort: resort, notes: trimmedNotes, sortOrder: order))
             order += 1
         }
 
-        switch kind {
-        case .ride:
-            for ride in selectedRides {
-                insert(title: ride.name, kind: "ride", rideId: ride.id, park: parkName(ride.parkId), time: plannedTime)
+        do {
+            switch kind {
+            case .ride:
+                for ride in selectedRides {
+                    insert(title: ride.name, kind: "ride", rideId: ride.id, park: parkName(ride.parkId), time: plannedTime)
+                }
+            case .show:
+                if let show = selectedShow {
+                    insert(title: show.name, kind: "show", rideId: nil, park: parkName(show.parkId), time: plannedTime)
+                }
+            case .ll:
+                if let ride = selectedRides.first {
+                    // PlanItem + Live Activity + closing-soon reminder, like every other return
+                    try ReturnTimeLogger.log(passLabel: passName, isOpenEnded: false, rideId: ride.id, rideName: ride.name,
+                                             parkName: parkName(ride.parkId), resort: resort,
+                                             returnStart: llStart, returnEnd: llEnd, context: context)
+                }
+            case .dining:
+                insert(title: diningTitle.trimmingCharacters(in: .whitespaces), kind: "dining", rideId: nil,
+                       park: diningPark, time: diningTime)
+            case .note:
+                insert(title: noteText.trimmingCharacters(in: .whitespacesAndNewlines), kind: "note", rideId: nil,
+                       park: "", time: nil)
             }
-        case .show:
-            if let show = selectedShow {
-                insert(title: show.name, kind: "show", rideId: nil, park: parkName(show.parkId), time: plannedTime)
-            }
-        case .ll:
-            if let ride = selectedRides.first {
-                // PlanItem + Live Activity + closing-soon reminder, like every other return
-                ReturnTimeLogger.log(passLabel: passName, isOpenEnded: false, rideId: ride.id, rideName: ride.name,
-                                     parkName: parkName(ride.parkId), resort: resort,
-                                     returnStart: llStart, returnEnd: llEnd, context: context)
-            }
-        case .dining:
-            insert(title: diningTitle.trimmingCharacters(in: .whitespaces), kind: "dining", rideId: nil,
-                   park: diningPark, time: diningTime)
-        case .note:
-            insert(title: noteText.trimmingCharacters(in: .whitespacesAndNewlines), kind: "note", rideId: nil,
-                   park: "", time: nil)
+            if !items.isEmpty { try context.insertAndSave(items) }
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure(kind == .ll ? "Your return time" : "Your plan", error) { save() }
         }
-        try? context.save()
-        dismiss()
     }
 
     // MARK: Pieces

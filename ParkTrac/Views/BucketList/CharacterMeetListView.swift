@@ -167,6 +167,7 @@ struct CharacterMeetDetailView: View {
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var photoImages: [UIImage]
     @State private var photosChanged = false
+    @State private var saveFailure: SaveFailure?
 
     init(character: CharacterMeet) {
         self.character = character
@@ -235,6 +236,7 @@ struct CharacterMeetDetailView: View {
             .onChange(of: selectedPhotos) { _, newItems in
                 Task { await loadPhotos(from: newItems) }
             }
+            .saveFailureAlert($saveFailure)
         }
     }
 
@@ -257,8 +259,12 @@ struct CharacterMeetDetailView: View {
         if photosChanged {
             character.photoData = photoImages.compactMap { $0.jpegData(compressionQuality: 0.7) }
         }
-        try? context.save()
-        dismiss()
+        do {
+            try RecordSaving.save(context)
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your changes", error) { save() }
+        }
     }
 }
 
@@ -270,6 +276,7 @@ private struct AddCharacterMeetSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
+    @State private var saveFailure: SaveFailure?
     @State private var character = ""
     @State private var park = ""
     @State private var location = ""
@@ -299,6 +306,7 @@ private struct AddCharacterMeetSheet: View {
                         .disabled(character.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .saveFailureAlert($saveFailure)
         }
     }
 
@@ -309,8 +317,11 @@ private struct AddCharacterMeetSheet: View {
             resort: resort,
             location: location.trimmingCharacters(in: .whitespaces)
         )
-        context.insert(meet)
-        try? context.save()
-        dismiss()
+        do {
+            try context.insertAndSave(meet)
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your character", error) { save() }
+        }
     }
 }

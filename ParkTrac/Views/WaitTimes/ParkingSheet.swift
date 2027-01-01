@@ -30,7 +30,8 @@ struct ParkingSheet: View {
     @State private var earlyFix: CLLocation?
     /// "Guessed from the lot map" / "…from saved spots" under the wheel
     @State private var guessNote: String?
-    @AppStorage(ParkingService.shareKey) private var shareLayouts = true
+    @AppStorage(ParkingSharing.consentKey) private var sharingConsent = 0
+    @State private var askToShare = false
     private enum Field { case note, row }
     @FocusState private var focused: Field?
 
@@ -308,12 +309,21 @@ struct ParkingSheet: View {
                         }
                     }
                 }
-                Toggle("Help Map This Lot", isOn: $shareLayouts)
+                Toggle("Help Map This Lot", isOn: Binding(
+                    get: { sharingConsent == ParkingSharing.consentVersion },
+                    // Turning it on asks first; turning it off just does it
+                    set: { on in if on { askToShare = true } else { ParkingSharing.setOn(false) } }))
                     .font(.subheadline)
+                    .alert(ParkingSharing.question, isPresented: $askToShare) {
+                        Button("Share") { ParkingSharing.setOn(true) }
+                        Button("Not Now", role: .cancel) {}
+                    } message: {
+                        Text(ParkingSharing.explanation)
+                    }
             } header: {
                 Text("Where You Parked")
             } footer: {
-                Text("ThrillTrack guesses your section and row from where you're standing — from the lot map where it has one, and from spots saved here before. \"Help Map This Lot\" shares only the section, row and its GPS point (nothing about you) so everyone's guesses get better.")
+                Text("ThrillTrack guesses your section and row from where you're standing — from the lot map where it has one, and from spots saved here before. \"Help Map This Lot\" is off unless you turn it on. It shares the GPS location and row of spots you save, without your name, so everyone's guesses get better.")
             }
         }
 

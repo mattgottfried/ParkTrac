@@ -18,6 +18,7 @@ struct HotelDetailView: View {
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var photoImages: [UIImage] = []
     @State private var photosChanged = false
+    @State private var saveFailure: SaveFailure?
 
     init(hotel: HotelStay) {
         self.hotel = hotel
@@ -109,6 +110,7 @@ struct HotelDetailView: View {
             .onChange(of: selectedPhotos) { _, newItems in
                 Task { await loadPhotos(from: newItems) }
             }
+            .saveFailureAlert($saveFailure)
         }
     }
 
@@ -147,8 +149,12 @@ struct HotelDetailView: View {
         if photosChanged {
             hotel.photoData = photoImages.compactMap { $0.jpegData(compressionQuality: 0.7) }
         }
-        try? context.save()
-        dismiss()
+        do {
+            try RecordSaving.save(context)
+            dismiss()
+        } catch {
+            saveFailure = SaveFailure("Your changes", error) { Task { await save() } }
+        }
     }
 }
 

@@ -296,13 +296,14 @@ struct AddPurchaseView: View {
     @State private var date = Date()
     /// Save tax, tip and full-price items as their own purchase
     @State private var savesExtras = true
-    @State private var saveFailed = false
     @State private var showDuplicate = false
     private var categories: [String] {
         let returnPass = ParkGroup(rawValue: resort)?.returnPassNames.section ?? "Lightning Lane"
         let all = ["Food", "Merchandise", "Tickets", returnPass, "Other"]
         return all.contains(category) ? all : all + [category]
     }
+
+    @State private var saveFailure: SaveFailure?
 
     init(resort: String, prefillNote: String? = nil) {
         self.resort = resort
@@ -397,12 +398,7 @@ struct AddPurchaseView: View {
                         .disabled(value == nil)
                 }
             }
-            .alert("Your purchase wasn't saved", isPresented: $saveFailed) {
-                Button("Try Again") { save(allowDuplicate: true) }
-                Button("Not Now", role: .cancel) {}
-            } message: {
-                Text("What you entered is still here.")
-            }
+            .saveFailureAlert($saveFailure)
             .alert("Already saved?", isPresented: $showDuplicate) {
                 Button("Save Anyway") { save(allowDuplicate: true) }
                 Button("Cancel", role: .cancel) {}
@@ -455,7 +451,7 @@ struct AddPurchaseView: View {
             }
             dismiss()
         } catch {
-            saveFailed = true
+            saveFailure = SaveFailure("Your purchase", error) { save(allowDuplicate: true) }
         }
     }
 }

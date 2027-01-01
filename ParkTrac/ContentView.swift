@@ -32,6 +32,8 @@ struct ContentView: View {
             if PersistenceController.storageMode == .inMemory {
                 StorageWarningBanner()
             }
+            UnsavedChangesBanner()
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             ResortBannerView(appState: appState)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             TodayBlockOutBanner(appState: appState)

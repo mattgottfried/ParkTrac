@@ -12,6 +12,7 @@ struct GuestPickerSheet: View {
     @State private var newHasUniversal = false
     @State private var newHasSeaWorld = false
     @State private var newIsFrequent = true
+    @State private var saveFailure: SaveFailure?
 
     var body: some View {
         NavigationStack {
@@ -122,19 +123,27 @@ struct GuestPickerSheet: View {
             HStack {
                 Button("Cancel") { showAddForm = false }.foregroundStyle(.secondary)
                 Spacer()
-                Button("Add") {
-                    guard !newName.isEmpty else { return }
-                    let g = Guest(name: newName, hasDisneyPass: newHasDisney, hasUniversalPass: newHasUniversal, hasSeaWorldPass: newHasSeaWorld, isFrequent: newIsFrequent)
-                    context.insert(g)
-                    newName = ""; newHasDisney = false; newHasUniversal = false; newHasSeaWorld = false; newIsFrequent = true
-                    showAddForm = false
-                }
-                .disabled(newName.isEmpty)
+                Button("Add") { addGuest() }
+                    .disabled(newName.isEmpty)
             }
         }
         .padding()
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
+        .saveFailureAlert($saveFailure)
+    }
+
+    private func addGuest() {
+        guard !newName.isEmpty else { return }
+        do {
+            try context.insertAndSave(Guest(name: newName, hasDisneyPass: newHasDisney, hasUniversalPass: newHasUniversal,
+                                            hasSeaWorldPass: newHasSeaWorld, isFrequent: newIsFrequent))
+        } catch {
+            saveFailure = SaveFailure(newName, error) { addGuest() }
+            return
+        }
+        newName = ""; newHasDisney = false; newHasUniversal = false; newHasSeaWorld = false; newIsFrequent = true
+        showAddForm = false
     }
 }

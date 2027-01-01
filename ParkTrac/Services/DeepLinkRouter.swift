@@ -202,12 +202,17 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
             let parkName = info[NotificationKeys.parkName] as? String ?? ""
             let postedWait = info[NotificationKeys.postedWait] as? Int
             await MainActor.run {
-                let returnStart = ReturnTimeLogger.logAccessPassNow(
-                    pass, rideId: rideId, rideName: rideName, parkName: parkName,
-                    resort: resort, postedWait: postedWait,
-                    context: PersistenceController.container.mainContext)
-                NotificationService.shared.confirmAccessPassLogged(
-                    passLabel: pass.label, rideName: rideName, returnStart: returnStart)
+                do {
+                    let returnStart = try ReturnTimeLogger.logAccessPassNow(
+                        pass, rideId: rideId, rideName: rideName, parkName: parkName,
+                        resort: resort, postedWait: postedWait,
+                        context: PersistenceController.container.mainContext)
+                    NotificationService.shared.confirmAccessPassLogged(
+                        passLabel: pass.label, rideName: rideName, returnStart: returnStart)
+                } catch {
+                    NotificationService.shared.notifyNotSaved(
+                        "Your \(rideName) return wasn't logged", error, link: .ride(id: rideId))
+                }
             }
 
         case NotificationKeys.loggedLightningLaneAction:
@@ -220,14 +225,19 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
             let resort = (info[NotificationKeys.resort] as? String).flatMap(ParkGroup.init(rawValue:)) ?? .disney
             let passLabel = info[NotificationKeys.passLabel] as? String ?? "Lightning Lane"
             await MainActor.run {
-                ReturnTimeLogger.logLightningLaneNow(
-                    rideId: rideId, rideName: rideName, parkName: parkName,
-                    returnStart: returnStart, returnEnd: returnEnd,
-                    resort: resort, passLabel: passLabel,
-                    context: PersistenceController.container.mainContext)
-                NotificationService.shared.confirmAccessPassLogged(
-                    passLabel: passLabel, rideName: rideName, returnStart: returnStart,
-                    isOpenEnded: false)
+                do {
+                    try ReturnTimeLogger.logLightningLaneNow(
+                        rideId: rideId, rideName: rideName, parkName: parkName,
+                        returnStart: returnStart, returnEnd: returnEnd,
+                        resort: resort, passLabel: passLabel,
+                        context: PersistenceController.container.mainContext)
+                    NotificationService.shared.confirmAccessPassLogged(
+                        passLabel: passLabel, rideName: rideName, returnStart: returnStart,
+                        isOpenEnded: false)
+                } catch {
+                    NotificationService.shared.notifyNotSaved(
+                        "Your \(rideName) return wasn't logged", error, link: .ride(id: rideId))
+                }
             }
 
         default:
