@@ -165,9 +165,11 @@ final class WaitTimeRecorderTests: XCTestCase {
 
     // MARK: Clearing old records
 
-    func testOldRecordsAreClearedOnceTheSaveWorks() async throws {
-        let context = ModelContext(container)
-        let day = 86_400.0
+    private let day = 86_400.0
+
+    /// Waits from 91 and 89 days ago. Breakdowns that ended 95 and 50 days ago, one that started
+    /// before the cutoff and ended after it, and two still open, from 2 days and 12 hours ago.
+    private func addOldRecords() throws {
         func wait(_ daysAgo: Double) -> WaitTimeRecord {
             WaitTimeRecord(rideId: "r", rideName: "R", parkId: "p", recordedAt: start.addingTimeInterval(-daysAgo * day),
                            waitMinutes: 10, status: "OPERATING")
@@ -177,8 +179,25 @@ final class WaitTimeRecorderTests: XCTestCase {
             record.downEnd = hours.map { record.downStart.addingTimeInterval($0 * 3600) }
             return record
         }
-        try context.insertAndSave([wait(91), wait(89), down(95, lasting: 1), down(50, lasting: 1),
-                                   down(2, lasting: nil), down(0.5, lasting: nil)])
+        try ModelContext(container).insertAndSave([
+            wait(91), wait(89), down(95, lasting: 1), down(91, lasting: 48), down(50, lasting: 1),
+            down(2, lasting: nil), down(0.5, lasting: nil)])
+    }
+
+    private func checkOnlyOldRecordsAreGone() throws {
+        XCTAssertEqual(try snapshots(), [start.addingTimeInterval(-89 * day)])
+        XCTAssertEqual(try downtimes().map { $0[0] }, [91, 50, 0.5].map { start.addingTimeInterval(-$0 * day) })
+    }
+
+    /// Called directly, so an error it throws is shown. In the background it's only logged.
+    func testClearingOldRecordsThrowsNothing() throws {
+        try addOldRecords()
+        try WaitTimeRecorder.prune(now: start, context: ModelContext(container))
+        try checkOnlyOldRecordsAreGone()
+    }
+
+    func testOldRecordsAreClearedOnceTheSaveWorks() async throws {
+        try addOldRecords()
 
         try await RecordSaving.$simulatedFailure.withValue(diskFull) {
             XCTAssertThrowsError(try WaitTimeRecorder.prune(now: start, context: ModelContext(container)))
@@ -188,7 +207,6 @@ final class WaitTimeRecorderTests: XCTestCase {
         recorder.record(rides: [], context: container.mainContext, now: start)
         await recorder.waitForPruning()
         XCTAssertEqual(defaults.object(forKey: WaitTimeRecorder.lastPruneKey) as? Date, start)
-        XCTAssertEqual(try snapshots(), [start.addingTimeInterval(-89 * day)])
-        XCTAssertEqual(try downtimes().map { $0[0] }, [start.addingTimeInterval(-50 * day), start.addingTimeInterval(-0.5 * day)])
+        try checkOnlyOldRecordsAreGone()
     }
 }

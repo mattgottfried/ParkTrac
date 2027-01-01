@@ -21,7 +21,7 @@ final class PocketScreenTests: XCTestCase {
         keep(state, \.selectedResort); keep(state, \.hasCompletedOnboarding); keep(state, \.tripBudgets)
         keep(state, \.disneyPassTier); keep(state, \.disneyPassCost); keep(state, \.disneyPassExpiry)
         keep(state, \.universalPassTier); keep(state, \.universalPassCost); keep(state, \.universalPassExpiry); keep(state, \.universalPassEpic)
-        keep(state, \.seaworldPassTier); keep(state, \.raterOneLabel); keep(state, \.raterTwoLabel)
+        keep(state, \.seaworldPassTier); keep(state, \.raterOneName); keep(state, \.raterTwoName)
         keep(preferences, \.layout); keep(preferences, \.hidesAmounts); keep(preferences, \.highContrast)
         keep(preferences, \.showsBar); keep(preferences, \.isBarOpen); keep(preferences, \.setupDone); keep(preferences, \.passColors)
         let ask = UserDefaults.standard.object(forKey: LaunchResort.askKey)
@@ -40,7 +40,7 @@ final class PocketScreenTests: XCTestCase {
         let day = { PocketMath.calendar.date(byAdding: .day, value: $0, to: .now) }
         state.selectedResort = .disney
         state.hasCompletedOnboarding = true
-        state.raterOneLabel = "Alex"; state.raterTwoLabel = "Sam"
+        state.raterOneName = "Alex"; state.raterTwoName = "Sam"
         state.disneyPassTier = .sorcerer; state.disneyPassCost = 1099; state.disneyPassExpiry = day(118)
         state.universalPassTier = .preferred; state.universalPassCost = 749; state.universalPassExpiry = day(22); state.universalPassEpic = true
         state.seaworldPassTier = .none
