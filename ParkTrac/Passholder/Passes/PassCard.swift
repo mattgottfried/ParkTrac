@@ -5,29 +5,30 @@ struct PassCard: View {
     let pass: LedgerPass
     let summary: SavingsSummary
     let holderName: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var resort: ParkGroup { ParkGroup(rawValue: pass.resort) ?? .disney }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
+            SideBySide(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(resort.shortName, systemImage: resort.systemImage).font(.caption.weight(.bold)).foregroundStyle(Theme.gold)
                     Text(pass.tierName).displayFont(23, relativeTo: .title2).foregroundStyle(.white)
                     Text(holderName).font(.subheadline).foregroundStyle(.white.opacity(0.8))
                 }
-                Spacer(minLength: 12)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(Money.headline(summary.totalValue)).figureFont(26, relativeTo: .title).foregroundStyle(.white).monospacedDigit()
+            } trailing: {
+                VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                    Text(Money.headline(summary.totalValue)).figureFont(26, relativeTo: .title).foregroundStyle(.white).monospacedDigit().oneLineFigure()
                     Text("value").font(.caption).foregroundStyle(.white.opacity(0.75))
                 }
             }
             if let recovered = summary.recovered {
                 RecoveryBar(recovered: recovered, track: .white.opacity(0.18), fill: Theme.gold, height: 8)
             }
-            HStack {
+            SideBySide {
                 Text(status).font(.caption.weight(.semibold))
-                Spacer()
+            } trailing: {
                 Text(renewal).font(.caption)
             }
             .foregroundStyle(.white.opacity(0.85))

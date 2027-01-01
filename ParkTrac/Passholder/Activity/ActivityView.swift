@@ -86,11 +86,12 @@ struct ActivityView: View {
                     } description: {
                         Text("Visits, purchases and rides show here as you log them.")
                     } actions: {
-                        Button("Log Something") { LogCenter.shared.open() }.buttonStyle(.borderedProminent)
+                        Button { LogCenter.shared.open() } label: { Text("Log Something").foregroundStyle(Theme.onAccent) }.buttonStyle(.borderedProminent)
                     }
                 }
             }
         }
+        .canvasBackground()
         .background(ActivitySource(items: $items))
         .searchable(text: $filter.search, prompt: "Places and notes")
         .navigationTitle("Activity")
@@ -241,6 +242,7 @@ private struct ActivityFilterSheet: View {
                     Section("Park") { ForEach(parks, id: \.self) { toggle($0, \.parks, title: $0) } }
                 }
             }
+            .canvasBackground()
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -178,6 +178,7 @@ private struct VisitEntryView: View {
             }
             EntryButtons(key: RecordKeys.shared.key(visit)) { isEditing = true }
         }
+        .canvasBackground()
         .navigationTitle("Visit")
         .sheet(isPresented: $isEditing) { EditSheet { VisitLogView(editing: visit, onDone: $0) } }
     }
@@ -257,6 +258,7 @@ private struct PurchaseEntryView: View {
             }
             EntryButtons(key: RecordKeys.shared.key(purchase)) { isEditing = true }
         }
+        .canvasBackground()
         .navigationTitle(purchase.category)
         .sheet(isPresented: $isEditing) {
             EditSheet { done in
@@ -345,6 +347,7 @@ private struct RideEntryView: View {
             if !ride.notes.isEmpty { Section { LabeledContent("Note", value: ride.notes) } }
             EntryButtons(key: RecordKeys.shared.key(ride), canRepeat: false) { isEditing = true }
         }
+        .canvasBackground()
         .navigationTitle("Ride")
         .sheet(isPresented: $isEditing) { EditSheet { RideEditForm(ride: ride, onDone: $0) } }
     }
@@ -379,6 +382,7 @@ private struct RideEditForm: View {
             }
             if let errorText { InlineNotice(text: errorText, kind: .error) }
         }
+        .canvasBackground()
         .navigationTitle("Edit Ride")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) } }
@@ -431,6 +435,7 @@ private struct HotelEntryView: View {
                 }
             }
         }
+        .canvasBackground()
         .navigationTitle("Hotel Stay")
         .sheet(isPresented: $showsHotel) { HotelDetailView(hotel: hotel) }
     }
@@ -462,6 +467,7 @@ private struct ReservationEntryView: View {
                 }
             }
         }
+        .canvasBackground()
         .navigationTitle("Reservation")
     }
 }

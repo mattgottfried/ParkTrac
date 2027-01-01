@@ -35,7 +35,7 @@ struct TodayBlockOutBanner: View {
     var body: some View {
         if !passes.isEmpty {
             Button { showCalendar = true } label: {
-                bannerContent
+                bannerContent.dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $showCalendar) {
@@ -79,7 +79,7 @@ struct TodayBlockOutBanner: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
+        .background(Theme.raised)
     }
 
     /// Aquatica has its own Bronze blockout dates, for passes that include it

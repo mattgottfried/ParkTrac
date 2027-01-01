@@ -49,6 +49,7 @@ struct MilestonesView: View {
                 }
             }
         }
+        .canvasBackground()
         .navigationTitle("Milestones")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { PassholderPrefs.shared.markMilestonesSeen(reached.map(\.id)) }

@@ -25,6 +25,33 @@ extension View {
     }
 }
 
+/// A label with its figure at the far side, or under it once the text is large enough that a figure
+/// would break across lines.
+struct SideBySide<Leading: View, Trailing: View>: View {
+    var alignment: VerticalAlignment = .center
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) { leading; trailing }.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: alignment, spacing: 0) {
+                leading
+                Spacer(minLength: 12)
+                // The label wraps before the figure shrinks
+                trailing.layoutPriority(1)
+            }
+        }
+    }
+}
+
+extension View {
+    /// An amount never breaks across lines: "$53.5" over "1" reads as another number.
+    func oneLineFigure() -> some View { lineLimit(1).minimumScaleFactor(0.5) }
+}
+
 // MARK: - Choices
 
 /// A capsule you can tap, for quick choices. Selected ones also get a checkmark for VoiceOver and
@@ -78,16 +105,17 @@ struct FigureRow: View {
     var isStrong = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        SideBySide(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(isStrong ? .headline : .subheadline)
-                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                if let detail, !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
-            Spacer(minLength: 12)
+        } trailing: {
             Text(value)
                 .figureFont(isStrong ? 20 : 17, weight: isStrong ? .bold : .semibold)
                 .foregroundStyle(valueColor)
                 .monospacedDigit()
+                .oneLineFigure()
                 .contentTransition(.numericText())
         }
         .accessibilityElement(children: .combine)
@@ -128,21 +156,25 @@ struct LedgerRow: View {
     var amount: String? = nil
     var amountDetail: String? = nil
     var amountDetailColor: Color = Theme.gain
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        let isLarge = typeSize.isAccessibilitySize
+        HStack(alignment: isLarge ? .top : .center, spacing: 12) {
             IconBadge(symbol: symbol, tint: tint, size: 36).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                if let amount {
-                    Text(amount).figureFont(16, weight: .semibold).monospacedDigit()
+            SideBySide {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(isLarge ? nil : 2)
+                    if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(isLarge ? nil : 2) }
                 }
-                if let amountDetail {
-                    Text(amountDetail).font(.caption.weight(.semibold)).foregroundStyle(amountDetailColor).monospacedDigit()
+            } trailing: {
+                VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {
+                    if let amount {
+                        Text(amount).figureFont(16, weight: .semibold).monospacedDigit().oneLineFigure()
+                    }
+                    if let amountDetail {
+                        Text(amountDetail).font(.caption.weight(.semibold)).foregroundStyle(amountDetailColor).monospacedDigit().oneLineFigure()
+                    }
                 }
             }
         }

@@ -19,19 +19,23 @@ struct ContentView: View {
         VStack(spacing: 0) {
             if PersistenceController.storageMode == .inMemory {
                 StorageWarningBanner()
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
             UnsavedChangesBanner()
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            TodayBlockOutBanner(appState: appState)
+            TodayBlockOutBanner(appState: appState)   // limits its own text, so its calendar isn't limited too
             ReturnTimeBanner()
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             if appState.activeTimerRideId != nil {
                 WaitTimerBanner(appState: appState)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
 
             MainTabs()
                 .preferredColorScheme(appearance.scheme(for: appState.selectedResort))
                 .tint(Theme.accent)
         }
+        .background(Theme.canvas.ignoresSafeArea())
         .background {
             SavingsFeed(store: .shared)
             LiveUpdates(isLive: router.tab == .home || router.tab == .parks)

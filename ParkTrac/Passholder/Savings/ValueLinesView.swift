@@ -13,7 +13,7 @@ struct ValueLinesView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(Money.text(total)).figureFont(34, relativeTo: .largeTitle).monospacedDigit()
+                    Text(Money.text(total)).figureFont(34, relativeTo: .largeTitle).monospacedDigit().oneLineFigure()
                     Text("\(lines.count) \(lines.count == 1 ? "entry" : "entries")").font(.subheadline).foregroundStyle(.secondary)
                     if let note { Text(note).font(.caption).foregroundStyle(.secondary).padding(.top, 2) }
                 }
@@ -32,6 +32,7 @@ struct ValueLinesView: View {
                 ContentUnavailableView("Nothing Here Yet", systemImage: "tray", description: Text("Entries show here as you log them."))
             }
         }
+        .canvasBackground()
         .navigationTitle(part.title)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: store.book, initial: true) { _, book in
@@ -101,6 +102,7 @@ struct HowValuesWorkView: View {
                 Text("How Your Tickets Are Valued")
             }
         }
+        .canvasBackground()
         .navigationTitle("How It Works")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -173,6 +175,7 @@ struct AdmissionValueView: View {
                 Link(destination: AdmissionPricing.officialURL(resort)) { Label("Check \(resort.shortName) Ticket Prices", systemImage: "safari") }
             }
         }
+        .canvasBackground()
         .navigationTitle("\(resort.shortName) Admission")
         .navigationBarTitleDisplayMode(.inline)
     }

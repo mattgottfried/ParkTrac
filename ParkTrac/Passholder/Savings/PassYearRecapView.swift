@@ -80,10 +80,9 @@ struct PassYearRecapView: View {
                     HStack(spacing: 10) {
                         if let image {
                             ShareLink(item: image, preview: SharePreview(recap.title, image: image)) {
-                                Label("Share Card", systemImage: "photo").frame(maxWidth: .infinity)
+                                Label("Share Card", systemImage: "photo").foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
-                            .foregroundStyle(Theme.accentInk)
                         }
                         ShareLink(item: recap.text(includesMoney: includesMoney)) {
                             Label("Share Text", systemImage: "text.alignleft").frame(maxWidth: .infinity)
