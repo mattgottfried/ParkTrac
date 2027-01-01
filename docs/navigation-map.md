@@ -44,7 +44,7 @@ a sidebar (iPadOS 18 and later).
 | Pass Savings | Stats, Settings, Spending | **Savings** and Savings → Passes |
 | Pass price, tier, expiry, renewing, upgrading, per-person passes | Settings → Annual Passes, Pass Savings | Savings → Passes → a pass; Settings → Annual Passes still works |
 | "Should I upgrade?", pass cost trend, best pass year | Pass Savings | Savings → Passes → a pass; Savings → Pass Years Compared |
-| Logging a visit | Pass Savings → + | Log, Home, or `thrilltrack://log/visit` |
+| Logging a visit | Pass Savings → + | Log, Home, or hold down the app icon → Log a Visit |
 | Logging a purchase | Spending → + | Log, Home, or `thrilltrack://log/dining` |
 | Epic Universe reservations | Settings → Annual Passes | the same; Savings → Passes; My Trips |
 | Pass Offers | not linked from anywhere | Savings → Pass Offers; Savings → Passes |
