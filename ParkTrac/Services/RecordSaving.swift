@@ -22,7 +22,26 @@ enum RecordSaving {
 
     static func save(_ context: ModelContext) throws {
         if let simulatedFailure { throw simulatedFailure }
+        try clearRefusedRecords(context)
         try context.save()
+    }
+
+    /// When a store refuses a save partway (a full disk), it keeps the new records and writes them
+    /// with the next save that works, whatever was done to them here since: deleted, rolled back, or
+    /// being saved again. Trying again would add a second one. Reading makes it let go of them, so
+    /// read from each store this save will write to.
+    fileprivate static func clearRefusedRecords(_ context: ModelContext) throws {
+        var read = Set<ObjectIdentifier>()
+        for record in context.insertedModelsArray + context.changedModelsArray + context.deletedModelsArray
+        where read.insert(ObjectIdentifier(type(of: record))).inserted {
+            try count(record, in: context)
+        }
+    }
+
+    fileprivate static func count<T: PersistentModel>(_ record: T, in context: ModelContext) throws {
+        var one = FetchDescriptor<T>()
+        one.fetchLimit = 1
+        _ = try context.fetchCount(one)
     }
 
     /// For the log and storage details. Domain and code only: an error's text can name files or records.
@@ -33,20 +52,30 @@ enum RecordSaving {
 }
 
 extension ModelContext {
-    /// Adds these records and saves. If that fails, only they are taken back out, so trying again
-    /// can't add them twice; anything else waiting to be saved stays as it is.
-    func insertAndSave(_ records: [any PersistentModel]) throws {
+    /// Adds these records and saves. If that fails they're taken back out, so trying again can't add
+    /// them twice, and anything else that was waiting to be saved is still there.
+    ///
+    /// What's waiting is saved first, on its own, because taking the new records out is a
+    /// `rollback()`, which undoes every other unsaved change too.
+    ///
+    /// - Parameter change: changes to other records that belong in the same save. They're undone
+    ///   with it, so don't make them before calling this.
+    func insertAndSave(_ records: [any PersistentModel], with change: () -> Void = {}) throws {
+        if hasChanges { try RecordSaving.save(self) }
         for record in records { insert(record) }
+        change()
         do {
             try RecordSaving.save(self)
         } catch {
-            for record in records { delete(record) }
+            rollback()
+            // The store lets go of them now, in case the next save is an automatic one
+            for record in records { try? RecordSaving.count(record, in: self) }
             throw error
         }
     }
 
-    func insertAndSave(_ record: any PersistentModel) throws {
-        try insertAndSave([record])
+    func insertAndSave(_ record: any PersistentModel, with change: () -> Void = {}) throws {
+        try insertAndSave([record], with: change)
     }
 
     /// Saves changes already made to records. If that fails they stay waiting, and the app's

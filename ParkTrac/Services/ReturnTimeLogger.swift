@@ -227,19 +227,12 @@ enum ReturnTimeLogger {
     /// If it can't be saved, the return is open again and no ride is logged.
     @MainActor
     static func markAccessPassUsed(_ item: PlanItem, context: ModelContext) throws {
-        let wasDone = item.isDone
-        item.isDone = true
         let rideId = item.kind == "aap" ? item.rideId : nil
         let logs = rideId.map {
             [RideLog(rideId: $0, rideName: item.title, parkId: "", parkName: item.parkName,
                      resort: item.resort, riddenAt: .now)]
         } ?? []
-        do {
-            try context.insertAndSave(logs)
-        } catch {
-            item.isDone = wasDone
-            throw error
-        }
+        try context.insertAndSave(logs) { item.isDone = true }   // one save: both or neither
         guard let rideId else { return }
         RideMilestoneService.checkMilestones(rideId: rideId, rideName: item.title, resort: item.resort, context: context)
     }
