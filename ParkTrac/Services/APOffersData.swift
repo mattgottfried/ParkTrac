@@ -14,12 +14,12 @@ struct APOffer: Identifiable {
 // MARK: - All Offers
 
 let allAPOffers: [APOffer] = [
-    // Disney (the dining and merchandise rates: see PlaceDiscounts)
-    APOffer(id: "disney_photopass",   resort: "Walt Disney World",   tier: "Incredi-Pass",    title: "PhotoPass Memory Maker included",  detail: "Download unlimited photos and videos.",                                              validMonths: []),
-    APOffer(id: "disney_parking",     resort: "Walt Disney World",   tier: "Sorcerer Pass",   title: "Free standard parking",            detail: "Show your AP at the toll plaza.",                                                    validMonths: []),
+    // Disney (the dining and merchandise rates: see PlaceDiscounts). Parking and PhotoPass: Disney's
+    // passholder page, Jan 1, 2027. Early Theme Park Entry isn't here: it's for hotel guests, not passes.
+    APOffer(id: "disney_photopass",   resort: "Walt Disney World",   tier: "Pixie Dust Pass", title: "PhotoPass downloads for $109", detail: "A paid add-on for any pass: unlimited downloads for a year, $109 plus tax. No pass includes it.", validMonths: []),
+    APOffer(id: "disney_parking",     resort: "Walt Disney World",   tier: "Pixie Dust Pass", title: "Free standard parking", detail: "At the theme parks, with every pass. Show it and a photo ID at the parking entrance. Preferred costs the difference.", validMonths: []),
     APOffer(id: "disney_dining_15",   resort: "Walt Disney World",   tier: "Pixie Dust Pass", title: "10% dining discount", detail: "At most table-service restaurants and some counters, the same for every pass. Show your pass before ordering. No alcohol.", validMonths: []),
     APOffer(id: "disney_merch_15",    resort: "Walt Disney World",   tier: "Pixie Dust Pass", title: "Up to 20% off merchandise", detail: "20% at Disney's own shops, the same for every pass. Other companies' shops give less or nothing.", validMonths: []),
-    APOffer(id: "disney_early_entry", resort: "Walt Disney World",   tier: "Pirate Pass",     title: "Early Theme Park Entry",           detail: "Enter any park 30 min before official open.",                                        validMonths: []),
     APOffer(id: "disney_springs_10",  resort: "Walt Disney World",   tier: "Pixie Dust Pass", title: "10% Disney Springs dining", detail: "At many restaurants and counters. A few only at lunch or on weekdays.", validMonths: []),
     // Universal
     // Tier strings are the persisted rawValues (Preferred = Gold, Premier = Platinum since Dec 2026).
@@ -30,7 +30,7 @@ let allAPOffers: [APOffer] = [
     APOffer(id: "universal_dining_15",resort: "Universal Orlando",   tier: "Seasonal Pass", title: "Dining discount", detail: "Parks and CityWalk: Platinum 15%, Gold 10%. CityWalk: Bronze 10%. Listed hotel restaurants: 10% for every pass.", validMonths: []),
     APOffer(id: "universal_merch_10", resort: "Universal Orlando",   tier: "Seasonal Pass", title: "Merchandise discount", detail: "At Universal-owned shops: Platinum 15%, Gold 10%. Bronze gets 10% at CityWalk only, Silver none.", validMonths: []),
     APOffer(id: "universal_ap_days",  resort: "Universal Orlando",   tier: "Power Pass",      title: "AP Appreciation Weekends",         detail: "Special discount weekends throughout the year.",                                     validMonths: [9, 10, 11]),
-    APOffer(id: "universal_hhn",      resort: "Universal Orlando",   tier: "Premier Pass",    title: "Halloween Horror Nights discount", detail: "Discounted HHN event tickets.",                                                      validMonths: [9, 10]),
+    APOffer(id: "universal_hhn",      resort: "Universal Orlando",   tier: "Premier Pass",    title: "One Halloween Horror Nights ticket", detail: "Platinum: one free night, reserved ahead online. Limited, first come, first served.", validMonths: [9, 10]),
     // SeaWorld (seaworld.com/orlando/annual-pass/benefits, Dec 2026)
     APOffer(id: "seaworld_merch",     resort: "SeaWorld Orlando",    tier: "Bronze Pass",     title: "Merchandise discount",             detail: "Bronze 5%, Silver 10%, Gold 20%, Platinum 30%. Exclusions apply.",                  validMonths: []),
     APOffer(id: "seaworld_dining",    resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Dining discount",                  detail: "Silver 5%, Gold 10%, Platinum 15%. Show your pass before ordering.",                validMonths: []),
