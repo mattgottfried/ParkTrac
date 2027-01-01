@@ -1,0 +1,142 @@
+import XCTest
+
+/// The everyday passholder jobs, tapped through on a simulator with made-up records.
+@MainActor
+final class PassholderFlowTests: XCTestCase {
+    override func setUp() async throws { continueAfterFailure = false }
+
+    private func report(_ job: String, _ taps: Int) {
+        XCTContext.runActivity(named: "\(job): \(taps) taps") { _ in }
+        print("TAPS \(job): \(taps)")
+    }
+
+    func testLogAVisitInTwoTaps() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Log")
+        driver.tap(id: "quickLogVisit")
+        XCTAssertTrue(driver.find("savedToast").waitForExistence(timeout: 10), "no confirmation")
+        XCTAssertEqual(driver.taps, 2)
+        report("Log a visit from any tab", driver.taps)
+        // Logged once: the card now offers a second park instead
+        XCTAssertFalse(driver.find("quickLogVisit").exists)
+    }
+
+    func testLogAVisitFromHomeThenUndo() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.tap(id: "quickLogVisit")
+        XCTAssertEqual(driver.taps, 1)
+        report("Log a visit from Home", driver.taps)
+        driver.tap(id: "undoSave")
+        XCTAssertTrue(driver.find("quickLogVisit").waitForExistence(timeout: 10), "undo should offer the visit again")
+    }
+
+    func testLogAPurchase() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Log")
+        driver.tap(id: "log-dining")
+        let amount = driver.app.textFields["amountField"].firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 10))
+        XCTAssertTrue(driver.app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keypad should already be up")
+        amount.typeText("45")
+        driver.expectText(containing: "$50.00")   // 10% off $50 is $45
+        driver.tap(id: "savePurchase")
+        XCTAssertTrue(driver.find("savedToast").waitForExistence(timeout: 10), "no confirmation")
+        driver.expectText(containing: "saved $5.00")
+        XCTAssertEqual(driver.taps, 3, "plus typing the amount")
+        report("Log a dining purchase, plus the amount", driver.taps)
+    }
+
+    func testLogDoesNotLoseYourPlace() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Savings")
+        driver.tap(id: "openPasses")
+        XCTAssertTrue(driver.app.navigationBars["Passes"].waitForExistence(timeout: 10))
+        driver.openTab("Log")
+        driver.tap(id: "cancelLog")
+        XCTAssertTrue(driver.app.navigationBars["Passes"].waitForExistence(timeout: 10), "Log replaced the screen underneath")
+        // And across tabs
+        driver.openTab("Home")
+        driver.openTab("Savings")
+        XCTAssertTrue(driver.app.navigationBars["Passes"].waitForExistence(timeout: 10))
+    }
+
+    func testSavingsOpensToWhatIsBehindIt() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Savings")
+        XCTAssertTrue(driver.find("savingsPeriod").waitForExistence(timeout: 10))
+        driver.tap(id: "savingsHero")
+        driver.expectText(containing: "EPCOT")
+    }
+
+    func testEditAndDeleteAPurchase() {
+        let driver = AppDriver(.typical)
+        driver.launch(link: "thrilltrack://activity")
+        XCTAssertTrue(driver.app.navigationBars["Activity"].waitForExistence(timeout: 15))
+        let row = driver.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Creations Shop'")).firstMatch
+        driver.scroll(to: row)
+        driver.tap(row, "a purchase")
+        driver.tap(id: "editEntry")
+        let amount = driver.app.textFields["amountField"].firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 10))
+        amount.tap()
+        amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "80")
+        driver.tap(id: "savePurchase")
+        driver.expectText(containing: "Purchase updated")
+        let delete = driver.find("deleteEntry")
+        driver.scroll(to: delete)
+        driver.tap(delete, "Delete")
+        XCTAssertTrue(driver.app.navigationBars["Activity"].waitForExistence(timeout: 10), "deleting goes back to the list")
+        XCTAssertTrue(driver.app.buttons["Undo"].waitForExistence(timeout: 10))
+    }
+
+    func testEachPersonHasTheirOwnPass() {
+        let driver = AppDriver(.typical)
+        driver.launch(link: "thrilltrack://passes")
+        driver.tap(id: "pass-Walt Disney World-guest:Sam")
+        XCTAssertTrue(driver.find("passCost").waitForExistence(timeout: 10))
+    }
+
+    func testWithoutAPassHomeStillWorks() {
+        let driver = AppDriver(.empty, pass: false)
+        driver.launch()
+        XCTAssertTrue(driver.find("homeAddPass").waitForExistence(timeout: 15))
+        driver.tap(id: "home-dining")
+        XCTAssertTrue(driver.app.textFields["amountField"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testLinksOpenTheRightPlace() {
+        let driver = AppDriver(.typical)
+        driver.launch(link: "thrilltrack://log/dining")
+        XCTAssertTrue(driver.app.textFields["amountField"].firstMatch.waitForExistence(timeout: 15))
+        driver.tap(id: "cancelLog")
+        driver.app.open(URL(string: "thrilltrack://bucketlist")!)
+        XCTAssertTrue(driver.app.navigationBars["Bucket List"].waitForExistence(timeout: 15))
+    }
+
+    func testSettingsIsOneTapFromEveryTab() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        for name in ["Home", "Savings", "My Trips"] {
+            driver.openTab(name)
+            driver.tap(driver.app.buttons["profileButton"].firstMatch, "profile button on \(name)")
+            XCTAssertTrue(driver.app.navigationBars["Settings"].waitForExistence(timeout: 10), name)
+            driver.tap(driver.app.buttons["Done"].firstMatch, "Done")
+        }
+    }
+
+    /// Nearly three years of records: 400 visits and 2,400 purchases
+    func testLargeHistoryOpens() {
+        let driver = AppDriver(.large)
+        driver.launch()
+        XCTAssertTrue(driver.find("homeSavings").waitForExistence(timeout: 20))
+        let start = Date()
+        driver.openTab("Savings")
+        XCTAssertTrue(driver.find("savingsHero").waitForExistence(timeout: 15))
+        print("TIME Savings with a large history: \(Date().timeIntervalSince(start)) s, including the test's own waiting")
+    }
+}

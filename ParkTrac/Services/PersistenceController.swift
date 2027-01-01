@@ -45,6 +45,13 @@ enum PersistenceController {
     private(set) static var storageMode: StorageMode = .cloud
 
     static let container: ModelContainer = {
+        #if DEBUG && targetEnvironment(simulator)
+        // UI tests and screenshots: made-up records in memory, never the real store
+        if let demo = DemoData.requested {
+            storageMode = .localOnly
+            return demo.makeContainer()
+        }
+        #endif
         let userSchema = Schema(userModels)
         let telemetrySchema = Schema(telemetryModels)
         let fullSchema = Schema(userModels + telemetryModels)

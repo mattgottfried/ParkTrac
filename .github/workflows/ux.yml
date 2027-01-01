@@ -1,12 +1,15 @@
-# Quick check for the passholder UX branch: does every file compile? Minutes instead of a full
-# build. The full build and unit tests run in ios.yml.
-name: UX quick compile
+# For the passholder UX branch. Every push gets a quick check that the app's own code compiles.
+# A commit message with [ui] also taps through the app and takes screenshots on four screen
+# sizes, with made-up records in memory. The full build and unit tests are in ios.yml.
+name: UX checks
 
 on:
   push:
     branches: [feature/passholder-ux]
     paths:
       - "ParkTrac/**"
+      - "ParkTracUITests/**"
+      - "TrillTrackWidget/**"
       - ".github/workflows/ux.yml"
 
 permissions:
@@ -36,3 +39,91 @@ jobs:
           echo "--- warnings in the new code"
           sed "s|$PWD/||" check.log | grep -E "^ParkTrac/(Passholder|ContentView).*warning" | sort -u | head -60
           [ -z "$failed" ] || { grep -c "error:" check.log; tail -5 check.log; exit 1; }
+
+  ui-build:
+    if: contains(github.event.head_commit.message, '[ui]')
+    needs: typecheck
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ParkTrac.xcodeproj -scheme ParkTracUITests \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > build.log 2>&1 \
+            || { grep -E "error:|fatal error|BUILD|The following" build.log | sort -u | head -80; exit 1; }
+          tar -czf products.tgz -C build/Build/Products .
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ui-products
+          path: products.tgz
+          retention-days: 2
+
+  ui-test:
+    needs: ui-build
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: compact, device: "iPhone SE (3rd generation)|iPhone 17e|iPhone 16e", tests: "ScreenshotTests" }
+          - { name: standard, device: "iPhone 17|iPhone 16", tests: "PassholderFlowTests AccessibilityAuditTests" }
+          - { name: large, device: "iPhone 17 Pro Max|iPhone 16 Pro Max", tests: "ScreenshotTests" }
+          - { name: ipad, device: "iPad Air 11-inch|iPad Pro 11-inch|iPad", tests: "ScreenshotTests" }
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ui-products
+
+      - name: Test
+        env:
+          WANTED: ${{ matrix.device }}
+          TESTS: ${{ matrix.tests }}
+        run: |
+          mkdir products && tar -xzf products.tgz -C products
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, os, re, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              if m: found += [((int(m[1]), int(m[2])), d["name"], d["udid"]) for d in devices]
+          for want in os.environ["WANTED"].split("|"):
+              hits = sorted(d for d in found if d[1] == want or (want.startswith("iPad") and d[1].startswith(want)))
+              if hits:
+                  print(hits[-1][1], hits[-1][0], file=sys.stderr); print(hits[-1][2]); break
+          else: sys.exit("none of " + os.environ["WANTED"] + " in " + str(sorted({d[1] for d in found})))')
+          xcrun simctl boot "$udid" || true
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          only=""; for t in $TESTS; do only="$only -only-testing:ParkTracUITests/$t"; done
+          xcodebuild test-without-building -xctestrun "$(ls products/*.xctestrun | head -1)" \
+            -destination "platform=iOS Simulator,id=$udid" -resultBundlePath UI.xcresult $only > ui.log 2>&1 || failed=1
+          grep -E "TAPS|TIME|AUDIT|error:|Test Case.*(passed|failed)|crash" ui.log | sort -u | head -150
+          xcrun xcresulttool export attachments --path UI.xcresult --output-path shots > /dev/null || true
+          python3 - <<'PY'
+          import json, os, re
+          os.makedirs("named", exist_ok=True)
+          for test in json.load(open("shots/manifest.json")) if os.path.exists("shots/manifest.json") else []:
+              for a in test["attachments"]:
+                  name = re.sub(r"_\d+_[0-9A-F-]{36}", "", a["suggestedHumanReadableName"])
+                  os.rename("shots/" + a["exportedFileName"], "named/" + name)
+          PY
+          cd named && for f in *.png *.jpeg *.heic; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 60 -Z 1400 "$f" --out "${f%.*}.jpg" > /dev/null && [ "${f##*.}" != jpg ] && rm "$f"; done
+          ls | head -60
+          exit ${failed:-0}
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: screens-${{ matrix.name }}
+          path: |
+            named
+            ui.log
+          retention-days: 14
