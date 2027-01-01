@@ -77,9 +77,12 @@ final class PocketFlowTests: XCTestCase {
         let row = driver.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Creations Shop' AND label CONTAINS '$'")).firstMatch
         driver.scroll(to: row)
         driver.tap(row, "a purchase")
+        // Its page first; Edit is in the entry's menu
+        driver.tap(driver.app.buttons["Actions for Creations Shop"].firstMatch, "the purchase's menu")
+        driver.tap(driver.app.buttons["Edit"].firstMatch, "Edit")
         XCTAssertTrue(driver.find("savePurchase").waitForExistence(timeout: 15), "the purchase should open to edit")
         driver.tap(driver.app.buttons["Cancel"].firstMatch, "Cancel")
-        XCTAssertTrue(title(driver, "Search").waitForExistence(timeout: 10), "canceling goes back to the search")
+        XCTAssertTrue(title(driver, "Purchase").waitForExistence(timeout: 10), "canceling goes back to the purchase")
     }
 
     func testPassPageFromTheWallet() {

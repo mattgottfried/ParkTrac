@@ -26,6 +26,11 @@ final class PocketScreenTests: XCTestCase {
         keep(preferences, \.showsBar); keep(preferences, \.isBarOpen); keep(preferences, \.setupDone); keep(preferences, \.passColors)
         let ask = UserDefaults.standard.object(forKey: LaunchResort.askKey)
         restore.append { UserDefaults.standard.set(ask, forKey: LaunchResort.askKey) }
+        // The made-up visit in `testDayBar…` mustn't be there the next time the app opens
+        for key in ["pocketArrivals", "pocketEnds"] {
+            let saved = UserDefaults.standard.object(forKey: key)
+            restore.append { UserDefaults.standard.set(saved, forKey: key) }
+        }
     }
 
     override func tearDown() async throws {
