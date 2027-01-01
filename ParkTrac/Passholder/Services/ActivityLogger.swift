@@ -112,6 +112,7 @@ enum ActivityLogger {
         model.passHolder = PassHolders.store(draft.holder)
         model.isRefund = draft.isRefund
         model.receiptData = draft.receipt
+        model.hasReceipt = draft.receipt != nil
         model.entryId = draft.entryId
     }
 
@@ -222,7 +223,7 @@ struct PurchaseSnapshot {
         m.amount = amount; m.category = category; m.date = date; m.resort = resort; m.park = park; m.note = note; m.memo = memo
         m.isAPEligible = eligible; m.passHolder = holder; m.listAmount = list; m.discountAmount = discount; m.discountRate = rate
         m.discountBasis = basis; m.taxAmount = tax; m.tipAmount = tip; m.ineligibleAmount = ineligible; m.passTierRaw = tier
-        m.isRefund = refund; m.receiptData = receipt
+        m.isRefund = refund; m.receiptData = receipt; m.hasReceipt = receipt != nil
     }
 }
 

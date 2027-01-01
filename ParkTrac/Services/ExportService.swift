@@ -54,13 +54,18 @@ enum DataExport {
     }
 
     static func purchases(_ purchases: [PurchaseLog]) -> CSVFile {
-        let rows = purchases.sorted { $0.date < $1.date }.map { p in
-            [CSV.timestamp.string(from: p.date), p.resort, p.category,
-             String(format: "%.2f", p.amount), p.note]
+        // New columns go at the end, so a spreadsheet built on an older export still lines up
+        let rows = purchases.sorted { $0.date < $1.date }.map { p -> [String] in
+            func money(_ value: Double?) -> String { value.map { String(format: "%.2f", $0) } ?? "" }
+            let discount = ["confirmed": "Confirmed", "suggested": "Estimated", "none": "None"][p.discountBasis] ?? ""
+            return [CSV.timestamp.string(from: p.date), p.resort, p.category, money(p.amount), p.note,
+                    p.park, money(p.listAmount), money(p.discountAmount), discount, money(p.taxAmount), money(p.tipAmount),
+                    money(p.ineligibleAmount), p.passHolder.replacingOccurrences(of: "guest:", with: ""), p.memo]
         }
         return CSVFile(
             fileName: "ThrillTrack Spending.csv",
-            text: CSV.make(header: ["Date", "Resort", "Category", "Amount", "Note"], rows: rows))
+            text: CSV.make(header: ["Date", "Resort", "Category", "Amount", "Note", "Park", "Before Discount", "Discount",
+                                    "Discount Status", "Tax", "Tip", "Not Eligible", "Pass Used", "Your Note"], rows: rows))
     }
 
     /// Ratings, visited status, notes and any CLOSED flag — everything but the photos

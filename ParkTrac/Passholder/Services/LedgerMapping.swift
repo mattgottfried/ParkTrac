@@ -8,14 +8,19 @@ import SwiftData
 final class RecordKeys {
     static let shared = RecordKeys()
     private var keys: [PersistentIdentifier: String] = [:]
+    private var identifiers: [String: PersistentIdentifier] = [:]
 
     func key(_ model: some PersistentModel) -> String {
         let id = model.persistentModelID
         if let key = keys[id] { return key }
         let key = "r\(keys.count)"
         keys[id] = key
+        identifiers[key] = id
         return key
     }
+
+    /// Back to the record a ledger line came from
+    func identifier(for key: String) -> PersistentIdentifier? { identifiers[key] }
 }
 
 // MARK: - People
@@ -63,7 +68,7 @@ enum PassBook {
                 return PassDetails(tierRaw: appState.seaworldPassTier.rawValue, cost: appState.seaworldPassCost, expiry: appState.seaworldPassExpiry)
             }
         }
-        guard let g = guests.first(where: { PassHolders.guestKey($0.name) == holder }) else { return nil }
+        guard let g = guests.first(where: { PassHolders.guestKey($0.name) == holder }), g.hasPass(at: resort) else { return nil }
         switch resort {
         case .disney:
             return PassDetails(tierRaw: g.disneyPassTier, cost: g.disneyPassCost, expiry: g.disneyPassExpiry)
@@ -157,6 +162,8 @@ extension PurchaseLog {
 /// total on Home, Savings or Activity can't disagree with another one.
 @Observable
 final class SavingsStore {
+    static let shared = SavingsStore()
+
     private(set) var book = SavingsBook()
     private(set) var people: [PassPerson] = []
     private(set) var isLoaded = false

@@ -34,6 +34,8 @@ import SwiftData
     /// Money back: `amount`, `listAmount` and `discountAmount` are negative
     var isRefund: Bool = false
     /// Photo of the receipt
+    /// Kept beside the photo so lists needn't load it to know it's there
+    var hasReceipt: Bool = false
     @Attribute(.externalStorage) var receiptData: Data? = nil
     /// Made once per form, so retrying a failed save can't add a second record
     var entryId: String = ""

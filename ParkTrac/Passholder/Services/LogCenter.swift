@@ -74,7 +74,7 @@ enum LogAction: String, Codable, CaseIterable, Identifiable {
 }
 
 /// A request to open Quick Log, or one of its forms directly.
-struct LogRequest: Identifiable, Equatable {
+struct LogRequest: Identifiable, Hashable {
     let id = UUID()
     /// nil = the Quick Log menu
     var action: LogAction?
@@ -115,6 +115,8 @@ final class LogCenter {
         undoAction = undo
         let detail = PersistenceController.storageMode == .inMemory ? "Kept for this session only — storage is unavailable" : detail
         withAnimation(.spring(duration: 0.35)) { saved = Saved(title: title, detail: detail, again: again) }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        AccessibilityNotification.Announcement("\(title). \(detail)").post()
         timeout?.cancel()
         timeout = Task { @MainActor [weak self] in
             // VoiceOver needs longer to reach the buttons

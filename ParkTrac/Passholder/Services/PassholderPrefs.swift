@@ -15,7 +15,6 @@ final class PassholderPrefs {
         static let favorites = "favoritePlaces"
         static let home = "homeLayout"
         static let pinned = "pinnedLogActions"
-        static let confirm = "discountsConfirmedByDefault"
         static let holders = "lastVisitHolders"
         static let seenMilestones = "seenMilestones"
     }
@@ -26,7 +25,6 @@ final class PassholderPrefs {
         favorites = (cloud.array(forKey: Key.favorites) ?? local.array(forKey: Key.favorites)) as? [String] ?? []
         home = local.data(forKey: Key.home).map(HomeLayout.decode) ?? HomeLayout()
         pinned = (local.stringArray(forKey: Key.pinned) ?? []).compactMap(LogAction.init(rawValue:))
-        confirmsDiscounts = local.bool(forKey: Key.confirm)
         lastHolders = local.dictionary(forKey: Key.holders) as? [String: [String]] ?? [:]
         seenMilestones = Set(local.stringArray(forKey: Key.seenMilestones) ?? [])
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
@@ -81,11 +79,6 @@ final class PassholderPrefs {
         local.set(pinned.map(\.rawValue), forKey: Key.pinned)
     }
     var orderedActions: [LogAction] { pinned + LogAction.allCases.filter { !pinned.contains($0) } }
-
-    /// Remembers whether you check discounts against the receipt
-    var confirmsDiscounts: Bool {
-        didSet { if confirmsDiscounts != oldValue { local.set(confirmsDiscounts, forKey: Key.confirm) } }
-    }
 
     /// Who came last time, by resort raw value
     private(set) var lastHolders: [String: [String]]

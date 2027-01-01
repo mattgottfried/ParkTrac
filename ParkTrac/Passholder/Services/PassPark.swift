@@ -80,6 +80,8 @@ struct AdmissionQuote: Equatable {
         case gate
         /// The season's usual price, for dates past the table
         case estimate
+        /// The price recorded when the visit was logged
+        case saved
     }
     let amount: Decimal
     let source: Source
@@ -90,6 +92,7 @@ struct AdmissionQuote: Equatable {
         case .table:    return "Published single-day price for this date"
         case .gate:     return "Front-gate price — online tickets usually cost much less"
         case .estimate: return "Usual price for the season — no published price for this date"
+        case .saved:    return "Single-day price when this visit was logged"
         }
     }
 }

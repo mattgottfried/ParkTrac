@@ -54,3 +54,36 @@ enum DiscountRules {
 
     static let outdoorCart = "Outdoor Cart / Quick Grab"
 }
+
+// MARK: - Suggestions
+
+/// The discount a purchase form starts with, and why.
+struct DiscountSuggestion: Equatable {
+    /// 0…1
+    let rate: Decimal
+    let reason: String
+}
+
+extension DiscountRules {
+    static func suggestion(resort: ParkGroup, tierRaw: String, category: String, location: String, park: String) -> DiscountSuggestion {
+        let tier = PassDetails.tierName(tierRaw, resort: resort)
+        guard !tierRaw.isEmpty, tierRaw != "None" else { return DiscountSuggestion(rate: 0, reason: "No pass set up here") }
+        let usual = rate(resort: resort, tierRaw: tierRaw, category: category)
+        guard usual > 0 else {
+            return DiscountSuggestion(rate: 0, reason: "No usual \(tier) discount on this — enter one if your receipt shows it")
+        }
+        let percent = Money.percent(usual)
+        switch isEligible(location: location, park: park, category: category, resort: resort.rawValue) {
+        case true?:
+            return DiscountSuggestion(rate: usual, reason: "\(tier) usually gets \(percent) here")
+        case false?:
+            return DiscountSuggestion(rate: 0, reason: "The pass discount usually doesn't apply here")
+        case nil:
+            // Most Disney meals are quick service, which has no discount, so don't assume one
+            if resort == .disney, category == SpendCategory.food {
+                return DiscountSuggestion(rate: 0, reason: "\(percent) at most table-service restaurants — pick the restaurant or the percentage")
+            }
+            return DiscountSuggestion(rate: usual, reason: "\(tier) usually gets \(percent) — some places don't take it")
+        }
+    }
+}

@@ -46,7 +46,7 @@ struct ActivityItem: Equatable, Identifiable, Hashable {
 }
 
 /// What the timeline is narrowed to. An empty set means everything.
-struct ActivityFilter: Equatable {
+struct ActivityFilter: Hashable {
     var kinds: Set<ActivityItem.Kind> = []
     var resorts: Set<String> = []
     var parks: Set<String> = []

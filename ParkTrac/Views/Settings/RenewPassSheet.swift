@@ -16,13 +16,15 @@ struct RenewPassSheet: View {
     var isUpgrade: Bool = false
     /// Upgrades that restart the pass at 12 months (Universal). Otherwise the old expiry stays.
     var upgradeRestartsYear: Bool = true
-    let onRenew: (_ newCost: Double, _ newExpiry: Date, _ newTierRaw: String, _ epic: Bool?) -> Void
+    /// Throw when the old pass year couldn't be saved: the sheet stays open and says so.
+    let onRenew: (_ newCost: Double, _ newExpiry: Date, _ newTierRaw: String, _ epic: Bool?) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var costText = ""
     @State private var expiry = Date()
     @State private var tierRaw = ""
     @State private var epic = false
+    @State private var saveFailed = false
 
     var body: some View {
         NavigationStack {
@@ -60,10 +62,7 @@ struct RenewPassSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        onRenew(Double(costText) ?? 0, expiry, tierRaw, epicChoice == nil ? nil : epic)
-                        dismiss()
-                    }
+                    Button("Save") { save() }
                     .fontWeight(.semibold)
                     .disabled(Double(costText) == nil || tierRaw.isEmpty)
                 }
@@ -77,5 +76,20 @@ struct RenewPassSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .alert("Your pass wasn't saved", isPresented: $saveFailed) {
+            Button("Try Again") { save() }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("What you entered is still here.")
+        }
+    }
+
+    private func save() {
+        do {
+            try onRenew(Double(costText) ?? 0, expiry, tierRaw, epicChoice == nil ? nil : epic)
+            dismiss()
+        } catch {
+            saveFailed = true
+        }
     }
 }

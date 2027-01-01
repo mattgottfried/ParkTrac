@@ -20,6 +20,8 @@ struct PurchaseDraft: Equatable {
     var isSuggestedRate = true
     /// You checked the suggested discount against the receipt
     var isConfirmed = false
+    /// The discount is what you would otherwise have paid (parking), not a line on a receipt
+    var isComparison = false
     var tax: Decimal = 0
     var tip: Decimal = 0
     var ineligible: Decimal = 0
@@ -46,12 +48,14 @@ struct PurchaseDraft: Equatable {
     /// you say it matches.
     var basis: DiscountBasis {
         guard breakdown.discount > 0 else { return .none }
+        if isComparison { return .suggested }
         return method == .exact || isConfirmed ? .confirmed : .suggested
     }
 
     /// An amount typed as a total can't be less than the tax, tip and other items inside it
     var problem: String? {
-        if amount <= 0 { return "Enter an amount" }
+        // Nothing paid is fine when the whole price came off
+        if amount <= 0, !(method == .exact && exactDiscount > 0) { return "Enter an amount" }
         if amountIsTotal, method != .before, tax + tip + ineligible > amount { return "Tax, tip and other items are more than the total" }
         return nil
     }
@@ -76,7 +80,7 @@ struct SavingDraft: Equatable {
 }
 
 /// What the Home Screen quick log starts from: everything a form can be opened with.
-struct LogPrefill: Equatable {
+struct LogPrefill: Hashable {
     var resort: String?
     var park: String?
     var location: String?
@@ -85,4 +89,5 @@ struct LogPrefill: Equatable {
     var holder: String?
     var memo: String?
     var date: Date?
+    var isRefund = false
 }
