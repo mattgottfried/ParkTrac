@@ -1,0 +1,31 @@
+# For the passholder tools branch. Every push gets a quick check that the app and its unit tests
+# compile, in a couple of minutes. The full build and test run is in ios.yml.
+name: Passholder tools checks
+
+on:
+  push:
+    branches: [codex/passholder-tools]
+    paths:
+      - "ParkTrac/**"
+      - "ParkTracTests/**"
+      - "docs/passholder-integration/**"
+      - ".github/workflows/passholder-tools.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: passholder-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Type-check the app and its tests
+        run: bash .github/scripts/typecheck.sh
