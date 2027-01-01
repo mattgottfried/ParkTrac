@@ -46,7 +46,7 @@ extension HotelStay {
     /// Only stays with a date: a hotel you ticked off without one has nowhere to go on a timeline
     var activityItem: ActivityItem? {
         guard isVisited, let checkIn else { return nil }
-        let nights = nightsStayed
+        let nights = nightsStayed ?? 0
         return ActivityItem(id: RecordKeys.shared.key(self), kind: .hotel, date: checkIn, resort: resort, title: hotelName,
                             subtitle: nights > 0 ? "\(nights) night\(nights == 1 ? "" : "s")" : "Hotel stay", note: notes)
     }

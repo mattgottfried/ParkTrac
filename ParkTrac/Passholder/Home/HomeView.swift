@@ -287,6 +287,8 @@ private struct HomeUpcoming: View {
         let countdown = TripService.shared.countdownText
         let todayKey = EpicDay.key(.now)
         let epic = EpicReservationService.shared.reservations.filter { $0.day >= todayKey }.min { $0.day < $1.day }
+        // The query's "now" is when the app opened; drop what has passed since
+        let reservations = reservations.filter { $0.date > .now }
         let hasPlan = ItineraryService.shared.active(for: appState.selectedResort) != nil
         if hasPlan { NextUpCard(resort: appState.selectedResort) }
         if countdown != nil || epic != nil || !reservations.isEmpty {

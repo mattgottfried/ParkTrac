@@ -410,7 +410,9 @@ private struct HotelEntryView: View {
     var body: some View {
         List {
             EntryHeader(title: hotel.hotelName, date: hotel.checkIn ?? .now, detail: hotel.tier,
-                        amount: "\(hotel.nightsStayed)", amountLabel: hotel.nightsStayed == 1 ? "night" : "nights")
+                        // No check-out date, no number of nights
+                        amount: hotel.nightsStayed.map { "\($0)" } ?? "Hotel stay",
+                        amountLabel: hotel.nightsStayed.map { $0 == 1 ? "night" : "nights" } ?? "")
             Section {
                 if let out = hotel.checkOut { LabeledContent("Checked Out", value: out.formatted(date: .long, time: .omitted)) }
                 if !hotel.notes.isEmpty { LabeledContent("Note", value: hotel.notes) }
