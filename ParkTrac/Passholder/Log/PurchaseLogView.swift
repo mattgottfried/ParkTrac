@@ -60,7 +60,7 @@ extension PurchaseDraft {
     }
 
     func suggestion(_ resort: ParkGroup) -> DiscountSuggestion {
-        DiscountRules.suggestion(resort: resort, tierRaw: tierRaw, category: category, location: location, park: park)
+        DiscountRules.suggestion(resort: resort, tierRaw: tierRaw, category: category, location: location, park: park, date: date)
     }
 }
 

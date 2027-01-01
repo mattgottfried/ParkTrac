@@ -243,6 +243,9 @@ final class ActivityLoggerTests: XCTestCase {
         XCTAssertEqual(DiscountRules.rate(resort: .disney, tierRaw: "Sorcerer Pass", category: SpendCategory.parking), 0)
         XCTAssertNil(DiscountRules.isEligible(location: "My own place", park: "", category: SpendCategory.food, resort: ParkGroup.disney.rawValue))
         XCTAssertEqual(DiscountRules.isEligible(location: DiscountRules.outdoorCart, park: "EPCOT", category: SpendCategory.food,
-                                                resort: ParkGroup.universal.rawValue), false)
+                                                resort: ParkGroup.disney.rawValue), false)
+        // Universal's list includes its carts
+        XCTAssertEqual(DiscountRules.isEligible(location: DiscountRules.outdoorCart, park: "Islands of Adventure",
+                                                category: SpendCategory.food, resort: ParkGroup.universal.rawValue), true)
     }
 }

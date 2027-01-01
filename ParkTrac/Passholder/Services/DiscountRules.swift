@@ -1,8 +1,8 @@
 import Foundation
 
-/// Which discount a pass usually gets, where. One place for the rules the purchase form, the
-/// location picker and the ledger all use. These are the *usual* rates, so anything worked out
-/// from them is a suggestion until it's checked against the receipt.
+/// Which discount a pass gets, where. One place for the rules the purchase form, the location
+/// picker and the ledger all use. `rate` is a pass's *usual* rate; `PlaceDiscounts` has what each
+/// place really gives. Either way it's a suggestion until it's checked against the receipt.
 enum DiscountRules {
     /// 0…1
     static func rate(resort: ParkGroup, tierRaw: String, category: String) -> Decimal {
@@ -27,29 +27,16 @@ enum DiscountRules {
         return Decimal(Int((value * 1000).rounded())) / 1000
     }
 
-    /// Does a place usually take the pass discount? nil = it isn't on the app's lists, so ask.
-    ///
-    /// Universal: everywhere Universal runs, including CityWalk. Disney food: table service and
-    /// character dining only. Disney merchandise: every listed shop. SeaWorld publishes no list of
-    /// exceptions, so only its outside brands are left out.
+    /// Does a place take the pass discount? nil = the parks' lists don't say, so ask.
+    /// Place by place at Disney and Universal (`PlaceDiscounts`). SeaWorld publishes no list, so
+    /// only its outside brands are left out, and Discovery Cove, where it shows no such discount.
     static func isEligible(location: String, park: String, category: String, resort: String) -> Bool? {
-        guard !location.isEmpty else { return nil }
+        guard !location.isEmpty, let group = ParkGroup(rawValue: resort) else { return location.isEmpty ? nil : false }
+        guard [SpendCategory.food, SpendCategory.merchandise].contains(category) else { return false }
+        if let place = PlaceDiscounts.find(location: location, park: park, category: category, resort: group) { return place.isGiven }
+        guard group == .seaworld else { return nil }
         if location == outdoorCart { return false }
-        switch ParkGroup(rawValue: resort) {
-        case .universal:
-            return true
-        case .seaworld:
-            return !["Chick-fil-A", "Rita's Italian Ice", "Build-A-Bear Workshop"].contains(location)
-        case .disney:
-            if category == SpendCategory.merchandise { return true }
-            guard category == SpendCategory.food else { return false }
-            guard let seed = allSeedRestaurants.first(where: {
-                $0.name == location && $0.resort == resort && (park.isEmpty || $0.park == park)
-            }) else { return nil }
-            return seed.category == "Table Service" || seed.category == "Character Dining"
-        case nil:
-            return false
-        }
+        return park.contains("Discovery Cove") ? nil : true
     }
 
     static let outdoorCart = "Outdoor Cart / Quick Grab"
@@ -65,25 +52,48 @@ struct DiscountSuggestion: Equatable {
 }
 
 extension DiscountRules {
-    static func suggestion(resort: ParkGroup, tierRaw: String, category: String, location: String, park: String) -> DiscountSuggestion {
+    static func suggestion(resort: ParkGroup, tierRaw: String, category: String, location: String, park: String,
+                           date: Date = .now) -> DiscountSuggestion {
         let tier = PassDetails.tierName(tierRaw, resort: resort)
         guard !tierRaw.isEmpty, tierRaw != "None" else { return DiscountSuggestion(rate: 0, reason: "No pass set up here") }
+        if let place = PlaceDiscounts.find(location: location, park: park, category: category, resort: resort) {
+            return suggestion(at: place, tier: tier, tierRaw: tierRaw, date: date)
+        }
         let usual = rate(resort: resort, tierRaw: tierRaw, category: category)
+        let percent = Money.percent(usual)
+        let isShop = category == SpendCategory.merchandise
+        if !location.isEmpty, isShop || category == SpendCategory.food {
+            switch resort {
+            case .disney where isShop:
+                return DiscountSuggestion(rate: usual, reason: "\(percent) at Disney's own shops, but this one isn't on its list — check your receipt")
+            case .disney, .universal:
+                return DiscountSuggestion(rate: 0, reason: "Not on \(resort.shortName)'s discount list — enter one if your receipt shows it")
+            case .seaworld where location == outdoorCart || park.contains("Discovery Cove"):
+                return DiscountSuggestion(rate: 0, reason: "SeaWorld doesn't list a discount here — enter one if your receipt shows it")
+            case .seaworld:
+                break
+            }
+        }
         guard usual > 0 else {
             return DiscountSuggestion(rate: 0, reason: "No usual \(tier) discount on this — enter one if your receipt shows it")
         }
-        let percent = Money.percent(usual)
-        switch isEligible(location: location, park: park, category: category, resort: resort.rawValue) {
-        case true?:
-            return DiscountSuggestion(rate: usual, reason: "\(tier) usually gets \(percent) here")
-        case false?:
-            return DiscountSuggestion(rate: 0, reason: "The pass discount usually doesn't apply here")
-        case nil:
-            // Most Disney meals are quick service, which has no discount, so don't assume one
-            if resort == .disney, category == SpendCategory.food {
-                return DiscountSuggestion(rate: 0, reason: "\(percent) at most table-service restaurants — pick the restaurant or the percentage")
-            }
-            return DiscountSuggestion(rate: usual, reason: "\(tier) usually gets \(percent) — some places don't take it")
+        // Most Disney meals are quick service, which has no discount, so don't assume one
+        if resort == .disney, !isShop {
+            return DiscountSuggestion(rate: 0, reason: "\(percent) at most table-service restaurants — pick the restaurant or the percentage")
         }
+        return DiscountSuggestion(rate: usual, reason: "\(tier) usually gets \(percent) — some places don't take it")
+    }
+
+    private static func suggestion(at place: PlaceDiscount, tier: String, tierRaw: String, date: Date) -> DiscountSuggestion {
+        let rate = place.rate(tierRaw: tierRaw)
+        guard rate > 0 else {
+            return DiscountSuggestion(rate: 0, reason: place.isGiven ? "\(tier) gets no discount here" : "No pass discount here")
+        }
+        let percent = Money.percent(rate)
+        if let hours = place.hours, !hours.contains(date) {
+            return DiscountSuggestion(rate: 0, reason: "\(percent) here only \(hours.label)")
+        }
+        let terms = [place.hours?.label ?? "", place.limit].filter { !$0.isEmpty }.joined(separator: ", ")
+        return DiscountSuggestion(rate: rate, reason: "\(tier) gets \(percent) here" + (terms.isEmpty ? "" : ", \(terms)"))
     }
 }

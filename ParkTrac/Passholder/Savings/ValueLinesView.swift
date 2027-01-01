@@ -78,7 +78,7 @@ struct HowValuesWorkView: View {
         List {
             Section {
                 definition("Confirmed Discounts", "Money taken off something you bought, that you checked against the receipt.", "checkmark.seal.fill")
-                definition("Estimated Benefits", "What admission and parking would have cost, and discounts worked out from your pass's usual rate. Real value, but not money off a receipt.", "questionmark.circle")
+                definition("Estimated Benefits", "What admission and parking would have cost, and discounts suggested for the place you picked. Real value, but not money off a receipt.", "questionmark.circle")
                 definition("Total Pass Value", "Confirmed discounts plus estimated benefits.", "sum")
                 definition("Net Pass Value", "Total pass value minus what the passes cost.", "plus.forwardslash.minus")
                 definition("Cost Recovered", "Total pass value as a share of what the passes cost.", "chart.bar.fill")
@@ -89,6 +89,7 @@ struct HowValuesWorkView: View {
                 Text("A purchase belongs to the person whose pass was used, and counts once for the household.")
             }
             Section("Rules") {
+                Text("Suggested discounts come from Disney's and Universal's own lists of places, read \(PlaceDiscounts.checked). SeaWorld publishes rates but no list. Your receipt has the last word.")
                 Text("Tax, tips and items that don't qualify never earn a discount.")
                 Text("Every entry keeps the price, rate and pass it was logged with. Changing your pass or how you value tickets only affects what you log next.")
                 Text("Without a pass price there's no net value or break-even, rather than a wrong one.")

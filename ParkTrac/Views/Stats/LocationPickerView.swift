@@ -2,54 +2,36 @@ import SwiftUI
 
 // MARK: - Location data
 
-private let disneyMerchLocations: [String: [String]] = [
-    "Magic Kingdom": [
-        "The Emporium", "Uptown Jewelers", "Yankee Trader", "Memento Mori",
-        "Star Traders", "Tomorrowland Light & Power Co.", "Fantasyland shops",
-        "Frontier Trading Post", "Ye Olde Christmas Shoppe"
-    ],
+/// Shops that aren't on Disney's list of who gives the pass discount. The ones that are come from
+/// `PlaceDiscounts.disneyShops`.
+private let disneyOtherShops: [String: [String]] = [
     "EPCOT": [
-        "MouseGear", "Pin Central", "World Traveler",
-        "Canada — Northwest Mercantile", "China — Yong Feng Shangdian",
-        "France — Plume et Palette", "Germany — Der Teddybär", "Italy — Il Bel Cristallo",
-        "Japan — Mitsukoshi", "Mexico — La Princesa de Cristal",
-        "Morocco — Casablanca Carpets", "Norway — The Puffin's Roost",
-        "United Kingdom — The Crown & Crest"
+        "Canada — Northwest Mercantile", "China — Yong Feng Shangdian", "France — Plume et Palette",
+        "Japan — Mitsukoshi", "Morocco — Casablanca Carpets", "Norway — The Puffin's Roost"
     ],
     "Hollywood Studios": [
-        "Keystone Clothiers", "Once Upon a Time", "Celebrity 5 & 10",
-        "Indiana Jones Adventure Outpost", "Tatooine Traders",
-        "Dok-Ondar's Den of Antiquities", "The Creature Stall", "Elias & Co."
+        "Indiana Jones Adventure Outpost", "Dok-Ondar's Den of Antiquities", "The Creature Stall", "Elias & Co."
     ],
-    "Animal Kingdom": [
-        "Island Mercantile", "Bhaktapur Market", "Chester & Hester's",
-        "Windtraders", "Mombasa Marketplace", "Serka Zong Bazaar",
-        "Pongu Pongu (merchandise only)"
-    ],
+    "Animal Kingdom": ["Bhaktapur Market", "Pongu Pongu (merchandise only)"],
     "Disney Springs": [
-        "World of Disney", "Disney Style", "Basin White", "Chapel Hats",
-        "Curl by Sammy Duvall", "LEGO Store", "Marketplace Co-Op",
-        "Rainforest Cafe Gift Shop", "Splitsville (merchandise)", "Star Wars Galactic Outpost",
-        "The Art of Disney", "Twenty Eight & Main"
+        "Disney Style", "Basin White", "Curl by Sammy Duvall", "Splitsville (merchandise)", "Twenty Eight & Main"
     ],
     "Grand Floridian Resort": ["Summer Lace", "Boulangerie Patisserie"],
-    "Wilderness Lodge": ["Wilderness Lodge Mercantile"],
     "Polynesian Village Resort": ["Trader Jack's"],
-    "Beach Club Resort": ["Beachclub Marketplace"],
     "BoardWalk": ["Screen Door General Store"],
-    "Saratoga Springs Resort": ["Saratoga Springs gift shop"],
-    "Animal Kingdom Lodge": ["Zawadi Marketplace"],
     "Caribbean Beach Resort": ["Calypso Trading Post"],
-    "Contemporary Resort": ["Contemporary resort shop"],
-    "Port Orleans Riverside": ["Fulton's General Store"],
-    "Coronado Springs": ["Panchito's Gifts & Sundries"],
 ]
+
+private let disneyMerchLocations: [String: [String]] = PlaceDiscounts.disneyShops
+    .mapValues { $0.values.flatMap { $0 } }
+    .merging(disneyOtherShops) { $0 + $1 }
+    .mapValues { $0.sorted() }
 
 private let universalMerchLocations: [String: [String]] = [
     "Universal Studios Florida": [
         "Universal Studios Store", "Universal Studios Gear", "Minion Mart",
         "Super Silly Stuff", "ET's Toy Closet", "Hello Kitty",
-        "Weasleys' Wizard Wheezes", "Magical Menagerie", "Dervish and Banges",
+        "Weasleys' Wizard Wheezes", "Magical Menagerie",
         "The Simpsons store", "Revenge of the Mummy gift shop"
     ],
     "Islands of Adventure": [
@@ -63,7 +45,7 @@ private let universalMerchLocations: [String: [String]] = [
         "Universal Monsters gift shop", "Celestial Park shops"
     ],
     "CityWalk": [
-        "Universal Studios Store at CityWalk", "Fossil", "Quiet Flight",
+        "Universal Studios Store at CityWalk", "Fossil",
         "Endangered Species Store", "Hart & Huntington Tattoo"
     ],
     "Portofino Bay Hotel": ["Portofino Bay shops"],
@@ -214,7 +196,7 @@ struct LocationPickerView: View {
             Button {
                 selectedPark = park
                 selectedLocation = loc
-                isAPEligible = eligible
+                isAPEligible = eligible ?? false
                 dismiss()
             } label: {
                 HStack {
@@ -227,12 +209,12 @@ struct LocationPickerView: View {
                         }
                     }
                     Spacer()
-                    if eligible {
+                    if eligible == true {
                         Label("AP eligible", systemImage: "checkmark.circle.fill")
                             .font(.caption2)
                             .foregroundStyle(.green)
                     } else {
-                        Text("Not eligible")
+                        Text(eligible == nil ? "Not on the discount list" : "Not eligible")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -243,8 +225,8 @@ struct LocationPickerView: View {
         .searchable(text: $searchText, prompt: "Search \(park)")
     }
 
-    private func isEligible(location: String, park: String) -> Bool {
-        DiscountRules.isEligible(location: location, park: park, category: category, resort: resort) ?? false
+    private func isEligible(location: String, park: String) -> Bool? {
+        DiscountRules.isEligible(location: location, park: park, category: category, resort: resort)
     }
 
     private func diningCategory(for name: String) -> String? {
