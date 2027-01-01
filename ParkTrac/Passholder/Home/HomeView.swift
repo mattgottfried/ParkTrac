@@ -43,7 +43,7 @@ struct HomeView: View {
                     ForEach(prefs.home.visible) { section($0) }
                     Button("Customize Home", systemImage: "slider.horizontal.3") { showsCustomize = true }
                         .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: 44)
+                        .buttonStyle(TextButtonStyle())
                         .accessibilityIdentifier("customizeHome")
                 }
                 .padding(.horizontal, Theme.Space.gutter)
@@ -85,10 +85,14 @@ struct HomeView: View {
 
 private struct HomeHeader: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(greeting).displayFont(30, relativeTo: .largeTitle).accessibilityAddTraits(.isHeader)
+            // At the largest sizes it would take three lines and push the savings off the screen
+            if !typeSize.isAccessibilitySize {
+                Text(greeting).displayFont(30, relativeTo: .largeTitle).accessibilityAddTraits(.isHeader)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack { date; Spacer(minLength: 12); ResortMenu() }
                 VStack(alignment: .leading, spacing: 4) { date; ResortMenu() }

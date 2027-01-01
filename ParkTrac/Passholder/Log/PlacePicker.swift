@@ -82,7 +82,7 @@ struct PlacePicker: View {
                     Text(place.name).foregroundStyle(.primary)
                     if showPark, !place.park.isEmpty { Text(place.park).font(.caption).foregroundStyle(.secondary) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             let isFavorite = prefs.isFavorite(place)

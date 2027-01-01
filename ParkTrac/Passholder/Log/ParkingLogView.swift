@@ -164,7 +164,7 @@ struct SavingLogView: View {
                     VStack(spacing: 10) {
                         AmountField(title: "Amount saved", amount: $draft.value, isHeadline: true, autofocus: editing == nil)
                             .accessibilityIdentifier("amountField")
-                        Text("Amount saved").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Amount saved").font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity)
                 }

@@ -91,6 +91,30 @@ final class PassholderFlowTests: XCTestCase {
         report("Log a dining purchase with a discount, plus the amount", driver.taps)
     }
 
+    /// Choosing the restaurant fills in its discount, and Save is still there to tap afterwards
+    func testChoosingAPlaceKeepsSaveInReach() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Log")
+        driver.tap(id: "log-dining")
+        let amount = driver.app.textFields["amountField"].firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 10))
+        amount.typeText("80")
+        driver.app.swipeUp(velocity: .slow)
+        driver.tap(id: "choosePlace")
+        let search = driver.app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("yak")
+        driver.tap(driver.app.buttons["Yak & Yeti™ Restaurant"].firstMatch, "Yak & Yeti")
+        let save = driver.find("savePurchase")
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        let keyboard = driver.app.keyboards.firstMatch
+        XCTAssertFalse(keyboard.exists && keyboard.frame.intersects(save.frame), "the keypad covers Save")
+        driver.tap(save, "Save")
+        driver.expectText(containing: "saved $8.89")
+    }
+
     func testLogDoesNotLoseYourPlace() {
         let driver = AppDriver(.typical)
         driver.launch()

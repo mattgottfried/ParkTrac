@@ -50,7 +50,7 @@ struct AmountField: View {
         Group {
             if isHeadline {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("$").font(Theme.figure(headlineSize * 0.6)).foregroundStyle(.secondary)
+                    Text("$").font(Theme.figure(headlineSize * 0.6)).foregroundStyle(.secondary).accessibilityHidden(true)
                     TextField("0", text: $text)
                         .font(Theme.figure(headlineSize))
                         .fixedSize(horizontal: true, vertical: false)

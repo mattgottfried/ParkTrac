@@ -76,6 +76,7 @@ private struct PurchaseForm: View {
 
     @State private var showMore: Bool
     @State private var showsOtherRate = false
+    @State private var showsPlaces = false
     /// Expenses start without the discount fields; most never have one
     @State private var showsDiscount: Bool
     @State private var isReading = false
@@ -111,6 +112,9 @@ private struct PurchaseForm: View {
             if let errorText { Section { InlineNotice(text: errorText, kind: .error) }.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
         }
         .canvasBackground()
+        .navigationDestination(isPresented: $showsPlaces) {
+            PlacePicker(resort: resort, category: draft.category, park: draft.park) { place in choose(place) }
+        }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             BottomActionBar(title: buttonTitle(result), enabled: draft.problem == nil, action: save)
@@ -131,7 +135,7 @@ private struct PurchaseForm: View {
             VStack(spacing: 10) {
                 AmountField(title: amountTitle, amount: $draft.amount, isHeadline: true, autofocus: editing == nil && draft.amount == 0)
                     .accessibilityIdentifier("amountField")
-                Text(amountTitle).font(.subheadline).foregroundStyle(.secondary)
+                Text(amountTitle).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
                 if showsDiscount {
                     Picker("Amount is", selection: $draft.method) {
                         Text("After Discount").tag(DiscountEntryMethod.after)
@@ -232,11 +236,21 @@ private struct PurchaseForm: View {
                 Picker("Type", selection: $draft.category) { ForEach(categories, id: \.self) { Text($0).tag($0) } }
             }
             if PlaceCatalog.hasPlaces(draft.category) {
-                NavigationLink {
-                    PlacePicker(resort: resort, category: draft.category, park: draft.park) { place in choose(place) }
+                // Not a NavigationLink: with the keypad up, coming back brings it up again over the Save button
+                Button {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    showsPlaces = true
                 } label: {
-                    LabeledContent("Place") { Text(draft.location.isEmpty ? "Optional" : draft.location) }
+                    LabeledContent("Place") {
+                        HStack(spacing: 8) {
+                            Text(draft.location.isEmpty ? "Optional" : draft.location)
+                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("choosePlace")
                 let quick = quickPlaces
                 if !quick.isEmpty {
                     ChipRow {

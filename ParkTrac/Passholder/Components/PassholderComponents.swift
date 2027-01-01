@@ -226,8 +226,24 @@ struct CardTitle<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).displayFont(20).accessibilityAddTraits(.isHeader)
             Spacer()
-            trailing.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentText)
+            // A full-size touch area that doesn't make the heading any taller
+            trailing.font(.subheadline.weight(.semibold)).buttonStyle(TextButtonStyle(grow: 12)).padding(-12)
         }
+    }
+}
+
+/// A button that's only words. A `.frame` put on the button itself doesn't widen where you can tap,
+/// so this one is on its label: 44 points, or `grow` points past the words on every side.
+struct TextButtonStyle: ButtonStyle {
+    var grow: CGFloat = 0
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Theme.accentText)
+            .padding(grow)
+            .frame(minWidth: grow > 0 ? nil : 44, minHeight: grow > 0 ? nil : 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.5 : 1)
     }
 }
 
@@ -297,7 +313,7 @@ struct SavedToast: View {
                 }
                 Spacer(minLength: 8)
                 Button("Undo") { center.undo() }
-                    .frame(minWidth: 44, minHeight: 44)
+                    .buttonStyle(TextButtonStyle())
                     .accessibilityIdentifier("undoSave")
                 if let again = saved.again {
                     Button {

@@ -133,8 +133,9 @@ private struct ActivityGroupHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.headline).foregroundStyle(.primary)
-            if !totals.isEmpty { Text(totals).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
+            // `Color`, not the plain styles: a list header dims those again
+            Text(title).font(.headline).foregroundStyle(Color.primary)
+            if !totals.isEmpty { Text(totals).font(.caption).foregroundStyle(Color.secondary).monospacedDigit() }
         }
         .textCase(nil)
         .accessibilityElement(children: .combine)

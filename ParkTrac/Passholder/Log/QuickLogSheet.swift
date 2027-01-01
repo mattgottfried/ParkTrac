@@ -157,6 +157,7 @@ struct VisitQuickCard: View {
     private let prefs = PassholderPrefs.shared
     @State private var draft: VisitDraft?
     @State private var errorText: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // Not a Group: an empty one is no view at all, so `onAppear` would never run to fill it
@@ -210,13 +211,16 @@ struct VisitQuickCard: View {
 
     private func actions(_ draft: VisitDraft, _ check: VisitRules.Check) -> some View {
         let total = draft.total(check: check)
+        // Side by side, the largest text leaves the button no room around its words
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            layout {
                 Button { log() } label: {
                     Text(total > 0 ? "Log Visit \(Money.signedUnbroken(total))" : "Log Visit")
                         .font(.headline)
                         .monospacedDigit()
                         .foregroundStyle(Theme.accentInk)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .background(LinearGradient(colors: [Theme.sand, Theme.gold], startPoint: .top, endPoint: .bottom),
                                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -226,7 +230,8 @@ struct VisitQuickCard: View {
                 .accessibilityIdentifier("quickLogVisit")
                 Button("Edit") { openForm(LogPrefill(resort: draft.resort.rawValue, park: draft.park)) }
                     .font(.headline)
-                    .frame(minWidth: 56, minHeight: 50)
+                    .buttonStyle(TextButtonStyle())
+                    .padding(.horizontal, 6)
                     .accessibilityLabel("Edit Visit Before Logging")
             }
             HStack(spacing: 4) {
