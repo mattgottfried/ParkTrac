@@ -31,7 +31,7 @@ struct PocketToolsSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .modifier(PocketSheetExtras())
         }
-        .tint(Theme.accent)
+        .tint(PocketPalette.goldText)
         // The app's own toasts are underneath this sheet
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) { PocketToast(); UndoToast() }

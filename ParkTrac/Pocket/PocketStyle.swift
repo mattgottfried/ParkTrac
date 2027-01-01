@@ -6,6 +6,9 @@ import SwiftUI
 // MARK: - Color
 
 enum PocketPalette {
+    /// Gold for small words and links. `Theme.accent` is only about 3:1 on white, too light to read.
+    static let goldText = Color(light: Color(red: 0.60, green: 0.39, blue: 0.07), dark: Color(red: 0.95, green: 0.73, blue: 0.33))
+
     /// Resort marks in charts, the calendar and legends. Checked for color blindness and contrast on
     /// the card color in light and dark, in this order. Always shown with the resort's name or symbol.
     static func mark(_ resort: ParkGroup) -> Color {
@@ -158,7 +161,7 @@ struct PocketBasis: View {
         Label(confirmed ? "Confirmed" : "Estimated", systemImage: confirmed ? "checkmark.seal.fill" : "plusminus")
             .font(.caption2.weight(.semibold))
             .labelStyle(.titleAndIcon)
-            .foregroundStyle(confirmed ? Theme.gain : Theme.accent)
+            .foregroundStyle(confirmed ? Theme.gain : PocketPalette.goldText)
     }
 }
 

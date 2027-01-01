@@ -108,15 +108,40 @@ final class PocketScreenTests: XCTestCase {
 
     // MARK: Drawing
 
+    /// Anything taller comes out white: at 3x it's over the 8,192 pixels the simulator can draw at once
+    private static let tallest: CGFloat = 2600
+
+    private func scrollers(in view: UIView) -> [UIScrollView] { (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap(scrollers) }
+
+    private func snapshot(_ window: UIWindow) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = Self.folder == nil ? 1 : 2
+        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    /// One color from edge to edge: nothing was drawn
+    private func isBlank(_ image: UIImage) -> Bool {
+        let side = 64
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let source = image.cgImage,
+              let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return true }
+        context.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return stride(from: 4, to: pixels.count, by: 4).allSatisfy { at in (0..<3).allSatisfy { abs(Int(pixels[at + $0]) - Int(pixels[$0])) < 4 } }
+    }
+
     private func texts(in view: UIView) -> [UITextField] { (view as? UITextField).map { [$0] } ?? view.subviews.flatMap(texts) }
 
-    /// Puts a view in a window of its own, lets it settle, and returns what it drew
+    /// Puts a view in a window of its own, lets it settle, and returns what it drew. A screen taller
+    /// than one picture can be is scrolled for the rest, saved as "-2".
     @discardableResult
     private func draw(_ name: String, _ view: some View, height: CGFloat? = nil, dark: Bool = false, large: Bool = false,
                       typing: String? = nil) async throws -> UIImage {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: scene.screen.bounds.width, height: height ?? scene.screen.bounds.height)
+        window.frame = CGRect(x: 0, y: 0, width: scene.screen.bounds.width, height: min(height ?? scene.screen.bounds.height, Self.tallest))
         window.overrideUserInterfaceStyle = dark ? .dark : .light
         window.traitOverrides.preferredContentSizeCategory = large ? .accessibilityLarge : .large
         window.rootViewController = UIHostingController(rootView: view)
@@ -131,14 +156,19 @@ final class PocketScreenTests: XCTestCase {
             field.resignFirstResponder()
             try await Task.sleep(for: .seconds(0.6))
         }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = Self.folder == nil ? 1 : 2
-        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
+        let image = snapshot(window)
+        XCTAssertFalse(isBlank(image), "\(name) drew nothing")
         if let folder = Self.folder {
             let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-            try image.pngData()?.write(to: URL(filePath: folder).appending(path: "\(device)-\(name)\(dark ? "-dark" : "")\(large ? "-large" : "").png"))
+            let file = "\(device)-\(name)\(dark ? "-dark" : "")\(large ? "-large" : "")"
+            try image.pngData()?.write(to: URL(filePath: folder).appending(path: "\(file).png"))
+            if let height, height > Self.tallest,
+               let list = scrollers(in: window).max(by: { $0.contentSize.height < $1.contentSize.height }),
+               list.contentSize.height > list.bounds.height {
+                list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height), animated: false)
+                try await Task.sleep(for: .seconds(1))
+                try snapshot(window).pngData()?.write(to: URL(filePath: folder).appending(path: "\(file)-2.png"))
+            }
         }
         return image
     }
@@ -148,7 +178,7 @@ final class PocketScreenTests: XCTestCase {
             .environment(state)
             .environment(live ?? WaitTimesViewModel())
             .modelContainer(container)
-            .tint(Theme.accent)
+            .tint(PocketPalette.goldText)
     }
 
     // MARK: Tests

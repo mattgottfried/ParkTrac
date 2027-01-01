@@ -78,7 +78,6 @@ private struct PocketCalculatorForm: View {
         if usesCustom, !custom.isEmpty {
             guard let value = PocketMath.amount(custom), value > 0, value <= 100 else { return "A discount is between 0 and 100 percent." }
         }
-        if !usesCustom, preset == nil, standard == 0 { return noRate }
         return nil
     }
 

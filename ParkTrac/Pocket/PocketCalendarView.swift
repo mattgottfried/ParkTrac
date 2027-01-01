@@ -206,7 +206,7 @@ private struct PocketDayCell: View {
             VStack(spacing: 3) {
                 Text("\(PocketMath.calendar.component(.day, from: date))")
                     .font(.system(.callout, design: .rounded).weight(isToday || isSelected ? .bold : .regular))
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isToday ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.primary))
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isToday ? AnyShapeStyle(PocketPalette.goldText) : AnyShapeStyle(.primary))
                 HStack(spacing: 3) {
                     ForEach(day?.resorts ?? []) { resort in
                         // A filled dot for a visit, a ring when there are only purchases or rides

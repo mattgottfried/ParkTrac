@@ -136,7 +136,7 @@ private struct PocketBenefitRow: View {
     private var who: String? {
         let have = cards.filter { benefit.isIncluded(in: $0) }
         guard !have.isEmpty else { return nil }
-        if have.count == cards.count { return cards.count == 1 ? "On your \(have[0].tier.name)" : "On all \(cards.count) passes" }
+        if have.count == cards.count { return cards.count == 1 ? "On your \(have[0].tier.name)" : cards.count == 2 ? "On both passes" : "On all \(cards.count) passes" }
         return "On \(NameList.format(have.map(\.holderName)))'s pass"
     }
 

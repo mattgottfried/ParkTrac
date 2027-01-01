@@ -25,7 +25,7 @@ struct PocketDraftSheet: View {
                 .interactiveDismissDisabled()
             }
         }
-        .tint(Theme.accent)
+        .tint(PocketPalette.goldText)
         .environment(appState)
         .environment(viewModel)
     }
@@ -156,7 +156,7 @@ struct PocketSheetExtras: ViewModifier {
             .appDestinations()
             .sheet(item: $log.request) { request in
                 QuickLogSheet(request: request)
-                    .tint(Theme.accent)
+                    .tint(PocketPalette.goldText)
                     .environment(appState)
                     .environment(viewModel)
             }

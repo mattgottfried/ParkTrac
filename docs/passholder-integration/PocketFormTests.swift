@@ -9,13 +9,16 @@ final class PocketFormTests: XCTestCase {
     private let sam = PassHolders.guestKey("Sam")
     private let noon = PocketMath.calendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 12))!
 
-    private func quote(_ subtotal: Decimal, _ percent: Decimal) throws -> PocketQuote {
-        try XCTUnwrap(PocketMath.quote(subtotal: subtotal, percent: percent, excluded: 10, tax: 4.16, tip: 2))
+    /// From text, as the app reads what's typed. A literal goes through Double, and 33.33 can come out as 33.3299…
+    private func decimal(_ text: String) -> Decimal { Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))! }
+
+    private func quote(_ subtotal: String, _ percent: String) throws -> PocketQuote {
+        try XCTUnwrap(PocketMath.quote(subtotal: decimal(subtotal), percent: decimal(percent), excluded: 10, tax: decimal("4.16"), tip: 2))
     }
 
     /// What Quick Log works out from a calculator quote has to be what the calculator showed
     func testCalculatorAndQuickLogAgreeToTheCent() throws {
-        for (subtotal, percent) in [(79.99, 20), (12.53, 20), (12.49, 15), (33.33, 30), (0.99, 10), (45.67, 12.5), (20, 100)] as [(Decimal, Decimal)] {
+        for (subtotal, percent) in [("79.99", "20"), ("12.53", "20"), ("12.49", "15"), ("33.33", "30"), ("0.99", "10"), ("45.67", "12.5"), ("20", "100")] {
             let quote = try quote(subtotal, percent)
             let prefill = PocketPurchaseDraft.quote(quote, resort: .disney, category: "Merchandise", rates: .none).prefill
             var draft = PurchaseDraft(resort: ParkGroup.disney.rawValue, category: "")
