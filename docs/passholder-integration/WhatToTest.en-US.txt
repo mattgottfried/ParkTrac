@@ -10,7 +10,7 @@ Where things went:
 Please try:
 • Log a visit. Is the suggested park right? Is the ticket value what you'd expect?
 • Visit a second park the same day. It should add no second ticket.
-• Log lunch and pick the restaurant. Was the discount right on your receipt?
+• Log lunch and pick the restaurant from the Place list. Was the discount right on your receipt?
 • Undo, right after saving.
 • Savings: do the totals look right for each pass? Tap any total to see what's in it.
 • My Trips > Activity: find an old purchase, fix it, and check the totals change.
@@ -33,14 +33,8 @@ PASSHOLDER TOOLS — at the bottom of Savings, and in Settings.
 • Pass Wallet, Benefits, Discounts Near Me, Search and Records. Totals should match Savings, and a place's discount should match the purchase form.
 • Display & Setup: layouts (they arrange Home too), Hide Amounts, Outdoor Contrast.
 
-MORE RELIABLE AND MORE PRIVATE
-• If something can't be saved, ThrillTrack says so, keeps what you typed and offers Try Again.
-• "Help Map This Lot" is off until you turn it on.
-• Turn Instant Alerts off and on, once in Airplane Mode. It should settle by itself.
-• Settings > About says iCloud Sync is on.
-
-FASTER
-• Switching tabs, scrolling the ride list, dragging the panel and moving the map should feel smooth, also right as the waits refresh.
-• Ride pins, the strips above the list, Park Bingo, sorting, filters and your live plan should work as before.
+WITH THE LAST BUILD'S CHANGES — saving, alerts and storage work as in the build before this one, now with the new screens:
+• If something can't be saved (for example, your iPhone is full), you're told, what you typed stays, and you can try again. That now covers visits, purchases and passes too.
+• Settings > Instant Alerts and Settings > About should look right, with iCloud Sync on.
 
 If something looks wrong, tell me the screen, what you tapped, and what you expected. For a wrong total, the number you got and the one you expected help most.
