@@ -409,7 +409,7 @@ private struct PocketRenewalCard: View {
         HStack(spacing: 10) {
             Text(label).font(.caption).frame(width: 110, alignment: .leading)
             PocketBar(fraction: fraction, fill: color)
-            Text(fraction.formatted(.percent.precision(.fractionLength(0)))).font(.caption.weight(.semibold)).monospacedDigit().frame(width: 48, alignment: .trailing)
+            Text(fraction.formatted(.percent.precision(.fractionLength(0)))).font(.caption.weight(.semibold)).monospacedDigit().fixedSize().frame(minWidth: 48, alignment: .trailing)
         }
     }
 }
