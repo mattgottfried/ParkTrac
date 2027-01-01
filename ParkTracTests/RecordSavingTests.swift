@@ -135,7 +135,7 @@ final class RecordSavingTests: XCTestCase {
         defer { SaveFailureCenter.shared.dismiss() }
 
         context.insert(plan("Soarin'"))
-        try withFullDisk {
+        withFullDisk {
             XCTAssertFalse(context.saveOrReport("Your plan"))
             XCTAssertFalse(context.saveOrReport("Your plan"))
         }
