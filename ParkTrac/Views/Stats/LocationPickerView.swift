@@ -87,6 +87,18 @@ private let seaworldMerchLocations: [String: [String]] = [
     "Discovery Cove Orlando": [],
 ]
 
+/// Every listed place by category, for pickers and recents outside this file.
+enum PlaceDirectory {
+    static func shops(resort: String) -> [String: [String]] {
+        switch ParkGroup(rawValue: resort) {
+        case .disney:    return disneyMerchLocations
+        case .universal: return universalMerchLocations
+        case .seaworld:  return seaworldMerchLocations
+        case nil:        return [:]
+        }
+    }
+}
+
 // MARK: - Picker view
 
 struct LocationPickerView: View {
@@ -231,53 +243,11 @@ struct LocationPickerView: View {
         .searchable(text: $searchText, prompt: "Search \(park)")
     }
 
-    // Universal: all locations inside USF, IOA, Epic Universe, and Volcano Bay are AP eligible.
-    // CityWalk locations are also eligible (rate varies by pass tier, handled in PassSavingsView).
-    // Disney food: only table-service and character dining qualify.
-    // Disney merchandise: all curated store locations qualify.
     private func isEligible(location: String, park: String) -> Bool {
-        if location == "Outdoor Cart / Quick Grab" { return false }
-
-        if resort == ParkGroup.universal.rawValue {
-            return true  // all Universal owned/operated locations are AP eligible
-        }
-        // SeaWorld publishes no list of excluded places — outside brands are the likely exceptions
-        if isSeaWorld {
-            return !["Chick-fil-A", "Rita's Italian Ice", "Build-A-Bear Workshop"].contains(location)
-        }
-
-        // Disney
-        if category == "Merchandise" { return true }
-        if category == "Food" {
-            if let seed = allSeedRestaurants.first(where: { $0.name == location && $0.park == park }) {
-                return seed.category == "Table Service" || seed.category == "Character Dining"
-            }
-            return false
-        }
-        return false
+        PocketCatalog.isEligible(location: location, park: park, category: category, resort: resort) ?? false
     }
 
     private func diningCategory(for name: String) -> String? {
         allSeedRestaurants.first(where: { $0.name == name })?.category
-    }
-}
-
-// Share the same store inventory and eligibility rules with the pass directory.
-extension LocationPickerView {
-    static func pocketPlaces(_ group: ParkGroup) -> [PocketPlace] {
-        let picker = LocationPickerView(resort: group.rawValue, category: "Food",
-                                        selectedPark: .constant(""), selectedLocation: .constant(""),
-                                        isAPEligible: .constant(false))
-        let food = allSeedRestaurants.filter { $0.resort == group.rawValue }.map {
-            PocketPlace(name: $0.name, park: $0.park, category: "Food",
-                        eligible: picker.isEligible(location: $0.name, park: $0.park))
-        }
-        let shops = LocationPickerView(resort: group.rawValue, category: "Merchandise",
-                                       selectedPark: .constant(""), selectedLocation: .constant(""),
-                                       isAPEligible: .constant(false))
-        return food + shops.merchLocations.flatMap { park, names in
-            names.map { PocketPlace(name: $0, park: park, category: "Merchandise",
-                                    eligible: shops.isEligible(location: $0, park: park)) }
-        }
     }
 }
