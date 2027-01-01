@@ -204,8 +204,12 @@ final class PassholderFlowTests: XCTestCase {
         driver.openTab("Savings")
         XCTAssertTrue(driver.find("savingsHero").waitForExistence(timeout: 15))
         print("TIME Savings with a large history: \(Date().timeIntervalSince(start)) s, including the test's own waiting")
+        // By tapping: a link would start the app over, and the time would be mostly making up records
+        driver.openTab("My Trips")
+        let row = driver.app.buttons["openActivity"].firstMatch
+        driver.scroll(to: row)
         let again = Date()
-        driver.app.open(URL(string: "thrilltrack://activity")!)
+        driver.tap(row, "Activity")
         XCTAssertTrue(driver.app.navigationBars["Activity"].waitForExistence(timeout: 15))
         print("TIME Activity with a large history: \(Date().timeIntervalSince(again)) s, including the test's own waiting")
     }

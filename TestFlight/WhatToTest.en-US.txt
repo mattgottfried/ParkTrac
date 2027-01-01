@@ -10,7 +10,7 @@ Where things went:
 Please try:
 • Log a visit. Tap Log, check the park and amount, tap Log Visit. Is the suggested park right? Is the ticket value what you'd expect?
 • Visit a second park the same day. It should add no second ticket.
-• Log lunch. Type the amount, pick the restaurant, check the discount, save. Was the discount right on your receipt?
+• Log lunch. Type the amount, pick the restaurant from the Place list, check the discount, save. Was the discount right on your receipt?
 • Undo, right after saving.
 • Savings: do the totals look right for each pass? Tap any total to see what's in it.
 • My Trips > Activity: find an old purchase, fix it, and check the totals change.
