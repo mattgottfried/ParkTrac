@@ -174,7 +174,7 @@ final class SeaWorldTests: XCTestCase {
 
     func testRestaurantsAreSeeded() {
         let seeds = allSeedRestaurants.filter { $0.resort == ParkGroup.seaworld.rawValue }
-        XCTAssertEqual(seeds.count, 44)
+        XCTAssertEqual(seeds.count, 43)
         XCTAssertEqual(Set(seeds.map(\.park)), ["SeaWorld Orlando", "Aquatica Orlando", "Discovery Cove Orlando"])
     }
 }

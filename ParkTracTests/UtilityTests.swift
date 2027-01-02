@@ -17,6 +17,15 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertEqual(link("thrilltrack://bucketlist"), .bucketList)
         XCTAssertEqual(link("thrilltrack://parking"), .parking)
         XCTAssertEqual(link("thrilltrack://planner"), .planner)
+        XCTAssertEqual(link("thrilltrack://home"), .home)
+        XCTAssertEqual(link("thrilltrack://savings"), .savings)
+        XCTAssertEqual(link("thrilltrack://passes"), .passes)
+        XCTAssertEqual(link("thrilltrack://activity"), .activity)
+        XCTAssertEqual(link("thrilltrack://log"), .log(nil))
+        XCTAssertEqual(link("thrilltrack://log/visit"), .log(.visit))
+        XCTAssertEqual(link("thrilltrack://log/Dining"), .log(.dining))
+        // A form this version doesn't have still opens Quick Log
+        XCTAssertEqual(link("thrilltrack://log/tickets"), .log(nil))
     }
 
     func testRejectsUnknownOrForeign() {
@@ -29,7 +38,8 @@ final class DeepLinkTests: XCTestCase {
     }
 
     func testRoundTrip() {
-        let links: [DeepLink] = [.waitTimes, .ride(id: "slinky-dog"), .activeTimer, .plan, .dining, .settings, .bucketList, .parking, .planner]
+        let links: [DeepLink] = [.waitTimes, .ride(id: "slinky-dog"), .activeTimer, .plan, .dining, .settings, .bucketList, .parking, .planner,
+                                 .home, .savings, .passes, .activity, .log(nil), .log(.parking)]
         for l in links { XCTAssertEqual(DeepLink(url: l.url), l, "\(l)") }
     }
 

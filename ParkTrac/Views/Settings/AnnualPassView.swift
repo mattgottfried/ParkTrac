@@ -164,9 +164,7 @@ struct AnnualPassView: View {
             }
 
             Section {
-                NavigationLink {
-                    PassSavingsView()
-                } label: {
+                Button { DeepLinkRouter.shared.open(.passes) } label: {
                     Label("Pass Savings", systemImage: "dollarsign.arrow.circlepath")
                 }
             } footer: {

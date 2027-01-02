@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct StatsView: View {
+    /// Pushed onto another screen's stack
+    var embedded = false
     @Environment(AppState.self) private var appState
     @Query(sort: \BucketRestaurant.name) private var allRestaurants: [BucketRestaurant]
     @Query(sort: \HotelStay.hotelName)   private var allHotels: [HotelStay]
@@ -14,7 +16,7 @@ struct StatsView: View {
 
     var body: some View {
         let stats = StatsFigures(restaurants: allRestaurants, hotels: allHotels, rideLogs: allRideLogs, resort: resort)
-        NavigationStack {
+        StackUnlessEmbedded(embedded: embedded) {
             ScrollView {
                 VStack(spacing: 16) {
 
@@ -158,13 +160,6 @@ struct StatsView: View {
             }
             .background(Theme.canvas.ignoresSafeArea())
             .navigationTitle("Stats")
-            // Opened by thrilltrack://dining (e.g. the dining Live Activity)
-            .navigationDestination(isPresented: Binding(
-                get: { DeepLinkRouter.shared.showDining },
-                set: { DeepLinkRouter.shared.showDining = $0 }
-            )) {
-                MyDiningView()
-            }
             .navigationBarTitleDisplayMode(.large)
         }
     }
@@ -331,7 +326,7 @@ struct StatsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(hasAnyPass
                     ? "See if your annual pass has paid for itself yet"
-                    : "Set up a pass in Settings to start tracking")
+                    : "Add a pass to start tracking")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -436,7 +431,8 @@ private struct StatsFigures {
 
     init(restaurants allRestaurants: [BucketRestaurant], hotels allHotels: [HotelStay],
          rideLogs allRideLogs: [RideLog], resort: String) {
-        let here = allRestaurants.filter { $0.resort == resort }
+        let counted = allRestaurants.filter(\.countsTowardList)
+        let here = counted.filter { $0.resort == resort }
         let visited = here.filter(\.isVisited)
         restaurants = VisitedCount(visited: visited.count, total: here.count)
         restaurantCategories = VisitedCount.byGroup(here, group: \.category, isVisited: \.isVisited)
@@ -465,7 +461,7 @@ private struct StatsFigures {
             .map { (name: $0.key, count: $0.value) }
 
         // Each badge checks the whole history, so ask each one once
-        let locked = allBadges.filter { !$0.isEarned(allRestaurants, allHotels, allRideLogs) }
+        let locked = allBadges.filter { !$0.isEarned(counted, allHotels, allRideLogs) }
         earnedBadgeCount = allBadges.count - locked.count
         nextBadges = Array(locked.prefix(4))
     }

@@ -48,10 +48,12 @@ extension Array {
 }
 
 struct BucketListView: View {
+    /// Pushed onto another screen's stack
+    var embedded = false
     @State private var selectedTab: BucketTab = .restaurants
 
     var body: some View {
-        NavigationStack {
+        StackUnlessEmbedded(embedded: embedded) {
             // Each list draws `BucketListHeader` as its first row, so the header scrolls away
             // with the content and the list gets the whole screen.
             Group {
@@ -83,7 +85,7 @@ struct BucketListHeader: View {
 
     private var hero: some View {
         let resort = resort
-        let r = VisitedCount.of(restaurants.filter { $0.resort == resort }, isVisited: \.isVisited)
+        let r = VisitedCount.of(restaurants.filter { $0.resort == resort && $0.countsTowardList }, isVisited: \.isVisited)
         let h = VisitedCount.of(hotels.filter { $0.resort == resort }, isVisited: \.isVisited)
         let c = VisitedCount.of(characters.filter { $0.resort == resort }, isVisited: \.isMet)
         let done = r.visited + h.visited + c.visited

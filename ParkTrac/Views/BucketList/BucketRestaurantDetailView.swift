@@ -38,6 +38,13 @@ struct BucketRestaurantDetailView: View {
                             .foregroundStyle(.red)
                     }
                 }
+                if !restaurant.countsTowardList {
+                    Section {
+                        Label("Carts, stands and Starbucks don't count toward your Bucket List. Anything you've saved here is kept.", systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {

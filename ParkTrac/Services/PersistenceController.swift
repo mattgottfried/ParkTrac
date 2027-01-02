@@ -71,7 +71,13 @@ enum PersistenceController {
         DowntimeRecord.self,
     ]
 
-    private static let opened = StorageOpener().open()
+    private static let opened: (container: ModelContainer, report: StorageReport) = {
+        #if DEBUG && targetEnvironment(simulator)
+        // UI tests and screenshots: made-up records in memory, never the real store
+        if let demo = DemoData.requested { return (demo.makeContainer(), StorageReport(user: .localOnly)) }
+        #endif
+        return StorageOpener().open()
+    }()
 
     static var container: ModelContainer { opened.container }
     static var report: StorageReport { opened.report }

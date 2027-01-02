@@ -10,6 +10,8 @@ import UserNotifications
 /// URL forms: `thrilltrack://waittimes`, `thrilltrack://ride/<rideId>`,
 /// `thrilltrack://timer`, `thrilltrack://plan`, `thrilltrack://dining`, `thrilltrack://settings`,
 /// `thrilltrack://bucketlist`, `thrilltrack://parking`, `thrilltrack://planner`,
+/// `thrilltrack://home`, `thrilltrack://savings`, `thrilltrack://passes`, `thrilltrack://activity`,
+/// `thrilltrack://log`, `thrilltrack://log/<LogAction>` (`visit`, `dining`, `parking`, …),
 /// `thrilltrack://tools`, `thrilltrack://tools/<PocketTool>` (e.g. `tools/calendar`)
 enum DeepLink: Equatable {
     case waitTimes
@@ -24,6 +26,12 @@ enum DeepLink: Equatable {
     case parking
     /// Smart Planner (My Day), optionally with `DeepLinkRouter.plannerRequest` from Siri
     case planner
+    case home
+    case savings
+    case passes
+    case activity
+    /// Quick Log, or straight to one of its forms
+    case log(LogAction?)
     /// Passholder Tools (sheet over whatever tab is showing); nil = its main screen
     case tools(PocketTool?)
 
@@ -44,6 +52,11 @@ enum DeepLink: Equatable {
         case "bucketlist": self = .bucketList
         case "parking":   self = .parking
         case "planner":   self = .planner
+        case "home":      self = .home
+        case "savings":   self = .savings
+        case "passes":    self = .passes
+        case "activity":  self = .activity
+        case "log":       self = .log(parts.first.flatMap { LogAction(rawValue: $0.lowercased()) })
         case "tools":     self = .tools(parts.first.flatMap { PocketTool(rawValue: $0.lowercased()) })
         default:          return nil
         }
@@ -62,6 +75,11 @@ enum DeepLink: Equatable {
         case .bucketList:      return URL(string: "\(Self.scheme)://bucketlist")!
         case .parking:         return URL(string: "\(Self.scheme)://parking")!
         case .planner:         return URL(string: "\(Self.scheme)://planner")!
+        case .home:            return URL(string: "\(Self.scheme)://home")!
+        case .savings:         return URL(string: "\(Self.scheme)://savings")!
+        case .passes:          return URL(string: "\(Self.scheme)://passes")!
+        case .activity:        return URL(string: "\(Self.scheme)://activity")!
+        case .log(let action): return URL(string: "\(Self.scheme)://log" + (action.map { "/\($0.rawValue)" } ?? ""))!
         case .tools(let tool): return URL(string: "\(Self.scheme)://tools\(tool.map { "/\($0.rawValue)" } ?? "")")!
         }
     }
@@ -73,7 +91,9 @@ enum DeepLink: Equatable {
 // MARK: - Router
 
 /// Single inbox for navigation requests. `ContentView` consumes `pending` (switching tabs);
-/// destination views consume their own follow-ups (`pendingRideId`, `showDining`).
+/// destination views consume their own follow-ups (`pendingRideId`, `showSmartPlanner`). It also
+/// holds the open tab and each tab's pushed screens, so a tab keeps its place and a link can
+/// open a screen inside one.
 @Observable
 final class DeepLinkRouter {
     static let shared = DeepLinkRouter()
@@ -82,8 +102,12 @@ final class DeepLinkRouter {
     var pending: DeepLink?
     /// Ride sheet ParkMapView should open once that ride is loaded.
     var pendingRideId: String?
-    /// StatsView pushes MyDiningView while true.
-    var showDining = false
+    var tab: AppTab = .home
+    var homePath: [AppRoute] = []
+    var savingsPath: [AppRoute] = []
+    var tripsPath: [AppRoute] = []
+    /// ContentView presents Settings while true
+    var showSettings = false
     /// ContentView presents the parking sheet while true
     var showParking = false
     /// DayPlannerView presents the Smart Planner while true
@@ -96,6 +120,28 @@ final class DeepLinkRouter {
     private init() {}
 
     func open(_ link: DeepLink) { pending = link }
+
+    /// Push a screen on the tab that's showing
+    func push(_ route: AppRoute) {
+        switch tab {
+        case .home:                   homePath.append(route)
+        case .trips:                  tripsPath.append(route)
+        case .savings:                savingsPath.append(route)
+        case .parks, .log:            show(route, in: .savings)
+        }
+    }
+
+    /// Switch to a tab with just this screen open on it
+    func show(_ route: AppRoute?, in tab: AppTab) {
+        self.tab = tab
+        let path = route.map { [$0] } ?? []
+        switch tab {
+        case .home:        homePath = path
+        case .savings:     savingsPath = path
+        case .trips:       tripsPath = path
+        case .parks, .log: break
+        }
+    }
 
     @discardableResult
     func open(url: URL) -> Bool {

@@ -92,6 +92,7 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(QuickActions.link(for: "parking"), .parking)
         XCTAssertEqual(QuickActions.link(for: "plan"), .plan)
         XCTAssertEqual(QuickActions.link(for: "waittimes"), .waitTimes)
+        XCTAssertEqual(QuickActions.link(for: "log/visit"), .log(.visit))
         XCTAssertNil(QuickActions.link(for: "nope"))
     }
 

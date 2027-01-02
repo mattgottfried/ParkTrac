@@ -5,5 +5,8 @@ import SwiftUI
 struct TrillTrackWidgetBundle: WidgetBundle {
     var body: some Widget {
         TrillTrackWidgetLiveActivity()
+        QuickLogWidget()
+        QuickLogControl()
+        LogVisitControl()
     }
 }

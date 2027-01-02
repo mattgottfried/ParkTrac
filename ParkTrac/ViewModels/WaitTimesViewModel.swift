@@ -203,7 +203,11 @@ final class WaitTimesViewModel {
     private static let dayFormatters = LookupMemo<DateFormatter>()
 
     var isLoading = false
-    var isLoadingParks = false
+    /// Resorts load side by side, so count them: the first one to finish doesn't mean all have
+    private var parkLoads = 0
+    var isLoadingParks: Bool { parkLoads > 0 }
+    /// Resorts whose park list was asked for and didn't come, with none kept from before
+    private(set) var parkListFailures: Set<ParkGroup> = []
     var errorMessage: String?
     var searchText = "" {
         didSet { if searchText != oldValue { rebuildFilteredRides() } }
@@ -310,9 +314,10 @@ final class WaitTimesViewModel {
             Task { await self.refreshParkList(for: group) }
             return
         }
-        isLoadingParks = true
+        parkLoads += 1
+        defer { parkLoads -= 1 }
         await refreshParkList(for: group)
-        isLoadingParks = false
+        if parksByGroup[group]?.isEmpty ?? true { parkListFailures.insert(group) } else { parkListFailures.remove(group) }
     }
 
     @MainActor

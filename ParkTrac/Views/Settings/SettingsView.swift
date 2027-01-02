@@ -19,7 +19,9 @@ struct SettingsView: View {
     @AppStorage(HeatForecastService.alertsEnabledKey) private var heatAlerts = true
     @AppStorage(LiveActivityManager.parkDayEnabledKey) private var parkDayActivity = true
     @AppStorage(MustDoDownService.enabledKey) private var mustDoDownAlerts = true
-    @AppStorage(LaunchResort.askKey) private var askResortOnLaunch = true
+    @AppStorage(LaunchResort.askKey) private var askResortOnLaunch = LaunchResort.asksByDefault
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @Environment(\.dismiss) private var dismiss
     @AppStorage(BookingApp.disney.useShortcutKey) private var disneyViaShortcut = false
     @AppStorage(BookingApp.universal.useShortcutKey) private var universalViaShortcut = false
 
@@ -79,11 +81,18 @@ struct SettingsView: View {
                 HeroPill(value: appVersion, label: "Version"),
             ]
         ) {
-            Button { appState.showResortPicker = true } label: {
-                HeroButtonLabel(title: "Switch Resort", systemImage: "arrow.left.arrow.right")
-            }
-            .buttonStyle(.jelly(ripple: .white, radius: 14))
+            resortMenu { HeroButtonLabel(title: "Switch Resort", systemImage: "arrow.left.arrow.right") }
         }
+    }
+
+    /// A menu rather than the picker sheet: Settings is a sheet itself
+    private func resortMenu(@ViewBuilder label: () -> some View) -> some View {
+        @Bindable var state = appState
+        return Menu {
+            Picker("Resort", selection: $state.selectedResort) {
+                ForEach(ParkGroup.allCases) { Label($0.rawValue, systemImage: $0.systemImage).tag($0) }
+            }
+        } label: { label() }
     }
 
     var body: some View {
@@ -104,18 +113,14 @@ struct SettingsView: View {
                         Text(appState.selectedResort.rawValue)
                             .foregroundStyle(.secondary)
                     }
-                    Button {
-                        appState.showResortPicker = true
-                    } label: {
-                        Label("Switch Resort", systemImage: "arrow.left.arrow.right")
-                    }
+                    resortMenu { Label("Switch Resort", systemImage: "arrow.left.arrow.right") }
                     Toggle(isOn: $askResortOnLaunch) {
                         Label("Choose Resort at Launch", systemImage: "sparkles")
                     }
                 } header: {
                     Text("Resort")
                 } footer: {
-                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens straight to your last resort.")
+                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens on Home, at the resort you're at or else your last one.")
                 }
 
                 // MARK: Annual Passes
@@ -132,6 +137,24 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Passes")
+                }
+
+                // MARK: Appearance
+                Section {
+                    Picker(selection: $appearance) {
+                        ForEach(Appearance.allCases) { Text($0.rawValue).tag($0) }
+                    } label: {
+                        Label("Appearance", systemImage: "circle.lefthalf.filled")
+                    }
+                    NavigationLink {
+                        CustomizeHomeView()
+                    } label: {
+                        Label("Customize Home", systemImage: "square.stack.3d.up.fill")
+                    }
+                } header: {
+                    Text("Look")
+                } footer: {
+                    Text("Match Resort: dark at Universal, light at Disney and SeaWorld.")
                 }
 
                 // MARK: Map
@@ -336,7 +359,13 @@ struct SettingsView: View {
                 }
             }
             .canvasBackground()
+            .appDestinations()
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.accessibilityIdentifier("closeSettings")
+                }
+            }
             .saveFailureAlert($saveFailure)
         }
     }

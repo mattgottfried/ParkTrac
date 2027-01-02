@@ -23,7 +23,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>ThrillTrack uses the camera to photograph your parking row sign so you can find your car later.</string>
+	<string>ThrillTrack uses the camera to photograph your parking row sign so you can find your car later, and receipts you choose to scan or attach.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>ThrillTrack counts your steps for the day recap — how far you walked around the parks.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
@@ -32,6 +32,14 @@
 	<true/>
 	<key>UIApplicationShortcutItems</key>
 	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>log/visit</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Log a Visit</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>ticket.fill</string>
+		</dict>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
 			<string>parking</string>

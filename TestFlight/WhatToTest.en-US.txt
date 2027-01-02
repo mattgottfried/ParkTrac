@@ -1,51 +1,42 @@
-SMOOTHER APP — this build is about speed. ThrillTrack was redrawing far more than it needed to each time you switched tabs, scrolled, dragged the ride panel, or the waits refreshed. Nothing was removed, and your saved rides, plans and lists are not changed.
+NEW LOOK, BUILT AROUND YOUR PASSES — ThrillTrack opens on a Home screen that shows what your passes have saved you. Nothing was removed; some things moved. Your saved visits, purchases, rides and lists are all still there.
 
-What should feel smoother:
-• Switching between the five tabs, especially back to Wait Times.
-• Wait Times: scrolling the ride list, dragging the panel up and down, typing in the ride search, moving and zooming the map.
-• The moment the waits refresh (about once a minute). Try scrolling the list while it happens.
-• Opening a ride, the Tip Board, the Smart Planner and Add to My Day.
-• My Day, Stats, Badges and Visit History, most of all if you have logged a lot of rides.
-• Bucket List: scrolling, searching, sorting and filtering.
+Where things went:
+• Wait Times is now Parks.
+• My Day, Bucket List and Stats are in My Trips.
+• Settings is the person button in the top corner.
+• Pass Savings is its own tab, Savings.
+• The + button in the middle (Log) opens over whatever you're looking at.
 
-What works a little differently:
-• The Wait Times map stays where you left it when you visit another tab and come back. It used to jump back to the whole resort. Tapping Wait Times again while you're on it still re-centers the map.
-• Coming back to Wait Times within 30 seconds of a refresh shows the waits you already have instead of loading them again.
-• The gold light around Next Up has a slightly softer, simpler glow.
-• After you tap Done or Skip on your plan, the next stop can take a moment to appear.
+Please try:
+• Log a visit. Is the suggested park right? Is the ticket value what you'd expect?
+• Visit a second park the same day. It should add no second ticket.
+• Log lunch and pick the restaurant from the Place list. Was the discount right on your receipt?
+• Undo, right after saving.
+• Savings: do the totals look right for each pass? Tap any total to see what's in it.
+• My Trips > Activity: find an old purchase, fix it, and check the totals change.
+• Savings > Passes: check price, tier and expiry for each of you.
+• Scan a receipt from the purchase form.
+• Add the Quick Log widget, or say "Log my visit to EPCOT in ThrillTrack".
 
-Please check that these still work as before:
-• Ride pins: numbers and colors match the list, tapping one opens the ride, and a long press shows the menu.
-• The park name at the top follows the map as you zoom in and out, and the park menu flies to the park you pick.
-• Sort, Hide Closed Rides, Max Wait, Single Rider Only (Universal) and the Must-Do star button.
-• The strips above the ride list: Down Right Now, Good Time to Ride, Easy Wins, and Nearby & Short.
-• Park Bingo, Resort Bingo and "One Last Ride?" near closing time.
-• Your live plan: Done and Skip here and on the Lock Screen.
-• Switch Resort: rides, map and hours all change to the new resort, with nothing left over from the old one.
-• Stats and Bucket List counts look the same as before.
-• Settings > Clear Wait-Time History.
+Works differently now:
+• Savings are split into confirmed (on your receipt) and estimated. Older purchases count as estimated until you confirm them.
+• Changing your pass later no longer changes old savings.
+• The suggested discount depends on the restaurant or shop, from Disney's and Universal's own lists (read January 1, 2027). If a place isn't on them, the form says so.
+• Carts, trucks, kiosks, stands and Starbucks no longer count on the Bucket List. You can still pick them for a purchase, and anything saved on one is kept.
+• The pass perks list was checked too: every Disney pass includes parking, PhotoPass is a paid add-on, and Early Entry is only for hotel guests.
+• Spending's "This Trip" now counts only the current trip.
+• The app opens on the resort you're at instead of asking.
+• Light or dark follows your iPhone. Settings > Look can put back the old way.
 
-If anything still stutters, tell me which screen, what you were doing (scrolling, dragging, switching tabs, opening something), and whether it happened right as the waits refreshed.
-
-
-MORE RELIABLE AND MORE PRIVATE — also in this build. Your saved rides, plans and lists are not changed.
-
-What's new:
-• If something can't be saved (for example, your iPhone is full), ThrillTrack now says so, keeps what you typed and offers Try Again. It used to close the form as if it had worked.
-• Instant Alerts: Settings now says if the alert server is watching only some of your alerts. Your phone checks the rest.
-• "Help Map This Lot" is now off for everyone until you turn it on. It explains what it shares first.
-• Trouble with the recorded wait history can no longer affect your own data.
-
-Please check:
-• Add and change a few things: a purchase, a dining reservation, a plan item, a hotel, a Lightning Lane return. Each should appear once.
-• Turn Instant Alerts off and on, including once in Airplane Mode. It should settle by itself when you're back online.
-• Save a parking spot with Help Map This Lot off: the row guess and everything else should still work.
-• Settings > About says iCloud Sync is on.
-
-
-PASSHOLDER TOOLS — also new, in Stats and in Settings.
-• A bar at the top on park days: today's value, spending and rides. Tap it to open; End Visit puts it away.
-• Discount Calculator: type 79.99 at 20%. It should say you save $16.00. Log Purchase opens the form filled in.
+PASSHOLDER TOOLS — at the bottom of Savings, and in Settings.
+• A bar at the top on park days: today's value, spending and rides. End Visit puts it away.
+• Discount Calculator: 79.99 at 20% should save $16.00. Log Purchase opens the form filled in.
 • Activity Calendar: tap any day to see and fix what you logged.
-• Pass Wallet, Benefits, Discounts Near Me, Search and Records. Do the totals match Pass Savings?
-• Display & Setup: layouts, Hide Amounts, Outdoor Contrast.
+• Pass Wallet, Benefits, Discounts Near Me, Search and Records. Totals should match Savings, and a place's discount should match the purchase form.
+• Display & Setup: layouts (they arrange Home too), Hide Amounts, Outdoor Contrast.
+
+WITH THE LAST BUILD'S CHANGES — saving, alerts and storage work as in the build before this one, now with the new screens:
+• If something can't be saved (for example, your iPhone is full), you're told, what you typed stays, and you can try again. That now covers visits, purchases and passes too.
+• Settings > Instant Alerts and Settings > About should look right, with iCloud Sync on.
+
+If something looks wrong, tell me the screen, what you tapped, and what you expected. For a wrong total, the number you got and the one you expected help most.
