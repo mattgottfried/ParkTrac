@@ -842,12 +842,12 @@ enum ParkingReminder {
     }
 
     /// Schedules (or replaces) the reminder for today's spot, or removes it if there's nothing to remind.
+    /// The phone's notification list is asked away from the main thread: a slow answer froze the map.
     static func refresh(resort: ParkGroup, schedule: [ParkScheduleDay]) {
-        let center = UNUserNotificationCenter.current()
         let id = identifier(for: resort)
         guard isEnabled, let spot = ParkingService.shared.spot(for: resort),
               let when = fireDate(schedule: schedule) else {
-            center.removePendingNotificationRequests(withIdentifiers: [id])
+            cancel(resort: resort)
             return
         }
         let content = UNMutableNotificationContent()
@@ -859,10 +859,15 @@ enum ParkingReminder {
         content.sound = .default
         content.userInfo = [DeepLink.userInfoKey: DeepLink.parking.url.absoluteString]
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, when.fire.timeIntervalSinceNow), repeats: false)
-        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+        queue.async { UNUserNotificationCenter.current().add(request) }
     }
 
     static func cancel(resort: ParkGroup) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier(for: resort)])
+        let id = identifier(for: resort)
+        queue.async { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id]) }
     }
+
+    /// One at a time, so a cancel can't overtake the reminder it's for
+    private static let queue = DispatchQueue(label: "parking-reminder", qos: .utility)
 }

@@ -14,11 +14,9 @@
 		AA000000000000000000002B /* ParkAPIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002A /* ParkAPIService.swift */; };
 		AA000000000000000000002D /* WaitTimesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002C /* WaitTimesViewModel.swift */; };
 		AA000000000000000000002F /* ParkMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002E /* ParkMapView.swift */; };
-		AA0000000000000000000033 /* RideCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000032 /* RideCardView.swift */; };
-		AA00000000000000000001E4 /* RideListPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001E5 /* RideListPanel.swift */; };
+		AA0000000000000000000033 /* WaitTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000032 /* WaitTile.swift */; };
 		AA00000000000000000001CB /* ParkBingoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001CC /* ParkBingoSheet.swift */; };
-		AA0000000000000000000035 /* RideDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000034 /* RideDetailSheet.swift */; };
-		AA0000000000000000000037 /* RidePredictionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000036 /* RidePredictionView.swift */; };
+		AA0000000000000000000035 /* LogRideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000034 /* LogRideSheet.swift */; };
 		AA0000000000000000000041 /* StarRatingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000040 /* StarRatingView.swift */; };
 		AA0000000000000000000043 /* BucketListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000042 /* BucketListView.swift */; };
 		AA0000000000000000000045 /* BucketRestaurantListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000044 /* BucketRestaurantListView.swift */; };
@@ -40,7 +38,6 @@
 		AA00000000000000000000F3 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F2 /* AppState.swift */; };
 		AA00000000000000000000F5 /* CommunityBaselineService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F4 /* CommunityBaselineService.swift */; };
 		AA00000000000000000000F7 /* BackgroundRefreshService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F6 /* BackgroundRefreshService.swift */; };
-		AA00000000000000000000F9 /* ParkComparisonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F8 /* ParkComparisonView.swift */; };
 		AA00000000000000000000FB /* CommunityBaselines.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000FA /* CommunityBaselines.json */; };
 		AA00000000000000000000FD /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000FC /* LocationService.swift */; };
 		AA00000000000000000000FF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000FE /* SettingsView.swift */; };
@@ -109,7 +106,6 @@
 		AA00000000000000000001D7 /* EpicReservations.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001D8 /* EpicReservations.swift */; };
 		AA00000000000000000001D9 /* EpicReservationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001DA /* EpicReservationsView.swift */; };
 		AA0000000000000000000155 /* APOffersData.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000156 /* APOffersData.swift */; };
-		AA0000000000000000000160 /* WaitStopwatchSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000161 /* WaitStopwatchSection.swift */; };
 		AA0000000000000000000162 /* WaitAccuracyCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000163 /* WaitAccuracyCard.swift */; };
 		AA0000000000000000000164 /* WaitTimerLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000165 /* WaitTimerLog.swift */; };
 		AA0000000000000000000166 /* VisitSaving.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000167 /* VisitSaving.swift */; };
@@ -214,11 +210,9 @@
 		AA000000000000000000002A /* ParkAPIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkAPIService.swift; sourceTree = "<group>"; };
 		AA000000000000000000002C /* WaitTimesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitTimesViewModel.swift; sourceTree = "<group>"; };
 		AA000000000000000000002E /* ParkMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkMapView.swift; sourceTree = "<group>"; };
-		AA0000000000000000000032 /* RideCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideCardView.swift; sourceTree = "<group>"; };
-		AA00000000000000000001E5 /* RideListPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideListPanel.swift; sourceTree = "<group>"; };
+		AA0000000000000000000032 /* WaitTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitTile.swift; sourceTree = "<group>"; };
 		AA00000000000000000001CC /* ParkBingoSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkBingoSheet.swift; sourceTree = "<group>"; };
-		AA0000000000000000000034 /* RideDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideDetailSheet.swift; sourceTree = "<group>"; };
-		AA0000000000000000000036 /* RidePredictionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePredictionView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000034 /* LogRideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogRideSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000040 /* StarRatingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarRatingView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000042 /* BucketListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BucketListView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000044 /* BucketRestaurantListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BucketRestaurantListView.swift; sourceTree = "<group>"; };
@@ -241,7 +235,6 @@
 		AA00000000000000000000F2 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F4 /* CommunityBaselineService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityBaselineService.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F6 /* BackgroundRefreshService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefreshService.swift; sourceTree = "<group>"; };
-		AA00000000000000000000F8 /* ParkComparisonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkComparisonView.swift; sourceTree = "<group>"; };
 		AA00000000000000000000FA /* CommunityBaselines.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CommunityBaselines.json; sourceTree = "<group>"; };
 		AA00000000000000000000FC /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationService.swift; sourceTree = "<group>"; };
 		AA00000000000000000000FE /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -311,7 +304,6 @@
 		AA00000000000000000001D8 /* EpicReservations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpicReservations.swift; sourceTree = "<group>"; };
 		AA00000000000000000001DA /* EpicReservationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpicReservationsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000156 /* APOffersData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APOffersData.swift; sourceTree = "<group>"; };
-		AA0000000000000000000161 /* WaitStopwatchSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitStopwatchSection.swift; sourceTree = "<group>"; };
 		AA0000000000000000000163 /* WaitAccuracyCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitAccuracyCard.swift; sourceTree = "<group>"; };
 		AA0000000000000000000165 /* WaitTimerLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitTimerLog.swift; sourceTree = "<group>"; };
 		AA0000000000000000000167 /* VisitSaving.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisitSaving.swift; sourceTree = "<group>"; };
@@ -596,19 +588,15 @@
 			isa = PBXGroup;
 			children = (
 				AA000000000000000000002E /* ParkMapView.swift */,
-				AA0000000000000000000032 /* RideCardView.swift */,
-				AA00000000000000000001E5 /* RideListPanel.swift */,
+				AA0000000000000000000032 /* WaitTile.swift */,
 				AA00000000000000000001CC /* ParkBingoSheet.swift */,
-				AA0000000000000000000034 /* RideDetailSheet.swift */,
+				AA0000000000000000000034 /* LogRideSheet.swift */,
 				AA0000000000000000000195 /* LightningLaneSection.swift */,
-				AA00000000000000000000F8 /* ParkComparisonView.swift */,
-				AA0000000000000000000036 /* RidePredictionView.swift */,
 				AA0000000000000000000100 /* WaitTimeColor.swift */,
 				AA0000000000000000000110 /* ParkHoursHeaderView.swift */,
 				AA0000000000000000000128 /* ShowsListView.swift */,
 				AA000000000000000000012A /* SetAlertSheet.swift */,
 				AA000000000000000000012C /* CharacterFinderView.swift */,
-				AA0000000000000000000161 /* WaitStopwatchSection.swift */,
 				AA000000000000000000016D /* BookReturnTimeSheet.swift */,
 				AA000000000000000000019F /* ParkingSheet.swift */,
 				AA00000000000000000001B1 /* TipBoardView.swift */,
@@ -917,18 +905,15 @@
 				AA00000000000000000000F5 /* CommunityBaselineService.swift in Sources */,
 				AA00000000000000000000F7 /* BackgroundRefreshService.swift in Sources */,
 				AA00000000000000000000FD /* LocationService.swift in Sources */,
-				AA00000000000000000000F9 /* ParkComparisonView.swift in Sources */,
 				AA00000000000000000000FF /* SettingsView.swift in Sources */,
 				AA0000000000000000000101 /* WaitTimeColor.swift in Sources */,
 				AA0000000000000000000027 /* ParkModels.swift in Sources */,
 				AA000000000000000000002B /* ParkAPIService.swift in Sources */,
 				AA000000000000000000002D /* WaitTimesViewModel.swift in Sources */,
 				AA000000000000000000002F /* ParkMapView.swift in Sources */,
-				AA0000000000000000000033 /* RideCardView.swift in Sources */,
-				AA00000000000000000001E4 /* RideListPanel.swift in Sources */,
+				AA0000000000000000000033 /* WaitTile.swift in Sources */,
 				AA00000000000000000001CB /* ParkBingoSheet.swift in Sources */,
-				AA0000000000000000000035 /* RideDetailSheet.swift in Sources */,
-				AA0000000000000000000037 /* RidePredictionView.swift in Sources */,
+				AA0000000000000000000035 /* LogRideSheet.swift in Sources */,
 				AA00000000000000000000F1 /* MyDiningView.swift in Sources */,
 				AA0000000000000000000041 /* StarRatingView.swift in Sources */,
 				AA0000000000000000000043 /* BucketListView.swift in Sources */,
@@ -1010,7 +995,6 @@
 				AA000000000000000000013C /* AnnualPassView.swift in Sources */,
 				AA000000000000000000013E /* APOffersView.swift in Sources */,
 				AA0000000000000000000140 /* GuestPickerSheet.swift in Sources */,
-				AA0000000000000000000160 /* WaitStopwatchSection.swift in Sources */,
 				AA0000000000000000000162 /* WaitAccuracyCard.swift in Sources */,
 				AA0000000000000000000164 /* WaitTimerLog.swift in Sources */,
 				AA0000000000000000000166 /* VisitSaving.swift in Sources */,

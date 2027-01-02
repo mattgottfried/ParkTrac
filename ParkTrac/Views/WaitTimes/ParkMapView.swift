@@ -6,26 +6,6 @@ import SwiftData
 
 /// Zoomed out → all parks; zoomed in near a park → that park; in between → keep what's showing
 /// (so the list doesn't flicker while zooming). Pure, unit tested.
-/// Bottom panel drag: follows the finger, then snaps open/closed from where it was
-/// dropped or how hard it was flicked.
-enum PanelDrag {
-    /// A drag or flick of at least this many points switches state.
-    static let threshold: CGFloat = 60
-
-    static func shouldExpand(wasExpanded: Bool, translation: CGFloat, predicted: CGFloat) -> Bool {
-        let move = abs(predicted) > abs(translation) ? predicted : translation
-        if move <= -threshold { return true }
-        if move >= threshold { return false }
-        return wasExpanded
-    }
-
-    /// Panel height while dragging (dragging up = negative translation = taller), kept on screen.
-    static func height(expanded: Bool, drag: CGFloat, collapsed: CGFloat, full: CGFloat) -> CGFloat {
-        let base = expanded ? full : collapsed
-        return min(max(base - drag, collapsed * 0.6), full)
-    }
-}
-
 enum MapFocus: Equatable {
     case allParks
     case park(String)
@@ -83,21 +63,22 @@ struct RidePinContent: Equatable {
 struct ParkMapView: View {
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
-    /// What the panel and this screen share: the open ride, menus and sheets
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.tabBarRoom) private var tabBarRoom
+    @Environment(\.verticalSizeClass) private var heightClass
+    /// What the map, the ride card, the list and the ride page share
     @State private var screen = MapScreenState()
     @State private var locationService = LocationService.shared
-    @State private var recenterRequest = 0
     @State private var showLocationDenied = false
     @State private var camera: MapCamera?
     /// Until you move the map, it keeps fitting the park as its rides load
     @State private var followsPark = true
     @AppStorage("mapLens") private var lens: MapLens = .wait
+    @AppStorage("rideListSort") private var listSort: RideListSort = .best
     /// The map keeps its place when you come back from another tab
     @State private var hasAppeared = false
-    @State private var mapStyleIsHybrid: Bool = false
-    @State private var lastAutoZoomedParkId: String? = nil
-    @AppStorage("rideSort") private var rideSort: RideSort = .longestWait
-    @State private var showTipBoard = false
+    @State private var isSatellite = false
+    @State private var lastAutoZoomedParkId: String?
     /// "Need a break?" suggestion, worked out when the button is tapped
     @State private var restStopText = ""
     @State private var showRestStop = false
@@ -105,6 +86,15 @@ struct ParkMapView: View {
     @State private var lastStatuses: [String: String] = [:]
     /// Bumped when a Must-Do ride goes DOWN → warning haptic
     @State private var mustDoDownCount = 0
+    /// What floats over the map, from the screen's own edges
+    @State private var top: CGFloat = 130
+    @State private var controlsTop: CGFloat = 612
+    @State private var height: CGFloat = 956
+
+    /// Day or night, whatever All rides has told the system
+    private var palette: WaitsPalette { NavyPage.shared.palette ?? .of(scheme) }
+
+    private var bottom: CGFloat { heightClass == .compact ? 24 : max(0, height - controlsTop) }
 
     // In three parts: as one expression it takes the compiler too long
     var body: some View {
@@ -117,157 +107,125 @@ struct ParkMapView: View {
             } message: {
                 Text("Allow ThrillTrack to use your location in Settings to see where you are on the map.")
             }
-            .sheet(isPresented: $showTipBoard) {
-                TipBoardView()
-            }
-            .sheet(isPresented: $screen.showWrapUp) {
-                ParkWrapUpSheet(screen: screen, resort: viewModel.selectedGroup)
-            }
-            .sheet(isPresented: $screen.showParkBingo) {
-                ParkBingoScreen(resort: viewModel.selectedGroup)
-            }
             .alert("Need a Break?", isPresented: $showRestStop) {
                 Button("OK") {}
             } message: {
                 Text(restStopText)
             }
+            .sheet(item: $screen.sheet, onDismiss: openAfterSheet) { MapSheetContent(sheet: $0, screen: screen).likeTheMap(palette) }
             .sheet(item: $screen.rideAction) { action in
-                switch action {
-                case .addToPlan(let ride):
-                    AddPlanItemView(resort: viewModel.selectedGroup.rawValue, prefillRide: ride,
-                                    prefillPark: parkName(for: ride))
-                case .alert(let ride):
-                    SetAlertSheet(ride: ride)
+                Group {
+                    switch action {
+                    case .addToPlan(let ride):
+                        AddPlanItemView(resort: viewModel.selectedGroup.rawValue, prefillRide: ride, prefillPark: parkName(for: ride))
+                    case .alert(let ride):
+                        SetAlertSheet(ride: ride)
+                    }
                 }
+                .likeTheMap(palette)
+            }
+            .sheet(isPresented: Binding(get: { screen.openRideId != nil }, set: { if !$0 { screen.openRideId = nil } })) {
+                RidePage(screen: screen, palette: palette)
+                    .presentationDetents([.height(screen.pageHeight), .large])
+                    .presentationDragIndicator(.hidden)
+                    .presentationCornerRadius(32)
+                    .presentationBackground(palette.card)
+                    // The map above the page stays bright, and another pin opens its page
+                    .presentationBackgroundInteraction(.enabled(upThrough: .height(screen.pageHeight)))
             }
             .sensoryFeedback(.selection, trigger: viewModel.filterPark?.id)
             .sensoryFeedback(.selection, trigger: screen.mustDoOnly)
             .sensoryFeedback(.success, trigger: screen.userRefreshCount)
             .sensoryFeedback(.warning, trigger: mustDoDownCount)
-            .sheet(item: $screen.selectedRide) { ride in
-                RideDetailSheet(ride: ride, theme: viewModel.selectedGroup.theme, parkGroup: viewModel.selectedGroup,
-                                parkName: parkName(for: ride))
-            }
     }
+
+    /// All rides covers the map: VoiceOver shouldn't find what's behind it
+    private var isCovered: Bool { screen.showsList && screen.openRideId == nil }
 
     private var map: some View {
-        RideMap(screen: screen, camera: camera, lens: lens, isSatellite: mapStyleIsHybrid, recenterRequest: recenterRequest,
+        RideMap(screen: screen, camera: camera, lens: lens, isSatellite: isSatellite, top: top, bottom: bottom,
                 onRecenterWithoutFix: recenterFromLocationService, onMove: mapMoved)
-            .overlay(alignment: .top) { controls }
-            .overlay(alignment: .bottom) { RideListPanel(screen: screen, location: locationService) }
+            .accessibilityHidden(isCovered)
+            .overlay(alignment: .top) {
+                // The black clock can't be read on a dark photo
+                if isSatellite, palette != .night {
+                    LinearGradient(stops: [.init(color: .white.opacity(0.85), location: 0), .init(color: .white.opacity(0.7), location: 0.6), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 74)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { new in
+                height = new
+                screen.pageHeight = new * 0.66
+            }
+            .overlay {
+                if screen.panel != nil {
+                    Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                        .onTapGesture { withAnimation(.snappy(duration: 0.2)) { screen.panel = nil } }
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .top) {
+                MapTop(screen: screen, lens: lens, isBehindPage: screen.openRideId != nil)
+                    .accessibilityHidden(isCovered)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY.rounded() } action: { top = $0 }
+            }
+            .overlay(alignment: .bottomLeading) {
+                controls
+                    .accessibilityHidden(isCovered)
+                    .opacity(screen.openRideId == nil ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.25), value: screen.openRideId == nil)
+            }
+            .overlay {
+                if screen.showsList {
+                    RideListPage(screen: screen)
+                    .onNavy()
+                    // A ride's page is about where it is, so the map shows behind it
+                    .opacity(screen.openRideId == nil ? 1 : 0)
+                    .allowsHitTesting(screen.openRideId == nil)
+                    .animation(.easeInOut(duration: 0.25), value: screen.openRideId == nil)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .background { RideBoardFeed(screen: screen) }
+            // Searching All rides would push the controls up, and the map would shrink the park to fit above them
+            .ignoresSafeArea(.keyboard, edges: .bottom)
     }
-
-    // MARK: Controls
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if viewModel.isLoadingParks {
-                    ThinkingOrb(size: 12).frame(width: 44, height: 44).mapControl()
-                } else {
-                    parkMenu
-                }
-                Spacer(minLength: 0)
-                HStack(spacing: 0) {
-                    Button { screen.mustDoOnly.toggle() } label: {
-                        icon(screen.mustDoOnly ? "star.fill" : "star", isOn: screen.mustDoOnly)
+            MapControls(screen: screen, lens: lens, onLocate: recenterOnMe)
+                .overlay(alignment: .topTrailing) {
+                    ZStack {
+                        if let panel = screen.panel, panel != .parks {
+                            MapMenu(screen: screen, lens: $lens, isSatellite: $isSatellite, onRest: suggestRest)
+                                .padding(.trailing, 12)
+                                .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
+                        }
                     }
-                    .accessibilityLabel("Must-Dos only")
-                    .accessibilityAddTraits(screen.mustDoOnly ? .isSelected : [])
-                    layersMenu
-                    Button { recenterOnMe() } label: { icon(locationAllowed ? "location.fill" : "location") }
-                        .accessibilityLabel("Show my location")
-                    moreMenu
+                    .fixedSize(horizontal: false, vertical: true)
+                    .alignmentGuide(.top) { $0[.bottom] + 8 }
                 }
-                .padding(.horizontal, 4)
-                .mapControl()
-            }
-            MapLensSwitch(lens: $lens)
-            if let note = lensNote {
-                Text(note).font(.caption.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 6).mapControl()
-            }
+            RideDeck(screen: screen)
+            ParkBar(screen: screen)
+                .overlay(alignment: .top) {
+                    ZStack {
+                        if screen.panel == .parks {
+                            ParkList(screen: screen).transition(.scale(scale: 0.95, anchor: .bottom).combined(with: .opacity))
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .alignmentGuide(.top) { $0[.bottom] + 8 }
+                }
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-
-    private func icon(_ name: String, isOn: Bool = false) -> some View {
-        Image(systemName: name)
-            .font(.body.weight(.semibold))
-            .foregroundStyle(isOn ? Theme.accentText : Color.primary)
-            .frame(width: 42, height: 44)
-            .contentShape(Rectangle())
-    }
-
-    /// Why there are no numbers, when there aren't any
-    private var lensNote: String? {
-        guard !viewModel.allRides.isEmpty else { return nil }
-        switch lens {
-        case .wait:  return nil
-        case .usual: return GoodTimeService.shared.usuals.isEmpty ? "No usual waits to compare with yet" : nil
-        case .walk:
-            guard let me = locationService.userCoordinate else { return "Turn on your location to see walks" }
-            return locationService.nearestPark(from: viewModel.currentParks) == nil
-                && !viewModel.currentParks.compactMap(\.coordinate).contains(where: { WalkEstimate.minutes(from: me, to: $0) != nil })
-                ? "Walks show once you're at a park" : nil
-        }
-    }
-
-    /// Follows the map as you zoom; pick one to go there
-    private var parkMenu: some View {
-        Menu {
-            Picker("Park", selection: Binding(get: { viewModel.filterPark?.id ?? "" }, set: { id in
-                focus(viewModel.currentParks.first { $0.id == id })
-            })) {
-                Text("All Parks").tag("")
-                ForEach(viewModel.currentParks) { Text($0.name).tag($0.id) }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(viewModel.filterPark?.name ?? "All Parks").lineLimit(1).minimumScaleFactor(0.8)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-            }
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .mapControl()
-        }
-        .accessibilityLabel("Park: \(viewModel.filterPark?.name ?? "All Parks")")
-        .accessibilityHint("Choose a park. It also changes as you zoom the map.")
-        .accessibilityIdentifier("parkMenu")
-    }
-
-    private var layersMenu: some View {
-        Menu {
-            Toggle("Satellite", systemImage: "globe.americas.fill", isOn: $mapStyleIsHybrid)
-            Toggle("Pass Discounts", systemImage: "tag.fill", isOn: Bindable(PocketPlaces.shared).showsOnMap)
-        } label: {
-            icon("square.3.layers.3d", isOn: mapStyleIsHybrid || PocketPlaces.shared.showsOnMap)
-        }
-        .accessibilityLabel("Map layers")
-        .accessibilityIdentifier("mapLayers")
-    }
-
-    private var moreMenu: some View {
-        let parked = ParkingService.shared.spot(for: appState.selectedResort) != nil
-        return Menu {
-            Button("Tip Board", systemImage: "list.star") { showTipBoard = true }
-            Button(parked ? "Find My Car" : "Save Parking Spot", systemImage: parked ? "car.fill" : "car") {
-                DeepLinkRouter.shared.open(.parking)
-            }
-            Button("Find a Rest Stop", systemImage: "figure.seated.side.air.distribution") {
-                restStopText = restStopSuggestion.map(RestStopSuggestion.text)
-                    ?? "No indoor rest spot found right now — check back after the next refresh."
-                showRestStop = true
-            }
-        } label: {
-            icon("ellipsis")
-        }
-        .accessibilityLabel("More")
-        .accessibilityIdentifier("mapMore")
+        .onNavy()
+        // On its side the map needs the room beside them
+        .frame(maxWidth: heightClass == .compact ? 440 : 560)
+        .padding(.bottom, tabBarRoom)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { controlsTop = $0 }
     }
 
     // MARK: Moving the map
@@ -275,6 +233,7 @@ struct ParkMapView: View {
     /// Goes to a park, or the whole resort, and keeps it framed until you move the map
     private func focus(_ park: ParkEntity?) {
         if viewModel.filterPark?.id != park?.id { viewModel.filterPark = park }
+        screen.cardId = nil
         followsPark = true
         fitPark()
     }
@@ -291,7 +250,7 @@ struct ParkMapView: View {
     /// Around a park's rides, or every park's. A ride listed far from its park is left out.
     private func rideArea(_ park: ParkEntity?) -> MKMapRect? {
         let centers = Dictionary(viewModel.currentParks.compactMap { p in p.coordinate.map { (p.id, MKMapPoint($0)) } }, uniquingKeysWith: { first, _ in first })
-        return MapCamera.rect(around: viewModel.allRides.compactMap { ride in
+        return MapCamera.rect(around: viewModel.listedRides.compactMap { ride in
             guard park == nil || ride.parkId == park?.id, let place = ride.coordinate else { return nil }
             if let center = centers[ride.parkId], center.distance(to: MKMapPoint(place)) > 2000 { return nil }
             return place
@@ -302,11 +261,9 @@ struct ParkMapView: View {
     private var trackedMap: some View {
         map
         .task {
-            mapStyleIsHybrid = appState.defaultMapIsSatellite
-            if appState.sortRidesAlphabetically != (rideSort == .name) {
-                rideSort = appState.sortRidesAlphabetically ? .name : .longestWait
-            }
-            viewModel.rideSort = rideSort
+            isSatellite = appState.defaultMapIsSatellite
+            if appState.sortRidesAlphabetically != (listSort == .name) { listSort = appState.sortRidesAlphabetically ? .name : .best }
+            viewModel.rideSort = listSort == .name ? .name : .longestWait
             let resortChanged = viewModel.selectedGroup != appState.selectedResort
             viewModel.selectedGroup = appState.selectedResort
             if resortChanged || !hasAppeared {
@@ -320,36 +277,44 @@ struct ParkMapView: View {
         }
         .onChange(of: appState.selectedResort) { _, resort in
             viewModel.selectedGroup = resort
-            screen.expanded = false
+            screen.panel = nil
+            screen.openRideId = nil
             focus(nil)
             // Someone at a park there is taken to it
             lastAutoZoomedParkId = nil
             autoZoomIfInsidePark()
         }
-        // Settings' A–Z toggle and the list's sort menu mirror each other
-        .onChange(of: appState.sortRidesAlphabetically) { _, val in
-            if val != (rideSort == .name) { rideSort = val ? .name : .longestWait }
+        // Settings' A–Z toggle and the list's order mirror each other
+        .onChange(of: appState.sortRidesAlphabetically) { _, isOn in
+            if isOn != (listSort == .name) { listSort = isOn ? .name : .best }
         }
-        .onChange(of: rideSort) { _, sort in
-            viewModel.rideSort = sort
-            if appState.sortRidesAlphabetically != (sort == .name) {
-                appState.sortRidesAlphabetically = (sort == .name)
-            }
+        .onChange(of: listSort) { _, sort in
+            viewModel.rideSort = sort == .name ? .name : .longestWait
+            if appState.sortRidesAlphabetically != (sort == .name) { appState.sortRidesAlphabetically = sort == .name }
         }
-        .onChange(of: appState.defaultMapIsSatellite)   { _, val in mapStyleIsHybrid = val }
+        .onChange(of: appState.defaultMapIsSatellite) { _, isOn in isSatellite = isOn }
         .onChange(of: locationService.userCoordinate?.latitude) { _, _ in autoZoomIfInsidePark() }
         .onChange(of: viewModel.currentParks) { _, _ in autoZoomIfInsidePark() }
         // A park's rides arrive one park at a time
         .onChange(of: viewModel.allRides.count) { _, _ in if followsPark { fitPark() } }
+        .onChange(of: screen.parkRequests) { _, _ in focus(viewModel.currentParks.first { $0.id == screen.wantedPark }) }
         .task(id: "\(appState.selectedResort.rawValue)|\(PocketPlaces.shared.showsOnMap)|\(viewModel.currentParks.count)") {
             let places = PocketPlaces.shared
             if places.showsOnMap { await places.load(appState.selectedResort, parks: viewModel.currentParks, near: locationService.userCoordinate) }
         }
         .onChange(of: DeepLinkRouter.shared.pendingRideId, initial: true) { _, _ in openPendingRide() }
+        // A white clock over All rides, once it has covered the map
+        .task(id: screen.showsList && screen.openRideId == nil && screen.rideAction == nil && screen.sheet == nil) {
+            guard screen.showsList, screen.openRideId == nil, screen.rideAction == nil, screen.sheet == nil else { NavyPage.shared.palette = nil; return }
+            try? await Task.sleep(for: .seconds(0.3))
+            if !Task.isCancelled { NavyPage.shared.palette = .of(scheme) }
+        }
+        // A page left open would cover the tab a link opened
+        .onChange(of: DeepLinkRouter.shared.tab) { _, tab in if tab != .parks { screen.openRideId = nil } }
         .onChange(of: DeepLinkRouter.shared.waitTimesReselectCount) { _, _ in
-            // Tab tapped again: back to the whole park, or the whole resort
-            screen.expanded = false
-            focus(viewModel.filterPark)
+            // Tab tapped again: back to the map, with the whole park or the whole resort on it
+            screen.panel = nil
+            if screen.showsList { withAnimation(.snappy(duration: 0.3)) { screen.showsList = false } } else { focus(viewModel.filterPark) }
         }
         .onChange(of: viewModel.lastRefreshed) { _, _ in
             openPendingRide()
@@ -375,25 +340,34 @@ struct ParkMapView: View {
         if wentDown { mustDoDownCount += 1 }
     }
 
-    // MARK: - Deep Link
+    // MARK: - Ride pages
 
-    /// Opens the ride sheet requested by a deep link / notification once the ride is loaded.
+    /// Opens the ride a link or a notification asked for once it's loaded.
     private func openPendingRide() {
         let router = DeepLinkRouter.shared
         guard let id = router.pendingRideId else { return }
-        if let ride = viewModel.allRides.first(where: { $0.id == id }) {
+        if viewModel.listedRides.contains(where: { $0.id == id }) {
             router.pendingRideId = nil
-            screen.selectedRide = ride
+            screen.sheet = nil
+            screen.openRideId = id
         } else if viewModel.lastRefreshed != nil && !viewModel.isLoading {
             // Loaded and still not found (e.g. other resort) — drop it rather than pop up later
             router.pendingRideId = nil
         }
     }
 
+    private func openAfterSheet() {
+        guard let id = screen.openAfterSheet else { return }
+        screen.openAfterSheet = nil
+        screen.openRideId = id
+    }
+
     // MARK: - Zoom-Based Auto-Select
 
-    /// The list (and hours bar) follow the map: zoomed out → all parks, zoomed into a park → that park.
+    /// The cards, the list and the hours follow the map: zoomed out → all parks, zoomed into a park → that park.
     private func mapMoved(_ seen: MKCoordinateRegion) {
+        // A ride's page has zoomed in on it; that isn't you going to another park
+        guard screen.openRideId == nil else { return }
         followsPark = false
         let parks = viewModel.currentParks.compactMap { park -> (id: String, coordinate: CLLocationCoordinate2D)? in
             park.coordinate.map { (id: park.id, coordinate: $0) }
@@ -401,22 +375,15 @@ struct ParkMapView: View {
         let resortSpan = rideArea(nil).map { MKCoordinateRegion($0).span.latitudeDelta } ?? .infinity
         switch MapFocus.decide(span: seen.span.latitudeDelta, center: seen.center, parks: parks, resortSpan: resortSpan) {
         case .allParks:
-            if viewModel.filterPark != nil { viewModel.filterPark = nil }
+            if viewModel.filterPark != nil { viewModel.filterPark = nil; screen.cardId = nil }
         case .park(let id):
-            if viewModel.filterPark?.id != id {
-                viewModel.filterPark = viewModel.currentParks.first { $0.id == id }
-            }
+            if viewModel.filterPark?.id != id { viewModel.filterPark = viewModel.currentParks.first { $0.id == id }; screen.cardId = nil }
         case .keep:
             break
         }
     }
 
     // MARK: - GPS Auto-Zoom
-
-    private var locationAllowed: Bool {
-        locationService.authorizationStatus == .authorizedWhenInUse
-            || locationService.authorizationStatus == .authorizedAlways
-    }
 
     /// "My location" button: asks for permission if needed (or opens Settings if it was
     /// denied), otherwise centers the map on the blue dot.
@@ -428,7 +395,7 @@ struct ParkMapView: View {
             locationService.requestAndStart()
         default:
             followsPark = false
-            recenterRequest += 1
+            screen.recenterCount += 1
         }
     }
 
@@ -447,6 +414,12 @@ struct ParkMapView: View {
     }
 
     // MARK: - Rest stop
+
+    private func suggestRest() {
+        restStopText = restStopSuggestion.map(RestStopSuggestion.text)
+            ?? "No indoor rest spot found right now. Check back after the next refresh."
+        showRestStop = true
+    }
 
     /// Somewhere indoor and seated right now — a show starting soon, else the shortest-wait
     /// indoor ride. Uses whichever parks are in scope (the focused park, or the whole resort).

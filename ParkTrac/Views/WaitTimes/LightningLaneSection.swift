@@ -26,10 +26,6 @@ struct LightningLaneSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(names.section, systemImage: "bolt.fill")
-                .font(.headline)
-                .foregroundStyle(.yellow)
-
             if let multi = ride.multiPass {
                 row(title: names.free, info: multi)
             }
@@ -115,9 +111,9 @@ struct LightningLaneSection: View {
 
     private var bookedHint: String {
         if let start = ride.multiPass?.returnStart, ride.multiPass?.isAvailable == true {
-            return "\"I Booked It\" logs the \(start.formatted(date: .omitted, time: .shortened)) return shown above. Booked a different time? Use Log Return Time below."
+            return "\"I Booked It\" logs the \(start.formatted(date: .omitted, time: .shortened)) return shown above. Booked a different time? Save it with Return time on the ride’s page."
         }
-        return "Booking happens in the \(bookingApp.appName). Use Log Return Time below to record what you booked."
+        return "Book in \(bookingApp.appName), then save the time with Return time on the ride’s page."
     }
 
     private func windowText(start: Date, end: Date?) -> String {

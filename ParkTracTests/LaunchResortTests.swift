@@ -17,6 +17,12 @@ final class LaunchResortTests: XCTestCase {
         XCTAssertEqual(LaunchResort.suggested(last: .seaworld, location: cityWalk), .universal)
     }
 
+    /// Epic Universe is a little nearer to SeaWorld than to the rest of Universal
+    func testEpicUniverseIsUniversal() {
+        let epic = CLLocationCoordinate2D(latitude: 28.4435, longitude: -81.4477)
+        XCTAssertEqual(LaunchResort.suggested(last: .seaworld, location: epic), .universal)
+    }
+
     func testFallsBackToLastUsed() {
         let home = CLLocationCoordinate2D(latitude: 40.7128, longitude: -74.0060)  // far from every resort
         XCTAssertEqual(LaunchResort.suggested(last: .seaworld, location: home), .seaworld)

@@ -353,7 +353,28 @@ struct ParkScheduleDay: Codable, Identifiable {
 
 // MARK: - Display Model (live data + GPS merged)
 
-struct DisplayRide: Identifiable {
+/// Made-up waits, for checking the map after the parks close. Only in debug builds on a simulator
+/// launched with `-sampleWaits YES`. `-sampleHour 14` also makes it 2 PM for the wait time screens.
+enum SampleWaits {
+    #if DEBUG && targetEnvironment(simulator)
+    private static let isOn = UserDefaults.standard.bool(forKey: "sampleWaits")
+    static func minutes(for name: String) -> Int? {
+        isOn ? 5 + name.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 } % 18 * 5 : nil
+    }
+    static let hour: Int? = UserDefaults.standard.object(forKey: "sampleHour") == nil ? nil : UserDefaults.standard.integer(forKey: "sampleHour")
+    #else
+    static func minutes(for name: String) -> Int? { nil }
+    static let hour: Int? = nil
+    #endif
+}
+
+struct DisplayRide: Identifiable, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.id == b.id && a.status == b.status && a.waitMinutes == b.waitMinutes && a.isOperating == b.isOperating && a.name == b.name
+            && a.parkId == b.parkId && a.multiPass == b.multiPass && a.singlePass == b.singlePass && a.singleRiderWait == b.singleRiderWait
+            && a.coordinate?.latitude == b.coordinate?.latitude && a.coordinate?.longitude == b.coordinate?.longitude
+    }
+
     let id: String
     let name: String
     let status: String?
@@ -398,9 +419,10 @@ struct DisplayRide: Identifiable {
     init(live: LiveDataEntry, parkId: String, location: CLLocationCoordinate2D?) {
         self.id = live.id
         self.name = live.name
-        self.status = live.status
-        self.waitMinutes = live.waitMinutes
-        self.isOperating = live.isOperating
+        let sample = SampleWaits.minutes(for: live.name), isSampleDown = sample == 90
+        self.status = sample == nil ? live.status : isSampleDown ? "DOWN" : "OPERATING"
+        self.waitMinutes = isSampleDown ? nil : sample ?? live.waitMinutes
+        self.isOperating = sample == nil ? live.isOperating : !isSampleDown
         self.coordinate = location
         self.parkId = parkId
         self.multiPass = LightningLaneInfo(live.queue?.RETURN_TIME)
@@ -415,9 +437,10 @@ struct DisplayRide: Identifiable {
     init(catalogId: String, name: String, parkId: String, location: CLLocationCoordinate2D?, status: String = "CLOSED") {
         self.id = catalogId
         self.name = name
-        self.status = status
-        self.waitMinutes = nil
-        self.isOperating = false
+        let sample = SampleWaits.minutes(for: name)
+        self.status = sample == nil ? status : "OPERATING"
+        self.waitMinutes = sample
+        self.isOperating = sample != nil
         self.coordinate = location
         self.parkId = parkId
         self.multiPass = nil

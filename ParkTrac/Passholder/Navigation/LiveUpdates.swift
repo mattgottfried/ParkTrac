@@ -70,7 +70,14 @@ struct LiveUpdates: View {
         // Community wait history (server) — once per park per day
         let historyParks = viewModel.currentParks.map(\.id)
         let historyZone = viewModel.selectedGroup.timeZone
-        Task { await CommunityHistoryService.shared.refreshIfNeeded(parkIds: historyParks, timeZone: historyZone) }
+        let parks = viewModel.currentParks
+        // What each ride's card says about the rest of the day, again as the typical waits and the
+        // predictions come in
+        Task { await RideOutlooks.shared.update(rides: liveRides, parks: parks) }
+        Task {
+            await CommunityHistoryService.shared.refreshIfNeeded(parkIds: historyParks, timeZone: historyZone)
+            await RideOutlooks.shared.update(rides: viewModel.allRides, parks: viewModel.currentParks)
+        }
         // Rain plan: hourly rain chance (≤ every 30 min) + the once-a-day heads-up
         let rainResort = viewModel.selectedGroup
         Task { await RainForecastService.shared.refreshIfNeeded(resort: rainResort) }
@@ -79,6 +86,7 @@ struct LiveUpdates: View {
         Task {
             await ParkyStore.shared.refresh(parkIds: parkyParks)
             await ParkyStore.shared.loadPredictions(parkIds: parkyParks, day: .now)
+            await RideOutlooks.shared.update(rides: viewModel.allRides, parks: viewModel.currentParks)
         }
         // Epic Universe watch list (≤ every 15 min, only while dates are watched)
         Task { await EpicAvailabilityService.shared.checkIfDue() }

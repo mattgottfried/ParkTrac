@@ -13,46 +13,28 @@ struct ContentView: View {
     @State private var showLaunchPicker = LaunchResort.shouldAsk
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Bindable private var router = DeepLinkRouter.shared
     @Bindable private var log = LogCenter.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            ResortBar()
-            if PersistenceController.storageMode == .inMemory {
-                StorageWarningBanner()
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            }
-            UnsavedChangesBanner()
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            TodayBlockOutBanner(appState: appState)   // limits its own text, so its calendar isn't limited too
-            ReturnTimeBanner()
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            if appState.activeTimerRideId != nil {
-                WaitTimerBanner(appState: appState)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            }
-            // Not over the map, which starts with the park
-            if router.tab != .parks { PassPocketBar(resort: appState.selectedResort) }
-
-            MainTabs()
-                .preferredColorScheme(appearance.scheme(for: appState.selectedResort))
-                .tint(Theme.accent)
-        }
+        MainTabs()
+            .preferredColorScheme(needsWhiteClock ? .dark : appearance.scheme(for: appState.selectedResort))
+            .tint(Theme.accent)
         .background(Theme.canvas.ignoresSafeArea())
         .background {
             SavingsFeed(store: .shared)
             LiveUpdates(isLive: router.tab == .parks || router.tab == .trips)
         }
         .overlay(alignment: .bottom) {
-            // Sits just above the tab bar
+            // Sits just above the tab bar, or the map's buttons
             VStack(spacing: 8) {
                 SavedToast()
                 UndoToast()
                     .animation(.spring(duration: 0.3), value: UndoDeleteCenter.shared.message)
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            .padding(.bottom, 60)
+            .padding(.bottom, router.tab == .parks && widthClass == .compact ? 318 : 66)
         }
         .overlay {
             if showLaunchPicker && appState.hasCompletedOnboarding {
@@ -121,6 +103,12 @@ struct ContentView: View {
         .environment(\.heroPalette, appState.selectedResort.heroPalette)
     }
 
+    /// All rides is showing, with nothing over it
+    private var needsWhiteClock: Bool {
+        NavyPage.shared.palette != nil && router.tab == .parks && log.request == nil && !router.showSettings && !router.showParking
+            && !appState.showResortPicker && PocketRouter.shared.route == nil
+    }
+
     private func handle(_ link: DeepLink) {
         // Opened from a notification, Siri, a Home Screen shortcut or a link — go straight there
         showLaunchPicker = false
@@ -169,19 +157,35 @@ struct ContentView: View {
 
 private struct MainTabs: View {
     @Bindable private var router = DeepLinkRouter.shared
+    @Environment(\.horizontalSizeClass) private var widthClass
+    /// The phone's own room at the bottom
+    @State private var safeArea: CGFloat = 34
 
-    /// Tab selection that also reports a tap on the tab that's already selected.
-    private var selection: Binding<AppTab> {
-        Binding(get: { router.tab }, set: { tab in
-            if tab == router.tab { reselected(tab) }
-            router.tab = tab
-        })
+    private var isCompact: Bool { widthClass == .compact }
+
+    private func select(_ tab: AppTab) {
+        // Log isn't a place: it opens over whatever you were doing and leaves that alone
+        if tab == .log { LogCenter.shared.open(); return }
+        if tab == router.tab { reselected(tab) }
+        router.tab = tab
     }
 
     var body: some View {
         tabs
-            // Log isn't a place: it opens over whatever you were doing and leaves that alone.
-            // Letting it select and going straight back keeps the tab bar in step.
+            .environment(\.tabBarRoom, isCompact ? NavyTabBar.room(safeArea: safeArea) : 8)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { new in
+                // The keyboard counts as one, too
+                if new < 100 { safeArea = new }
+            }
+            .overlay(alignment: .bottom) {
+                if isCompact {
+                    NavyTabBar(tab: router.tab, select: select)
+                        .onNavy()
+                        .padding(.bottom, NavyTabBar.margin)
+                        .ignoresSafeArea(.all, edges: .bottom)
+                }
+            }
+            // The system's bar can select Log (on iPad, or a phone on its side): go straight back
             .onChange(of: router.tab) { old, new in
                 guard new == .log else { return }
                 router.tab = old == .log ? .parks : old
@@ -191,27 +195,35 @@ private struct MainTabs: View {
 
     @ViewBuilder
     private var tabs: some View {
+        let selection = Binding(get: { router.tab }, set: { select($0) })
+        let bar: Visibility = isCompact ? .hidden : .automatic
         if #available(iOS 18.0, *) {
             TabView(selection: selection) {
-                Tab("Map", systemImage: "map.fill", value: AppTab.parks) { TabRoot { ParkMapView() }.equatable() }
-                Tab("Bucket List", systemImage: "checklist", value: AppTab.bucketList) { TabRoot { BucketListTab() }.equatable() }
-                Tab("Log", systemImage: "plus.circle.fill", value: AppTab.log) { Theme.canvas.ignoresSafeArea() }
-                Tab("Savings", systemImage: "dollarsign.circle.fill", value: AppTab.savings) { TabRoot { SavingsView() }.equatable() }
-                Tab("My Trips", systemImage: "suitcase.fill", value: AppTab.trips) { TabRoot { TripsView() }.equatable() }
+                Tab("Map", systemImage: "map.fill", value: AppTab.parks) { TabRoot { ParkMapView() }.equatable().toolbar(bar, for: .tabBar) }
+                Tab("Bucket List", systemImage: "checklist", value: AppTab.bucketList) {
+                    TabRoot { TabPage { BucketListTab() } }.equatable().toolbar(bar, for: .tabBar)
+                }
+                Tab("Log", systemImage: "plus.circle.fill", value: AppTab.log) { Theme.canvas.ignoresSafeArea().toolbar(bar, for: .tabBar) }
+                Tab("Savings", systemImage: "dollarsign.circle.fill", value: AppTab.savings) {
+                    TabRoot { TabPage { SavingsView() } }.equatable().toolbar(bar, for: .tabBar)
+                }
+                Tab("My Trips", systemImage: "suitcase.fill", value: AppTab.trips) {
+                    TabRoot { TabPage { TripsView() } }.equatable().toolbar(bar, for: .tabBar)
+                }
             }
             // iPad: the tab bar can open into a sidebar
             .tabViewStyle(.sidebarAdaptable)
         } else {
             TabView(selection: selection) {
-                TabRoot { ParkMapView() }.equatable()
+                TabRoot { ParkMapView() }.equatable().toolbar(bar, for: .tabBar)
                     .tabItem { Label("Map", systemImage: "map.fill") }.tag(AppTab.parks)
-                TabRoot { BucketListTab() }.equatable()
+                TabRoot { TabPage { BucketListTab() } }.equatable().toolbar(bar, for: .tabBar)
                     .tabItem { Label("Bucket List", systemImage: "checklist") }.tag(AppTab.bucketList)
-                Theme.canvas.ignoresSafeArea()
+                Theme.canvas.ignoresSafeArea().toolbar(bar, for: .tabBar)
                     .tabItem { Label("Log", systemImage: "plus.circle.fill") }.tag(AppTab.log)
-                TabRoot { SavingsView() }.equatable()
+                TabRoot { TabPage { SavingsView() } }.equatable().toolbar(bar, for: .tabBar)
                     .tabItem { Label("Savings", systemImage: "dollarsign.circle.fill") }.tag(AppTab.savings)
-                TabRoot { TripsView() }.equatable()
+                TabRoot { TabPage { TripsView() } }.equatable().toolbar(bar, for: .tabBar)
                     .tabItem { Label("My Trips", systemImage: "suitcase.fill") }.tag(AppTab.trips)
             }
         }
@@ -255,24 +267,6 @@ struct StackUnlessEmbedded<Content: View>: View {
 
     var body: some View {
         if embedded { content } else { NavigationStack { content } }
-    }
-}
-
-// MARK: - Storage Warning Banner
-
-private struct StorageWarningBanner: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.semibold))
-            Text("Storage unavailable — changes won't be saved")
-                .font(.caption.weight(.semibold))
-            Spacer()
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Color.red)
     }
 }
 
@@ -366,12 +360,20 @@ enum LaunchResort {
     /// The phone's last fix, without asking for location
     static var lastLocation: CLLocationCoordinate2D? { CLLocationManager().location?.coordinate }
 
+    /// Epic Universe is a little closer to SeaWorld than to the rest of Universal
+    private static func places(of resort: ParkGroup) -> [CLLocation] {
+        let center = CLLocation(latitude: resort.defaultCoordinate.latitude, longitude: resort.defaultCoordinate.longitude)
+        switch resort {
+        case .disney, .seaworld: return [center]
+        case .universal:         return [center, CLLocation(latitude: 28.4435, longitude: -81.4477)]
+        }
+    }
+
     static func suggested(last: ParkGroup, location: CLLocationCoordinate2D?) -> ParkGroup {
         guard let location else { return last }
         let here = CLLocation(latitude: location.latitude, longitude: location.longitude)
         let nearest = ParkGroup.allCases
-            .map { (resort: $0, distance: here.distance(from: CLLocation(latitude: $0.defaultCoordinate.latitude,
-                                                                          longitude: $0.defaultCoordinate.longitude))) }
+            .map { resort in (resort: resort, distance: places(of: resort).map { here.distance(from: $0) }.min() ?? .infinity) }
             .min { $0.distance < $1.distance }
         guard let nearest, nearest.distance <= nearbyMeters else { return last }
         return nearest.resort

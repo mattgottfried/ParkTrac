@@ -2,29 +2,37 @@ import CoreGraphics
 import CoreLocation
 import MapKit
 
-/// What the numbers on the map mean.
+/// What the numbers on the map mean. The raw values are saved (`mapLens`), so they keep their old names.
 enum MapLens: String, CaseIterable, Identifiable {
     case wait = "Wait Now"
     case usual = "vs Usual"
     case walk = "Walk"
     var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .wait:  return "Waits"
+        case .usual: return "Compared with usual"
+        case .walk:  return "Walking time"
+        }
+    }
 }
 
 /// One ride on the map, worked out before anything is drawn (pure). A pin is drawn again only
-/// when this or its size changes.
+/// when this, its size or its place changes.
 struct MapPin: Equatable, Identifiable {
-    enum Tint: Equatable { case short, medium, long, neutral, down, closed, walk }
-    enum Badge: Equatable { case none, mustDo, next, stop(Int) }
+    enum Badge: Equatable { case none, mustDo, stop(Int) }
 
     let id: String
     let name: String
     let latitude: Double
     let longitude: Double
+    /// Empty for a ride with nothing to say, like one that's closed: always a dot
     let text: String
-    let tint: Tint
-    /// How far round the ring goes, 0–1
-    let ring: Double
+    let hue: WaitHue
     let badge: Badge
+    /// The ride on the card: gold
+    let isSelected: Bool
     /// At a park other than the one you're looking at
     let isDimmed: Bool
     let spoken: String
@@ -35,74 +43,64 @@ struct MapPin: Equatable, Identifiable {
 }
 
 enum MapPins {
-    /// - Parameters:
-    ///   - stops: today's planned rides, next first
-    ///   - walks: minutes on foot by ride id
-    static func build(rides: [DisplayRide], lens: MapLens, usuals: [String: Int], walks: [String: Int],
-                      stops: [String], mustDo: Set<String>, focusedPark: String?) -> [MapPin] {
-        rides.compactMap { ride in
-            guard let place = ride.coordinate else { return nil }
-            let now = RidePinContent(ride)
-            let isDown = ride.status == "DOWN"
-            let wait = isDown ? nil : ride.waitMinutes
-            var text = isDown ? "Down" : now.text
-            var tint = tint(now.tint)
-            var ring = isDown ? 1 : ringLength(minutes: wait, full: 90)
-            var spoken = ride.spokenStatus
-            // A ride that's down says so whatever the numbers mean
-            if !isDown {
-                switch lens {
-                case .wait: break
-                case .usual:
-                    let gap = wait.flatMap { wait in usuals[ride.id].map { wait - $0 } }
-                    text = gap.map { $0 == 0 ? "Same" : $0 > 0 ? "+\($0)" : "−\(-$0)" } ?? "—"
-                    tint = gap.map { $0 >= 15 ? .long : $0 >= 5 ? .medium : .short } ?? .neutral
-                    ring = gap == nil ? 0 : 1
-                    spoken += gap.map { $0 == 0 ? ", same as usual" : ", \(abs($0)) minutes \($0 > 0 ? "longer" : "shorter") than usual" } ?? ", usual wait not known"
-                case .walk:
-                    let walk = walks[ride.id]
-                    text = walk.map { "\($0)m" } ?? "—"
-                    tint = walk == nil ? .neutral : .walk
-                    ring = ringLength(minutes: walk, full: 20)
-                    spoken += walk.map { ", \($0) minute walk" } ?? ", walk not known"
-                }
-            }
-            let stop = stops.firstIndex(of: ride.id)
-            let badge: MapPin.Badge = stop.map { $0 == 0 ? .next : .stop($0 + 1) } ?? (mustDo.contains(ride.id) ? .mustDo : .none)
-            switch badge {
-            case .next:            spoken += ", next in your plan"
-            case .stop(let n):     spoken += ", stop \(n) in your plan"
-            case .mustDo:          spoken += ", Must-Do"
-            case .none:            break
-            }
-            let isDimmed = focusedPark != nil && ride.parkId != focusedPark
-            return MapPin(id: ride.id, name: ride.name, latitude: place.latitude, longitude: place.longitude,
-                          text: text, tint: tint, ring: ring, badge: badge, isDimmed: isDimmed, spoken: spoken,
-                          rank: rank(badge, wait: wait, isDimmed: isDimmed))
+    /// - Parameter stops: today's planned rides, next first
+    static func build(_ rides: [RideBrief], lens: MapLens, stops: [String], focusedPark: String?, selected: String?) -> [MapPin] {
+        rides.compactMap { brief in
+            guard let place = brief.ride.coordinate else { return nil }
+            let (text, hue) = face(brief, lens: lens)
+            let stop = stops.firstIndex(of: brief.id)
+            let badge: MapPin.Badge = stop.map { .stop($0 + 1) } ?? (brief.isMustDo ? .mustDo : .none)
+            let isSelected = brief.id == selected
+            let isDimmed = focusedPark != nil && brief.ride.parkId != focusedPark && !isSelected
+            return MapPin(id: brief.id, name: brief.name, latitude: place.latitude, longitude: place.longitude,
+                          text: text, hue: hue, badge: badge, isSelected: isSelected, isDimmed: isDimmed,
+                          spoken: spoken(brief, lens: lens, badge: badge),
+                          rank: rank(badge, wait: brief.advice.wait, isSelected: isSelected, isDimmed: isDimmed))
         }
     }
 
-    /// Full at `full` minutes, and never so short you can't see its color
-    static func ringLength(minutes: Int?, full: Int) -> Double {
-        guard let minutes else { return 0 }
-        return min(max(Double(minutes) / Double(full), 0.08), 1)
-    }
-
-    private static func tint(_ tint: RidePinContent.Tint) -> MapPin.Tint {
-        switch tint {
-        case .short:  return .short
-        case .medium: return .medium
-        case .long:   return .long
-        case .noWait: return .neutral
-        case .down:   return .down
-        case .closed: return .closed
+    /// What the pin says, and its color. A ride that's down says so whatever the numbers mean.
+    private static func face(_ brief: RideBrief, lens: MapLens) -> (String, WaitHue) {
+        let advice = brief.advice
+        switch advice.call {
+        case .down:                         return ("Down", .off)
+        case .closed, .noSignal, .unposted: return ("", .off)
+        case .open where lens != .walk:     return ("Open", .off)
+        default: break
+        }
+        switch lens {
+        case .wait:
+            return (advice.wait.map { "\($0)" } ?? "", WaitHue(wait: advice.wait))
+        case .usual:
+            guard let wait = advice.wait, let usual = advice.usual else { return ("", .off) }
+            let gap = wait - usual
+            return (gap == 0 ? "Same" : gap > 0 ? "+\(gap)" : "−\(-gap)", gap >= 5 ? .long : gap <= -5 ? .short : .off)
+        case .walk:
+            guard let walk = brief.walk else { return ("", .off) }
+            return ("\(walk)m", walk <= 4 ? .short : walk <= 6 ? .medium : .long)
         }
     }
 
-    private static func rank(_ badge: MapPin.Badge, wait: Int?, isDimmed: Bool) -> Int {
+    private static func spoken(_ brief: RideBrief, lens: MapLens, badge: MapPin.Badge) -> String {
+        var words = brief.ride.spokenStatus
+        switch lens {
+        case .wait:  break
+        case .usual: words += brief.advice.gapText.map { ", \($0)" } ?? ""
+        case .walk:  words += brief.walk.map { ", \($0) minute walk" } ?? ""
+        }
+        switch badge {
+        case .none:        break
+        case .mustDo:      words += ", Must-Do"
+        case .stop(1):     words += ", next in your plan"
+        case .stop(let n): words += ", stop \(n) in your plan"
+        }
+        return words
+    }
+
+    private static func rank(_ badge: MapPin.Badge, wait: Int?, isSelected: Bool, isDimmed: Bool) -> Int {
+        if isSelected { return 100_000 }
         let base: Int
         switch badge {
-        case .next:        base = 4000
         case .stop(let n): base = 3000 - n
         case .mustDo:      base = 2000
         case .none:        base = 0
@@ -112,48 +110,74 @@ enum MapPins {
     }
 }
 
-enum MapPinSize: Equatable { case full, chip, dot }
+/// The selected ride's large gold pin, a chip with its number, or a dot
+enum MapPinSize: Equatable { case selected, chip, dot }
 
-/// Which pins are drawn large, as a chip or as a dot, so numbers never sit on top of each other (pure).
+/// Which pins are chips and which are dots, so numbers never sit on top of each other, and where a
+/// chip moves so it doesn't cover a landmark (pure).
 enum MapPinLayout {
     struct Item {
         let id: String
         let point: CGPoint
-        let wantsFull: Bool
-        let isNext: Bool
+        let isSelected: Bool
+        /// It has something to say
+        let wantsChip: Bool
         let rank: Int
         let chipWidth: CGFloat
     }
 
-    static let fullDiameter: CGFloat = 46
-    static let tip: CGFloat = 8
+    struct Place: Equatable {
+        var size: MapPinSize
+        /// From the ride's spot
+        var offset = CGPoint.zero
+    }
+
+    static let selectedSize = CGSize(width: 56, height: 66)
     static let chipHeight: CGFloat = 28
 
-    static func sizes(_ items: [Item]) -> [String: MapPinSize] {
+    private static let tries: [CGPoint] = [(0, 0), (0, 16), (18, 0), (-18, 0), (0, -16), (0, 27), (28, 0), (-28, 0), (22, 18), (-22, 18), (0, -27),
+                                           (22, -18), (-22, -18), (36, 0), (-36, 0)].map { CGPoint(x: $0.0, y: $0.1) }
+
+    /// - Parameter landmarks: what chips should stay off, in the same coordinates
+    static func places(_ items: [Item], landmarks: [CGRect] = []) -> [String: Place] {
         var taken: [CGRect] = []
-        var sizes: [String: MapPinSize] = [:]
+        var places: [String: Place] = [:]
         for item in items.sorted(by: { ($0.rank, $1.id) > ($1.rank, $0.id) }) {
-            // A large pin stands on its spot; the others are centered on it
-            let full = CGRect(x: item.point.x - fullDiameter / 2, y: item.point.y - fullDiameter - tip,
-                              width: fullDiameter, height: fullDiameter + tip)
-            let chip = CGRect(x: item.point.x - item.chipWidth / 2, y: item.point.y - chipHeight / 2,
-                              width: item.chipWidth, height: chipHeight)
-            func isFree(_ rect: CGRect) -> Bool { !taken.contains { $0.intersects(rect.insetBy(dx: -1, dy: -1)) } }
-            if item.isNext || (item.wantsFull && isFree(full)) {
-                sizes[item.id] = .full
-                taken.append(full)
-            } else if isFree(chip) {
-                sizes[item.id] = .chip
-                taken.append(chip)
-            } else {
-                sizes[item.id] = .dot
+            if item.isSelected {
+                // Its tip is on the ride
+                places[item.id] = Place(size: .selected)
+                taken.append(CGRect(x: item.point.x - selectedSize.width / 2, y: item.point.y - selectedSize.height, width: selectedSize.width, height: selectedSize.height))
+                continue
             }
+            places[item.id] = Place(size: .dot)
+            guard item.wantsChip else { continue }
+            func box(_ by: CGPoint) -> CGRect {
+                CGRect(x: item.point.x + by.x - item.chipWidth / 2, y: item.point.y + by.y - chipHeight / 2, width: item.chipWidth, height: chipHeight)
+            }
+            func isFree(_ by: CGPoint) -> Bool { let b = box(by).insetBy(dx: -1, dy: -1); return !taken.contains { $0.intersects(b) } }
+            /// How much of the chip would be on a landmark
+            func covered(_ by: CGPoint) -> CGFloat {
+                let b = box(by)
+                return landmarks.reduce(0) { sum, mark in
+                    let shared = mark.intersection(b)
+                    return shared.isNull ? sum : sum + shared.width * shared.height
+                } / (b.width * b.height)
+            }
+            var best: CGPoint?
+            if isFree(.zero), covered(.zero) < 0.1 {
+                best = .zero
+            } else if covered(.zero) >= 0.1 {
+                best = tries.filter(isFree).map { ($0, covered($0) + hypot($0.x, $0.y) / 300) }.min { $0.1 < $1.1 }?.0
+            }
+            guard let best else { continue }
+            places[item.id] = Place(size: .chip, offset: best)
+            taken.append(box(best))
         }
-        return sizes
+        return places
     }
 }
 
-/// Where the map should go: these places, in the space the controls and the list leave clear.
+/// Where the map should go: these places, in the space the controls and the card leave clear.
 struct MapCamera: Equatable {
     let id: Int
     let rect: MKMapRect
@@ -176,12 +200,21 @@ struct MapCamera: Equatable {
         return MKMapRect(x: rect.midX - width / 2, y: rect.midY - (top + clearHeight / 2) * scale, width: width, height: height)
     }
 
-    /// The part of the map you can see between the controls and the list (pure)
+    /// The part of the map you can see between the controls and the card (pure)
     static func clear(of whole: MKMapRect, in size: CGSize, top: CGFloat, bottom: CGFloat) -> MKMapRect {
         guard size.height > top + bottom else { return whole }
         let scale = whole.height / size.height
         return MKMapRect(x: whole.minX, y: whole.minY + top * scale, width: whole.width, height: whole.height - (top + bottom) * scale)
     }
+}
+
+/// Close to the ride whose page is open, in the strip of map above it. Closing the page goes back.
+struct MapCloseUp: Equatable {
+    let id: String
+    let latitude: Double
+    let longitude: Double
+    /// What the page covers
+    let bottom: CGFloat
 }
 
 extension MKMapRect {

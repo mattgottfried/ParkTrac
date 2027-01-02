@@ -187,21 +187,6 @@ final class GoodTimeService {
         if usuals != nextUsuals { usuals = nextUsuals }
     }
 
-    /// Must-Do deals first (biggest saving first), then others — for the Wait Times strip.
-    func ranked(rides: [DisplayRide], mustDo: Set<String>, limit: Int = 5) -> [(ride: DisplayRide, deal: GoodTimeToRide.Deal)] {
-        rides.compactMap { ride -> (ride: DisplayRide, deal: GoodTimeToRide.Deal)? in
-            guard let deal = deals[ride.id] else { return nil }
-            return (ride: ride, deal: deal)
-        }
-            .sorted {
-                let a = mustDo.contains($0.ride.id), b = mustDo.contains($1.ride.id)
-                if a != b { return a }
-                return $0.deal.savedMinutes > $1.deal.savedMinutes
-            }
-            .prefix(limit)
-            .map { $0 }
-    }
-
     // MARK: Once a day per ride
 
     private static func notifiedKey(_ rideId: String) -> String { "goodTimeNotified_\(rideId)" }
@@ -213,52 +198,5 @@ final class GoodTimeService {
 
     private static func markNotified(rideId: String) {
         UserDefaults.standard.set(Date.now, forKey: notifiedKey(rideId))
-    }
-}
-
-// MARK: - Easy Wins (pure)
-// Shortest absolute waits right now, regardless of Must-Do status or whether it's a "deal"
-// (a ride can have a short line without ever having a long "usual" to compare against) — quick
-// things to knock out while waiting for a Must-Do to get shorter, or filling a gap in the day.
-
-/// Short wait *and* close by right now — Easy Wins filtered further by actual walking distance,
-/// for picking something to do without crossing the whole park. Walk minutes come from the
-/// guest's live location (`WalkEstimate`), not from `DisplayRide` itself.
-enum NearbyShort {
-    static let maxWaitMinutes = 20
-    static let maxWalkMinutes = 5
-
-    /// Rides without a known walk time (location off, or no GPS for the ride) are excluded,
-    /// since "nearby" can't be judged for them. Returns ride ids, nearest first.
-    static func pick(rides: [(id: String, waitMinutes: Int?, isOperating: Bool, walkMinutes: Int?)],
-                     excluding: Set<String> = [], limit: Int = 6) -> [String] {
-        rides
-            .filter { r in
-                guard r.isOperating, let wait = r.waitMinutes, let walk = r.walkMinutes,
-                      !excluding.contains(r.id) else { return false }
-                return wait <= maxWaitMinutes && walk <= maxWalkMinutes
-            }
-            .sorted {
-                let a = ($0.walkMinutes ?? Int.max, $0.waitMinutes ?? Int.max)
-                let b = ($1.walkMinutes ?? Int.max, $1.waitMinutes ?? Int.max)
-                return a.0 != b.0 ? a.0 < b.0 : a.1 < b.1
-            }
-            .prefix(limit)
-            .map(\.id)
-    }
-}
-
-enum EasyWins {
-    static let maxWaitMinutes = 15
-
-    static func pick(rides: [DisplayRide], excluding: Set<String> = [], limit: Int = 6) -> [DisplayRide] {
-        rides
-            .filter { ride in
-                guard ride.isOperating, let wait = ride.waitMinutes, !excluding.contains(ride.id) else { return false }
-                return wait <= maxWaitMinutes
-            }
-            .sorted { ($0.waitMinutes ?? Int.max) < ($1.waitMinutes ?? Int.max) }
-            .prefix(limit)
-            .map { $0 }
     }
 }

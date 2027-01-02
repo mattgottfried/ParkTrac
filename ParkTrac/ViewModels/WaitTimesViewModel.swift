@@ -274,6 +274,9 @@ final class WaitTimesViewModel {
     /// Alias for allRides — used by views
     var rides: [DisplayRide] { allRides }
 
+    /// Every ride at the resort, without the walk-through attractions nobody waits for
+    var listedRides: [DisplayRide] { allRides.filter { !blockedAttractions.contains($0.name) } }
+
     /// Every ride at a park (minus non-ride attractions like castles/trails), for Park Bingo.
     /// Pass nil for the whole resort's roster across every park in the current group.
     func rideRoster(for park: ParkEntity? = nil) -> [String] {

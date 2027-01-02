@@ -1,16 +1,20 @@
-OPENS ON THE MAP, WITH A SEPARATE AREA FOR EACH RESORT. Nothing was removed; some things moved. Your saved visits, purchases, rides and lists are all still there.
+NEW WAIT TIMES, ON DRAWN PARK MAPS, WITH A SEPARATE AREA FOR EACH RESORT. Your saved visits, purchases, rides and lists are all still there.
 
-Pick Disney, Universal or SeaWorld at the top. Every tab then shows only that resort, in its own colors.
+Pick Disney, Universal or SeaWorld at the top. Every tab then shows only that resort.
 
 Where things went:
-• The app opens on Map, with the hours of the park you're zoomed in on under its name. Drag the list up for shows and search.
+• The app opens on Map. Swipe the card at the bottom through the rides, best first. The park and its hours are under it; tap the name for another park.
+• All rides has the full list, search and filters. Shows, prices and ride bingo are under ···.
 • Bucket List has its own tab.
 • My Day, Stats and the old Home cards are in My Trips.
-• Tip Board, parking and rest stops are under ··· on the map.
+• Tip Board and parking are also under ···.
 • Settings is the person button at the top.
 
 Please try:
-• The map: Wait Now, vs Usual and Walk. Must-Dos and your plan are large pins; your next stop is gold.
+• Turn and zoom the map. Names should turn with it, stay upright and be easy to read. Is it smooth? Is anything drawn in the wrong place? Try it after dark too.
+• "Best right now" should be within a 10-minute walk. Would you pick that ride?
+• A card's button: I'm in Line, then I'm On, or Tell Me at 30 min.
+• A ride's page: slide along the curve to read any hour.
 • Switch resorts on each tab. Does anything from another resort show up?
 • Bucket List: the count, and the quick filters.
 • Log a visit. Is the suggested park right? Is the ticket value what you'd expect?
