@@ -92,7 +92,7 @@ struct PassYear: Equatable {
 
 /// Discount rates by tier (not just the currently-selected one) — needed both by
 /// `PassDetailView`'s own tier and by `PassUpgradeAdvisor`'s "what if I upgraded" comparison.
-/// Source: Official Disney/Universal passholder discount pages (verified May 2026).
+/// Source: the parks' own pass pages (read January 1 and 2, 2027).
 enum PassDiscountRates {
     /// All Disney AP tiers receive the same discount rates.
     static func disneyMerchRate(_ tier: DisneyPassTier) -> Double { tier != .none ? 0.20 : 0 }
@@ -133,27 +133,26 @@ enum PassDiscountRates {
         }
     }
 
-    /// SeaWorld-only pass, sale prices from Florida Review's 2026–27 guide — SeaWorld runs sales
-    /// often and passes that add Aquatica or Busch Gardens cost more.
+    /// SeaWorld-only pass, one payment: the regular prices on seaworld.com/orlando/annual-pass (read
+    /// January 2, 2027). It runs sales often, and passes that add other parks cost more.
     static func referencePrice(_ tier: SeaWorldPassTier) -> Double? {
         switch tier {
         case .none:     return nil
-        case .bronze:   return 171
-        case .silver:   return 198
-        case .gold:     return 222
-        case .platinum: return 351
+        case .bronze:   return 198
+        case .silver:   return 279
+        case .gold:     return 315
+        case .platinum: return 549
         }
     }
 
-    /// Typical sticker price for a tier, same figures as the cost field's placeholder text —
-    /// used as a reference "what the next tier up usually costs" starting point for the
-    /// upgrade advisor (the guest can still type in their own actual price).
+    /// A new pass on disneyworld.disney.go.com/passes (read January 2, 2027). Also the cost field's
+    /// placeholder and the upgrade advisor's starting point; the guest types what they really paid.
     static func referencePrice(_ tier: DisneyPassTier) -> Double? {
         switch tier {
-        case .incredi:   return 1399
-        case .sorcerer:  return 1099
-        case .pirate:    return 769
-        case .pixieDust: return 399
+        case .incredi:   return 1749
+        case .sorcerer:  return 1139
+        case .pirate:    return 909
+        case .pixieDust: return 499
         case .none:      return nil
         }
     }

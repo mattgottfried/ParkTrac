@@ -376,10 +376,10 @@ final class ParkingPriceTests: XCTestCase {
     private func covered(_ choice: ParkingChoice, _ resort: ParkGroup, _ tier: String, of price: Decimal) -> Decimal { choice.covered(price, at: resort, tierRaw: tier) }
 
     func testUniversalValet() {
-        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.premier.rawValue, of: 85), 85, "free with Platinum")
-        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.preferred.rawValue, of: 85), 42.5, "half off with Gold")
-        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.power.rawValue, of: 85), 0)
-        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.seasonal.rawValue, of: 85), 0)
+        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.premier.rawValue, of: 76), 76, "free with Platinum")
+        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.preferred.rawValue, of: 76), 38, "half off with Gold")
+        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.power.rawValue, of: 76), 0)
+        XCTAssertEqual(covered(.valet, .universal, UniversalPassTier.seasonal.rawValue, of: 76), 0)
     }
 
     func testUniversalSelfParking() {
@@ -392,10 +392,38 @@ final class ParkingPriceTests: XCTestCase {
     }
 
     func testBetterParkingElsewherePaysTheDifference() {
-        XCTAssertEqual(covered(.preferred, .disney, DisneyPassTier.allCases.last!.rawValue, of: 55), 30)
+        XCTAssertEqual(covered(.preferred, .disney, DisneyPassTier.allCases.last!.rawValue, of: 55), 35, "you pay the $20 difference")
         XCTAssertEqual(covered(.vip, .seaworld, SeaWorldPassTier.gold.rawValue, of: 62), 47)
         XCTAssertEqual(covered(.standard, .seaworld, SeaWorldPassTier.bronze.rawValue, of: 37), 0)
-        XCTAssertEqual(covered(.standard, .disney, "", of: 30), 0, "no pass")
+        XCTAssertEqual(covered(.standard, .disney, "", of: 35), 0, "no pass")
+        XCTAssertEqual(ParkingChoice.standard.coveredPrice(at: .disney, tierRaw: DisneyPassTier.allCases.last!.rawValue), 35, "Disney's price since January 2027")
+    }
+
+    /// As on each resort's own parking page, January 2, 2027
+    func testOfficialPrices() {
+        XCTAssertEqual(ParkingChoice.standard.typicalPrice(at: .disney), 35)
+        XCTAssertEqual(ParkingChoice.standard.typicalPrice(at: .universal), 35)
+        XCTAssertEqual(ParkingChoice.valet.typicalPrice(at: .universal), 76)
+        XCTAssertEqual([ParkingChoice.standard, .preferred, .vip].map { $0.typicalPrice(at: .seaworld) }, [37, 47, 62])
+    }
+
+    /// disneyworld.disney.go.com/passes, January 2, 2027
+    func testDisneyPassPrices() {
+        let tiers: [DisneyPassTier] = [.pixieDust, .pirate, .sorcerer, .incredi]
+        XCTAssertEqual(tiers.compactMap { PassDiscountRates.referencePrice($0) }, [499, 909, 1139, 1749])
+    }
+
+    /// Past the table, a ticket is estimated from 2027's real prices, never under Universal's lowest
+    func testUniversalTicketEstimates() throws {
+        func estimate(_ month: Int, _ day: Int) throws -> Double {
+            let date = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2027, month: month, day: day, hour: 12)))
+            return TicketPriceService.universalEstimate(for: date)
+        }
+        XCTAssertEqual(try estimate(1, 2), 180)
+        XCTAssertEqual(try estimate(5, 12), 135)
+        XCTAssertEqual(try estimate(10, 23), 180)
+        XCTAssertEqual(try estimate(11, 25), 190)
+        for month in 1...12 { for day in 1...28 { XCTAssertTrue((135...190).contains(try estimate(month, day)), "\(month)/\(day)") } }
     }
 
     func testDisneyHasNoValet() {

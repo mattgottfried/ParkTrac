@@ -48,8 +48,7 @@ final class SeaWorldTests: XCTestCase {
         XCTAssertEqual(tiers.map(PassDiscountRates.seaworldMerchRate), [0.05, 0.10, 0.20, 0.30])
         XCTAssertEqual(tiers.map(PassDiscountRates.seaworldFoodRate), [0, 0.05, 0.10, 0.15])
         let prices = tiers.compactMap { PassDiscountRates.referencePrice($0) }
-        XCTAssertEqual(prices.count, 4)
-        XCTAssertEqual(prices, prices.sorted())
+        XCTAssertEqual(prices, [198, 279, 315, 549], "seaworld.com's regular prices, January 2, 2027")
         XCTAssertNil(PassDiscountRates.referencePrice(SeaWorldPassTier.none))
     }
 

@@ -146,7 +146,7 @@ final class ParkingFlowTests: XCTestCase {
         openParkingForm()
         pickType("Valet")
         XCTAssertTrue(driver.find("garagePicture").waitForNonExistence(timeout: 5), "valet has the car")
-        expect("saveParking", contains: "$85")   // free with Platinum
+        expect("saveParking", contains: "$76")   // free with Platinum
         snap("light-valet")
         // Someone else's pass: half off with Gold
         driver.tap(driver.app.buttons["Date and more"].firstMatch, "Date and more")
@@ -154,7 +154,7 @@ final class ParkingFlowTests: XCTestCase {
         driver.scroll(to: whose)
         driver.tap(whose, "Whose pass")
         driver.tap(driver.app.buttons["Sam"].firstMatch, "Sam")
-        expect("saveParking", contains: "$42.50")
+        expect("saveParking", contains: "$38")
         snap("light-valet-gold")
         driver.tap(id: "saveParking")
         XCTAssertTrue(driver.find("savedToast").waitForExistence(timeout: 10), "no confirmation")

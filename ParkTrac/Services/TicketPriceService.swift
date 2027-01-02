@@ -59,6 +59,8 @@ struct TicketPriceService {
         }
     }
 
+    /// One park, before tax, for dates past the table. Rounded from 2027's prices by date (two to four
+    /// days a month, read January 2, 2027, from Parky's copy of Universal's ticket store).
     static func universalEstimate(for date: Date) -> Double {
         let cal = Calendar.current
         let month   = cal.component(.month,   from: date)
@@ -66,23 +68,25 @@ struct TicketPriceService {
         let weekday = cal.component(.weekday, from: date)
         let isWeekend = weekday == 1 || weekday == 7
         switch month {
-        case 1:  return day <= 6 ? 134 : (isWeekend ? 119 : 109)
-        case 2:  return (day >= 14 && day <= 23) ? 134 : (isWeekend ? 119 : 109)
-        case 3:  return isWeekend ? 139 : 134
-        case 4:  return day <= 15 ? (isWeekend ? 139 : 134) : (isWeekend ? 124 : 109)
-        case 5:  return day >= 24 ? 134 : (isWeekend ? 124 : 109)
-        case 6, 7, 8: return isWeekend ? 139 : 134
-        case 9:  return day <= 7 ? 134 : (isWeekend ? 119 : 109)
-        case 10: return isWeekend ? 124 : 109
-        case 11: return day >= 23 ? 139 : (isWeekend ? 124 : 109)
-        case 12: return day >= 21 ? 139 : (isWeekend ? 134 : 119)
-        default: return 119
+        case 1:  return day <= 3 ? 180 : (isWeekend ? 170 : 145)
+        case 2:  return isWeekend ? 180 : 145
+        case 3:  return 165
+        case 4:  return isWeekend ? 170 : (day <= 10 ? 155 : 145)
+        case 5:  return day >= 28 ? 175 : (isWeekend ? 165 : 135)
+        case 6:  return isWeekend ? 165 : 135
+        case 7:  return isWeekend ? 170 : 155
+        case 8:  return day <= 15 || isWeekend ? 165 : 145
+        case 9:  return isWeekend ? 175 : 155
+        case 10: return isWeekend ? 180 : 165
+        case 11: return day >= 22 && day <= 28 ? 190 : (isWeekend ? 165 : 155)
+        default: return day >= 19 ? 180 : (isWeekend ? 165 : 145)
         }
     }
 
     // MARK: - SeaWorld (one flat gate price, no date pricing published)
 
-    /// Front-gate single-day price from seaworld.com / aquatica.com pricing guides (Dec 2026).
+    /// The regular single-day price on seaworld.com's and aquatica.com's ticket pages, the one shown
+    /// crossed out beside the sale price (read January 2, 2027).
     /// Online tickets are usually far cheaper, so the sheet says to enter what you'd really pay.
     static func seaworldGatePrice(park: SeaWorldPark) -> Double {
         switch park {

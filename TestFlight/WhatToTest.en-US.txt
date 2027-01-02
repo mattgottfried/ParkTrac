@@ -11,9 +11,15 @@ Garages are stacked floors: tap yours. CityWalk shows each floor's character. GP
 My Car (the car on the map, or ··· > Find my car) shows the same drawing with your row lit up, and Walk There in Maps.
 
 Valet:
-• At Universal, choose Valet under Parking type. It's free with Platinum and half off with Gold, and the form fills that in. The usual price ($85) isn't from Universal, so check it against your receipt. There's no spot to save, so the lot goes away.
+• At Universal, choose Valet under Parking type. It's free with Platinum and half off with Gold, and the form fills that in. It starts at $76, Universal's lowest price for over 2 hours (up to 2 hours is $38), so match it to your receipt. There's no spot to save, so the lot goes away.
 • Disney's parks have no valet, so it's no longer a choice there. Anything you logged as Disney valet stays as it was.
 • Silver now counts half of Universal's self-parking.
+
+PRICES CHECKED AGAINST THE PARKS
+Anything you've already logged keeps its amount.
+• Disney parking starts at $35 (was $30).
+• Typical pass prices, used in Should I Upgrade: Disney Pixie Dust $499, Pirate $909, Sorcerer $1,139, Incredi-Pass $1,749. SeaWorld $198, $279, $315 and $549 before any sale.
+• Universal tickets in 2027: with no connection, the app now suggests $135 to $190, depending on the date. It used to suggest too little.
 
 Please try:
 • Save your spot at the car in any lot. Was the section right? Was the row right, or counted from the wrong end? Until you've saved a spot or two in a section, which end the numbers start from is a guess.

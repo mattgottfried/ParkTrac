@@ -193,7 +193,7 @@ private struct VisitForm: View {
             case .published, .unknown:
                 if let quote = draft.quote {
                     FigureRow(title: "Per person", value: Money.text(quote.amount), detail: quote.explanation)
-                    if quote.source == .live { Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption) }
+                    if quote.creditsParky { Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption) }
                 } else {
                     InlineNotice(text: "No price on file for this park and date. Choose My own amount to enter one, or log it without.")
                 }

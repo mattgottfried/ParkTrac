@@ -76,7 +76,7 @@ struct AdmissionQuote: Equatable {
         case live
         /// The app's own table of published prices
         case table
-        /// A flat front-gate price (SeaWorld), far above what tickets sell for online
+        /// SeaWorld's flat regular price, far above what tickets sell for online
         case gate
         /// The season's usual price, for dates past the table
         case estimate
@@ -86,11 +86,14 @@ struct AdmissionQuote: Equatable {
     let amount: Decimal
     let source: Source
 
+    /// Universal's seasonal estimates come from its prices too
+    var creditsParky: Bool { source == .live || source == .estimate }
+
     var explanation: String {
         switch source {
         case .live:     return "Current gate price for this date"
         case .table:    return "Published single-day price for this date"
-        case .gate:     return "Front-gate price — online tickets usually cost much less"
+        case .gate:     return "Regular single-day price — online tickets usually cost much less"
         case .estimate: return "Usual price for the season — no published price for this date"
         case .saved:    return "Single-day price when this visit was logged"
         }
@@ -181,12 +184,14 @@ enum ParkingChoice: String, CaseIterable, Identifiable {
         return offered + [logged].compactMap { $0 }.filter { !offered.contains($0) }
     }
 
-    /// Usual price before tax, as a starting point to edit. 0 = no figure on file.
+    /// The price on each resort's own parking page (read January 2, 2027), as a starting point to
+    /// edit. Where it varies by day, the lowest, so savings aren't overstated. 0 = type it: Disney's
+    /// preferred and Universal's Prime are both $50 to $60.
     func typicalPrice(at resort: ParkGroup) -> Decimal {
         switch (resort, self) {
-        case (.disney, .standard):    return 30
+        case (.disney, .standard):    return 35
         case (.universal, .standard): return 35
-        case (.universal, .valet):    return 85
+        case (.universal, .valet):    return 76   // to $81; $38 for up to 2 hours
         case (.seaworld, .standard):  return 37
         case (.seaworld, .preferred): return 47
         case (.seaworld, .vip):       return 62

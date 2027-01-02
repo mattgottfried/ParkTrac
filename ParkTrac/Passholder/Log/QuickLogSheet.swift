@@ -238,7 +238,7 @@ struct VisitQuickCard: View {
             }
             HStack(spacing: 4) {
                 Text(breakdown(draft, check)).foregroundStyle(.secondary)
-                if draft.quote?.source == .live, draft.method == .published {
+                if draft.quote?.creditsParky == true, draft.method == .published {
                     Link(ParkyCredit.text, destination: ParkyCredit.url)
                 }
             }
