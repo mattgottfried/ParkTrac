@@ -10,6 +10,7 @@ struct ParkHoursHeaderView: View {
     let theme: ParkTheme
     /// Hours are shown in the park's time zone (matters when planning from another time zone)
     var timeZone: TimeZone = .current
+    var isLoading = false
 
     @State private var showSheet = false
 
@@ -38,21 +39,23 @@ struct ParkHoursHeaderView: View {
         Button { showSheet = true } label: {
             HStack(spacing: 6) {
                 Image(systemName: "clock")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.accentText)
 
                 if let op = operating {
                     Text(hoursText(op))
-                        .font(.caption.weight(.medium))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
                         .foregroundStyle(.primary)
+                        .fixedSize()
                     if isAwayTimeZone {
                         Text("park time")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("Hours unavailable")
-                        .font(.caption)
+                    Text(isLoading ? "Getting today's hours…" : "Hours unavailable")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
 
@@ -60,6 +63,8 @@ struct ParkHoursHeaderView: View {
                     Text("·")
                         .foregroundStyle(.secondary)
                     Text(hoursText(extra))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(theme.accentColor)
                     Text(extra.eventName ?? (extra.isExtraHours ? "Early/Late Entry" : "Ticketed Event"))
@@ -68,14 +73,13 @@ struct ParkHoursHeaderView: View {
                         .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
                 Image(systemName: "calendar")
-                    .font(.caption2)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .background(Color(.systemGray6))
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showSheet) {

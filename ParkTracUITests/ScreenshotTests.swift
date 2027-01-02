@@ -16,7 +16,7 @@ final class ScreenshotTests: XCTestCase {
 
     private func walk(_ driver: AppDriver, _ style: String) {
         driver.launch()
-        _ = driver.find("mapSavings").waitForExistence(timeout: 20)
+        _ = driver.find("parkMenu").waitForExistence(timeout: 20)
         snap("\(style)-1-home")
         driver.app.swipeUp()
         snap("\(style)-2-home-more")
@@ -77,7 +77,7 @@ final class AccessibilityAuditTests: XCTestCase {
     func testMainScreens() throws {
         let driver = AppDriver(.typical)
         driver.launch()
-        _ = driver.find("mapSavings").waitForExistence(timeout: 20)
+        _ = driver.find("parkMenu").waitForExistence(timeout: 20)
         print("AUDIT SCREEN Home")
         try audit(driver)
         driver.openTab("Savings")

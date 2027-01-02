@@ -61,7 +61,7 @@ Every push to `claude/vigilant-lamport-6DitA` triggers an Xcode Cloud archive + 
 - When merging via the GitHub API, pass `commit_title: "Merge pull request #N … [ci skip]"`.
 
 ### Five tabs (`ContentView.swift`)
-1. **Map** — `ParkMapView` — the app opens here: full-screen MapKit map with live waits, and the ride list (`RideListPanel`) with the pass savings card and Log Visit on top
+1. **Map** — `ParkMapView` — the app opens here: full-screen MapKit map with live waits, and the ride list (`RideListPanel`), whose header always shows the focused park's hours. No savings on the map: the user doesn't want that to be the first thing seen
 2. **Bucket List** — `BucketListView` — restaurants, hotels, characters
 3. **Log** — not a screen: choosing it opens Quick Log (`LogCenter.request`) over the tab you were on
 4. **Savings** — `SavingsView` — what the passes saved, what they cost, charts, and a way into passes, spending and activity

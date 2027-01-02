@@ -3,7 +3,7 @@ OPENS ON THE MAP, WITH A SEPARATE AREA FOR EACH RESORT. Nothing was removed; som
 Pick Disney, Universal or SeaWorld at the top. Every tab then shows only that resort, in its own colors.
 
 Where things went:
-• The app opens on Map, with your pass savings and Log Visit above the rides. Drag the list up for hours, shows and search.
+• The app opens on Map, with the hours of the park you're zoomed in on under its name. Drag the list up for shows and search.
 • Bucket List has its own tab.
 • My Day, Stats and the old Home cards are in My Trips.
 • Tip Board, parking and rest stops are under ··· on the map.

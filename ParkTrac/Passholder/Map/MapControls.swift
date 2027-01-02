@@ -14,8 +14,8 @@ struct RideMap: View {
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
 
-    /// The park menu and the switch under it
-    static let top: CGFloat = 128
+    /// The park menu and the switch under it, and a tall pin's height below them
+    static let top: CGFloat = 172
 
     var body: some View {
         let resort = appState.selectedResort

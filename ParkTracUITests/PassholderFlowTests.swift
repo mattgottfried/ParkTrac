@@ -22,15 +22,16 @@ final class PassholderFlowTests: XCTestCase {
         XCTAssertFalse(driver.find("quickLogVisit").exists)
     }
 
-    func testLogAVisitFromTheMapThenUndo() {
+    func testLogAVisitThenUndo() {
         let driver = AppDriver(.typical)
         driver.launch()
-        driver.tap(id: "mapLogVisit")
-        driver.tap(id: "saveVisit")
+        driver.openTab("Log")
+        driver.tap(id: "quickLogVisit")
         XCTAssertEqual(driver.taps, 2)
-        report("Log a visit from the map", driver.taps)
+        report("Log a visit, then undo", driver.taps)
         driver.tap(id: "undoSave")
-        XCTAssertTrue(driver.app.buttons["Log Visit"].waitForExistence(timeout: 10), "undo should offer the visit again")
+        driver.openTab("Log")
+        XCTAssertTrue(driver.find("quickLogVisit").waitForExistence(timeout: 10), "undo should offer the visit again")
     }
 
     /// Found by tapping, without a link: the visit just logged is in Activity, under Today
@@ -58,7 +59,7 @@ final class PassholderFlowTests: XCTestCase {
         driver.app.navigationBars["Park Visit"].buttons["Log"].firstMatch.tap()
         driver.tap(id: "log-dining")
         driver.tap(id: "cancelLog")
-        XCTAssertTrue(driver.find("mapSavings").waitForExistence(timeout: 10), "Cancel goes back to where you were")
+        XCTAssertTrue(driver.find("parkMenu").waitForExistence(timeout: 10), "Cancel goes back to where you were")
     }
 
     func testLogAPurchase() {
@@ -172,7 +173,7 @@ final class PassholderFlowTests: XCTestCase {
     func testWithoutAPassTheMapStillWorks() {
         let driver = AppDriver(.empty, pass: false)
         driver.launch()
-        XCTAssertTrue(driver.find("mapSavings").waitForExistence(timeout: 15))
+        XCTAssertTrue(driver.find("parkMenu").waitForExistence(timeout: 15))
         driver.openTab("Log")
         driver.tap(id: "log-dining")
         XCTAssertTrue(driver.app.textFields["amountField"].firstMatch.waitForExistence(timeout: 10))
@@ -202,7 +203,7 @@ final class PassholderFlowTests: XCTestCase {
     func testLargeHistoryOpens() {
         let driver = AppDriver(.large)
         driver.launch()
-        XCTAssertTrue(driver.find("mapSavings").waitForExistence(timeout: 20))
+        XCTAssertTrue(driver.find("parkMenu").waitForExistence(timeout: 20))
         let start = Date()
         driver.openTab("Savings")
         XCTAssertTrue(driver.find("savingsHero").waitForExistence(timeout: 15))

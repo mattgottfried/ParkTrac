@@ -32,7 +32,7 @@ struct ContentView: View {
                 WaitTimerBanner(appState: appState)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
-            // The map has its own savings card and Log Visit
+            // Not over the map, which starts with the park
             if router.tab != .parks { PassPocketBar(resort: appState.selectedResort) }
 
             MainTabs()

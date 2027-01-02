@@ -45,8 +45,8 @@ struct RideListPanel: View {
     let screen: MapScreenState
     let location: LocationService
 
-    /// Savings, the park line and two rides, above the tab bar
-    static let collapsedHeight: CGFloat = 396
+    /// The park, its hours and two rides, above the tab bar
+    static let collapsedHeight: CGFloat = 340
     private var expanded: Bool { screen.expanded }
     /// Live finger offset while dragging the panel header (springs back to 0 on release)
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.35, dampingFraction: 0.8)))
@@ -80,7 +80,6 @@ struct RideListPanel: View {
                 .fill(.secondary.opacity(0.5))
                 .frame(width: 40, height: 5)
                 .padding(.top, 8).padding(.bottom, 8)
-            MapSavingsStrip().padding(.horizontal, 12).padding(.bottom, 10)
             PanelHeader(screen: screen)
         }
         .contentShape(Rectangle())
@@ -129,6 +128,16 @@ private struct PanelHeader: View {
                     Text("Average \(Int(average.rounded())) min").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize()
                 }
                 RefreshingOrb()
+            }
+            // Always in sight for the park you're zoomed in on. The whole resort has no one set of hours.
+            if let park = viewModel.filterPark {
+                ParkHoursHeaderView(
+                    park: park,
+                    schedule: viewModel.todaySchedule(for: park),
+                    theme: viewModel.selectedGroup.theme,
+                    timeZone: viewModel.selectedGroup.timeZone,
+                    isLoading: viewModel.isLoading || viewModel.isLoadingParks
+                )
             }
             if let headsUp = (viewModel.filterPark.map { [$0.id] } ?? viewModel.currentParks.map(\.id))
                 .compactMap({ ParkyStore.shared.conditions[$0]?.headsUp }).first {
@@ -392,17 +401,6 @@ private struct PanelContent: View {
     var body: some View {
         VStack(spacing: 0) {
             if screen.expanded {
-                // Only for a specific park — zoomed out to the whole resort there's no single park's hours
-                if let park = viewModel.filterPark {
-                    ParkHoursHeaderView(
-                        park: park,
-                        schedule: viewModel.todaySchedule(for: park),
-                        theme: viewModel.selectedGroup.theme,
-                        timeZone: viewModel.selectedGroup.timeZone
-                    )
-                    .padding(.horizontal)
-                }
-
                 Picker("Tab", selection: $tab) {
                     Text("Rides").tag(BottomTab.rides)
                     Text("Shows").tag(BottomTab.shows)
