@@ -5,7 +5,13 @@ import UIKit
 /// Keeps the drawn map's names readable however it's turned: a name stays on its spot unless a pin,
 /// a landmark or another name is in the way. Then it slides over a little, or hides (pure).
 enum ParkNameLayout {
-    struct Name { let id: String; let center: CGPoint; let size: CGSize }
+    struct Name {
+        let id: String
+        let center: CGPoint
+        let size: CGSize
+        /// Where it may move to, as an offset. Nil is anywhere.
+        var allows: ((CGPoint) -> Bool)? = nil
+    }
     /// Something a name shouldn't cover, and how much it matters
     struct Obstacle { let rect: CGRect; let weight: CGFloat }
     struct Place: Equatable { var offset: CGPoint; var isShown: Bool }
@@ -37,6 +43,7 @@ enum ParkNameLayout {
             }
             func cost(_ by: CGPoint) -> CGFloat {
                 let b = box(by)
+                if let allows = name.allows, !allows(CGPoint(x: b.midX - name.center.x, y: by.y)) { return 1_000 }
                 return taken.reduce(0) { sum, other in
                     let shared = b.intersection(other.rect)
                     return shared.isNull ? sum : sum + shared.width * shared.height * other.weight
@@ -78,6 +85,10 @@ final class ParkLabelAnnotation: NSObject, MKAnnotation {
     /// A whole park's, for when you're looking at the whole resort
     let isBackdrop: Bool
     let coordinate: CLLocationCoordinate2D
+    /// The parking section it names
+    let section: LotMap.Section?
+    /// That section's rows, "301–310"
+    var rows: String { section?.range ?? "" }
     var id: String { "\(park)|\(spot.name)" }
 
     init(_ kind: Kind, _ spot: ParkArt.Spot, in art: ParkArt) {
@@ -86,6 +97,17 @@ final class ParkLabelAnnotation: NSObject, MKAnnotation {
         park = art.key
         isBackdrop = art.isBackdrop
         coordinate = art.mapPoint(spot.x, spot.y).coordinate
+        section = nil
+    }
+
+    /// A parking section's name
+    init(_ section: LotMap.Section, in lot: LotMap) {
+        kind = .name
+        spot = .init(name: section.name, x: 0, y: 0, size: 12.5)
+        park = "lot:" + lot.lot.name
+        isBackdrop = false
+        coordinate = lot.coordinate(section.middle)
+        self.section = section
     }
 
     static func all(in art: ParkArt) -> [ParkLabelAnnotation] {
@@ -98,6 +120,7 @@ final class ParkLabelView: MKAnnotationView {
     private let name = OutlinedLabel(), picture = UIImageView()
     private(set) var nameSize = CGSize.zero
     private var pictureSide: CGFloat = 0
+    private var showsRows = false
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -118,7 +141,14 @@ final class ParkLabelView: MKAnnotationView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override var annotation: MKAnnotation? { didSet { setUp() } }
+    override var annotation: MKAnnotation? { didSet { showsRows = false; setUp() } }
+
+    /// A parking section's row numbers, under its name
+    func show(rows: Bool) {
+        guard rows != showsRows else { return }
+        showsRows = rows
+        setUp()
+    }
 
     private func setUp() {
         guard let label = annotation as? ParkLabelAnnotation else { return }
@@ -133,7 +163,7 @@ final class ParkLabelView: MKAnnotationView {
         case .name:
             zPriority = MKAnnotationViewZPriority(rawValue: 150)
             let isNight = traitCollection.userInterfaceStyle == .dark
-            name.text = label.spot.name
+            name.text = showsRows && !label.rows.isEmpty ? label.spot.name + "\n" + label.rows : label.spot.name
             name.font = Self.font(label.spot.size * 1.17)
             name.textColor = isNight ? UIColor(red: 1, green: 0.945, blue: 0.812, alpha: 1) : UIColor(red: 0.133, green: 0.208, blue: 0.369, alpha: 1)
             name.halo = isNight ? UIColor(red: 0.071, green: 0.106, blue: 0.2, alpha: 1) : UIColor(red: 1, green: 0.976, blue: 0.925, alpha: 1)
@@ -151,7 +181,8 @@ final class ParkLabelView: MKAnnotationView {
             picture.frame = CGRect(x: -11, y: -11, width: 22, height: 22)
         }
         isAccessibilityElement = label.kind != .landmark
-        accessibilityLabel = label.spot.name.replacingOccurrences(of: "\n", with: " ")
+        accessibilityLabel = label.section == nil ? label.spot.name.replacingOccurrences(of: "\n", with: " ")
+            : label.spot.name + " parking" + (label.rows.isEmpty ? "" : ", rows " + label.rows)
         accessibilityTraits = .staticText
     }
 

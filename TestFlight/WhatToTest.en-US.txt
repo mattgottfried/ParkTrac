@@ -10,6 +10,8 @@ Garages are stacked floors: tap yours. CityWalk shows each floor's character. GP
 
 My Car (the car on the map, or ··· > Find my car) shows the same drawing with your row lit up, and Walk There in Maps.
 
+NEW ON THE MAIN MAP: the parking lots are in color, with their section names. Zoom in on a lot for its row numbers. Magic Kingdom, EPCOT, Hollywood Studios, Animal Kingdom and Epic Universe have them.
+
 Valet:
 • At Universal, choose Valet under Parking type. It's free with Platinum and half off with Gold, and the form fills that in. It starts at $76, Universal's lowest price for over 2 hours (up to 2 hours is $38), so match it to your receipt. There's no spot to save, so the lot goes away.
 • Disney's parks have no valet, so it's no longer a choice there. Anything you logged as Disney valet stays as it was.
@@ -24,6 +26,7 @@ Anything you've already logged keeps its amount.
 Please try:
 • Save your spot at the car in any lot. Was the section right? Was the row right, or counted from the wrong end? Until you've saved a spot or two in a section, which end the numbers start from is a guess.
 • Are any sections drawn in the wrong place, or missing? Hollywood Studios' BB-8 isn't drawn yet; pick it from the menu.
+• On the map, do the lots' colors help, or take your eye off the rides?
 • Is the lot easy to read in the sun, and after dark?
 • Walk back with My Car. Did it lead you to the right place?
 • Log parking a second time the same day. Nothing should be counted twice.

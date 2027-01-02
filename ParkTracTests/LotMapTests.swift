@@ -1,4 +1,5 @@
 import CoreLocation
+import MapKit
 import SwiftUI
 import XCTest
 @testable import ParkTrac
@@ -20,6 +21,88 @@ final class LotMapTests: XCTestCase {
         }
         XCTAssertNil(LotMap.named("SeaWorld Orlando"))
         XCTAssertNil(LotMap.named("CityWalk Garages"))
+    }
+
+    /// The main map draws only the lots of the resort you're looking at, each one whole
+    func testLotsOnTheMainMap() throws {
+        XCTAssertEqual(LotMap.drawn(at: .disney).map(\.lot.name), ["Animal Kingdom", "EPCOT", "Hollywood Studios", "Magic Kingdom"])
+        XCTAssertEqual(LotMap.drawn(at: .universal).map(\.lot.name), ["Epic Universe"])
+        XCTAssertTrue(LotMap.drawn(at: .seaworld).isEmpty)
+        for name in lots {
+            let map = try XCTUnwrap(LotMap.named(name)), overlay = LotOverlay(map)
+            for section in map.sections {
+                for corner in section.layout.outline {
+                    XCTAssertTrue(overlay.boundingMapRect.contains(MKMapPoint(corner)), "\(name) \(section.name)")
+                }
+            }
+            let labels = map.sections.map { ParkLabelAnnotation($0, in: map) }
+            XCTAssertEqual(Set(labels.map(\.id)).count, map.sections.count, name)
+            for (label, section) in zip(labels, map.sections) {
+                XCTAssertEqual(map.section(at: label.coordinate)?.name, section.name)
+                XCTAssertEqual(label.rows, section.range)
+            }
+        }
+    }
+
+    /// Pushed onto the next section, a name would be that one's. Checked against the map's own way
+    /// of turning: what's right of the middle on a map turned to the east is south of it.
+    func testANameStaysOnItsSection() throws {
+        let map = try XCTUnwrap(LotMap.named("EPCOT")), moana = try XCTUnwrap(map.section("Moana")), dory = try XCTUnwrap(map.section("Dory"))
+        let toDory = CGPoint(x: dory.middle.x - moana.middle.x, y: dory.middle.y - moana.middle.y)
+        XCTAssertTrue(LotNames.isOnItsSection(moana, movedBy: .zero, perMeter: 1, heading: 0))
+        XCTAssertTrue(LotNames.isOnItsSection(moana, movedBy: CGPoint(x: 5, y: 0), perMeter: 1, heading: 0))
+        XCTAssertFalse(LotNames.isOnItsSection(moana, movedBy: toDory, perMeter: 1, heading: 0))
+        XCTAssertTrue(LotNames.isOnItsSection(moana, movedBy: toDory, perMeter: 20, heading: 0), "close up, that's only a few meters")
+        // North is left on a map turned to the east
+        let north = hypot(toDory.x, toDory.y)
+        XCTAssertFalse(LotNames.isOnItsSection(moana, movedBy: CGPoint(x: -north, y: 0), perMeter: 1, heading: 90))
+        let onGround = CGPoint(x: 1, y: 0).applying(CGAffineTransform(rotationAngle: .pi / 2))
+        XCTAssertEqual(onGround.y, 1, accuracy: 0.001, "right is south")
+    }
+
+    /// Something on a name's spot moves it to a clear place it's allowed, and one that can't show
+    /// takes no room from its neighbor
+    func testSectionNamesMakeRoom() {
+        let size = CGSize(width: 50, height: 16), pin = ParkNameLayout.Obstacle(rect: CGRect(x: 180, y: 190, width: 40, height: 20), weight: 1.4)
+        func name(_ id: String, _ x: CGFloat, _ allows: @escaping (CGPoint) -> Bool) -> ParkNameLayout.Name {
+            .init(id: id, center: CGPoint(x: x, y: 200), size: size, allows: allows)
+        }
+        let down = ParkNameLayout.places([name("a", 200) { $0.y >= 0 && abs($0.x) < 5 }], around: [pin], width: 440, previous: ["a": CGPoint(x: 0, y: -30)])["a"]
+        XCTAssertEqual(down?.isShown, true)
+        XCTAssertGreaterThan(down?.offset.y ?? 0, 0, "only below is its own")
+        let both = ParkNameLayout.places([name("a", 200) { $0 == .zero }, name("b", 250) { _ in true }], around: [pin], width: 440, previous: [:])
+        XCTAssertEqual(both["a"]?.isShown, false)
+        XCTAssertEqual(both["b"], .init(offset: .zero, isShown: true))
+    }
+
+    /// The renderer really paints: each section's middle has its own color, by day and by night
+    func testTheMapRendererPaintsEverySection() throws {
+        for name in lots {
+            let map = try XCTUnwrap(LotMap.named(name)), overlay = LotOverlay(map)
+            for isNight in [false, true] {
+                // From far enough away that there are no row lines in the middle
+                let across = Int(overlay.box.width * 0.15)
+                let renderer = LotRenderer(overlay, isNight: isNight), all = renderer.rect(for: overlay.boundingMapRect)
+                let zoom = CGFloat(across) / all.width, high = Int((all.height * zoom).rounded(.up))
+                let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+                let context = try XCTUnwrap(CGContext(data: nil, width: across, height: high, bitsPerComponent: 8, bytesPerRow: across * 4, space: space,
+                                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.scaleBy(x: zoom, y: zoom)
+                context.translateBy(x: -all.minX, y: -all.minY)
+                renderer.draw(overlay.boundingMapRect, zoomScale: zoom, in: context)
+                let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+                for section in map.sections {
+                    let at = renderer.point(for: MKMapPoint(map.coordinate(section.middle)))
+                    let x = Int((at.x - all.minX) * zoom), y = high - 1 - Int((at.y - all.minY) * zoom), first = y * across * 4 + x * 4
+                    let wanted = LotMap.Ink.section(section.tint, isNight), alpha = Double(bytes[first + 3]) / 255
+                    XCTAssertGreaterThan(alpha, 0.8, "\(name) \(section.name)")
+                    for (index, shift) in [16, 8, 0].enumerated() {
+                        let found = Double(bytes[first + index]) / max(alpha, 0.01), color = Double((wanted >> UInt32(shift)) & 255)
+                        XCTAssertEqual(found, color, accuracy: 12, "\(name) \(section.name) night \(isNight)")
+                    }
+                }
+            }
+        }
     }
 
     /// A row's line on the ground reads back as that row, or the one beside it where a section

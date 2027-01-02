@@ -34,6 +34,11 @@ struct LotMap {
     private static let all: [String: LotMap] = Dictionary(uniqueKeysWithValues: Set(ParkingLayouts.presets.map(\.lot)).compactMap { name in
         ParkingLots.lot(named: name).flatMap(LotMap.init).map { (name, $0) }
     })
+    /// Every drawn lot at a resort. The first time, working them out is slow enough to do away from
+    /// the main thread.
+    static func drawn(at resort: ParkGroup) -> [LotMap] {
+        all.values.filter { $0.resort == resort }.sorted { $0.lot.name < $1.lot.name }
+    }
 
     /// Nearly everyone walks to the trams and boats here, not to the park itself
     private static let ticketCenter = CLLocationCoordinate2D(latitude: 28.40495, longitude: -81.58014)
@@ -224,18 +229,27 @@ extension LotMap {
     }
 
     private func draw(_ section: Section, _ frame: Frame, isNight: Bool, isMine: Bool, in context: CGContext) {
-        let fill = Ink.section(section.tint, isNight)
         context.saveGState()
         context.scaleBy(x: frame.scale, y: frame.scale)
         context.translateBy(x: -frame.left, y: -frame.top)
+        Self.paint(section, edge: (isMine ? 2.6 : 1.6) / frame.scale, hasLines: true, isNight: isNight, isMine: isMine, in: context)
+        context.restoreGState()
+    }
+
+    /// One section, in the lot's meters. The main map (`LotRenderer`) draws with this too.
+    static func paint(_ section: Section, edge: CGFloat, hasLines: Bool, isNight: Bool, isMine: Bool, in context: CGContext) {
+        let fill = Ink.section(section.tint, isNight)
+        context.saveGState()
+        defer { context.restoreGState() }
         context.setAlpha(isMine ? 1 : 0.84)
         context.setLineJoin(.round)
         context.setLineCap(.round)
         context.addPath(section.outline)
         context.setFillColor(UIColor(rgb: fill).cgColor)
         context.setStrokeColor(UIColor(rgb: Ink.mix(fill, 0xFFFFFF, isNight ? 0.25 : 0.75)).cgColor)
-        context.setLineWidth((isMine ? 2.6 : 1.6) / frame.scale)
+        context.setLineWidth(edge)
         context.drawPath(using: .fillStroke)
+        guard hasLines else { return }
         context.setStrokeColor(isNight ? UIColor(rgb: 0x0C1430).withAlphaComponent(0.45).cgColor : UIColor.white.withAlphaComponent(0.62).cgColor)
         context.setLineWidth(4)
         for (a, b) in section.lines {
@@ -243,7 +257,6 @@ extension LotMap {
             context.addLine(to: CGPoint(x: b.x + (a.x - b.x) * 0.035, y: b.y + (a.y - b.y) * 0.035))
         }
         context.strokePath()
-        context.restoreGState()
     }
 
     /// Your section and row, and the names: quick, so it can follow every change

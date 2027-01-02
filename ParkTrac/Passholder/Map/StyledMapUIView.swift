@@ -104,6 +104,7 @@ struct StyledMapUIView: UIViewRepresentable {
         }
         Task { @MainActor [weak map, weak coordinator] in
             let arts = await ParkArt.all.value
+            await Task.detached(priority: .userInitiated) { _ = LotMap.drawn(at: .disney) }.value
             guard let map, let coordinator else { return }
             coordinator.arts = arts
             coordinator.syncArt(on: map)
@@ -393,12 +394,17 @@ struct StyledMapUIView: UIViewRepresentable {
             let wanted = isSatellite ? [] : arts.filter { $0.resort == resort }
             guard wanted.map(\.key) != near.map(\.key) else { return }
             near = wanted
-            map.removeOverlays(map.overlays.filter { $0 is ParkArtOverlay })
+            map.removeOverlays(map.overlays.filter { $0 is ParkArtOverlay || $0 is LotOverlay })
             map.removeAnnotations(map.annotations.filter { $0 is ParkLabelAnnotation })
             // What's around the parks goes underneath them
             for art in wanted.sorted(by: { !$0.isBackdrop && $1.isBackdrop }) {
                 map.insertOverlay(ParkArtOverlay(art), at: 0, level: .aboveLabels)
                 map.addAnnotations(ParkLabelAnnotation.all(in: art))
+            }
+            // The parking lots on top of both, under the plan's line
+            for lot in wanted.first.map({ LotMap.drawn(at: $0.resort) }) ?? [] {
+                map.insertOverlay(LotOverlay(lot), at: wanted.count, level: .aboveLabels)
+                map.addAnnotations(lot.sections.map { ParkLabelAnnotation($0, in: lot) })
             }
             workOutSizes(on: map)
             for case let annotation as RidePointAnnotation in map.annotations { draw(annotation, on: map) }
@@ -424,7 +430,12 @@ struct StyledMapUIView: UIViewRepresentable {
         }
 
         func recolor(_ map: SizedMapView) {
-            for overlay in map.overlays { (map.renderer(for: overlay) as? ParkArtRenderer)?.isNight = map.traitCollection.userInterfaceStyle == .dark }
+            let isNight = map.traitCollection.userInterfaceStyle == .dark
+            for overlay in map.overlays {
+                let renderer = map.renderer(for: overlay)
+                (renderer as? ParkArtRenderer)?.isNight = isNight
+                (renderer as? LotRenderer)?.isNight = isNight
+            }
         }
 
         /// Names, landmarks and restrooms, each time the map moves
@@ -440,7 +451,8 @@ struct StyledMapUIView: UIViewRepresentable {
             guard scale > 0, scale.isFinite else { return }
             let parks = Dictionary(near.map { ($0.key, $0.unit.width / scale) }, uniquingKeysWith: { first, _ in first })
             var obstacles: [ParkNameLayout.Obstacle] = []
-            var names: [(ParkLabelView, ParkNameLayout.Name)] = []
+            var names: [(ParkLabelView, ParkNameLayout.Name)] = [], sections: [(ParkLabelView, ParkNameLayout.Name)] = []
+            let perMeter = MKMapPointsPerMeterAtLatitude(map.centerCoordinate.latitude) / scale, heading = map.camera.heading
             // A name half under the buttons can't be read: it moves out or hides
             let width = map.bounds.width, height = map.bounds.height
             obstacles.append(.init(rect: CGRect(x: 0, y: height - parent.bottom, width: width, height: parent.bottom), weight: 1.6))
@@ -467,6 +479,16 @@ struct StyledMapUIView: UIViewRepresentable {
                         rect = CGRect(x: at.x - 8, y: at.y - 8, width: 16, height: 16)
                     }
                     obstacles.append(.init(rect: rect, weight: 1))
+                } else if annotation is ParkingPointAnnotation {
+                    // Your car, with its section and row written under it
+                    let at = map.convert(annotation.coordinate, toPointTo: map)
+                    obstacles.append(.init(rect: CGRect(x: at.x - 46, y: at.y - 50, width: 92, height: 72), weight: 1.4))
+                } else if let label = annotation as? ParkLabelAnnotation, let section = label.section, let view = map.view(for: label) as? ParkLabelView {
+                    guard perMeter > LotNames.namesFrom else { view.alpha = 0; continue }
+                    view.show(rows: perMeter > LotNames.rowsFrom)
+                    sections.append((view, .init(id: label.id, center: map.convert(label.coordinate, toPointTo: map), size: view.nameSize) {
+                        LotNames.isOnItsSection(section, movedBy: $0, perMeter: perMeter, heading: heading)
+                    }))
                 } else if let label = annotation as? ParkLabelAnnotation, let view = map.view(for: label) as? ParkLabelView {
                     // Screen points in one drawing unit; 1.17 is the whole park on the screen
                     guard let size = parks[label.park], label.isBackdrop == showsWhole else { view.alpha = 0; continue }
@@ -486,6 +508,8 @@ struct StyledMapUIView: UIViewRepresentable {
                     }
                 }
             }
+            // The parks' names first: parking makes room for them
+            names += sections
             let places = ParkNameLayout.places(names.map(\.1), around: obstacles, width: map.bounds.width, previous: nameOffsets)
             for (view, name) in names {
                 guard let place = places[name.id] else { continue }
@@ -496,6 +520,7 @@ struct StyledMapUIView: UIViewRepresentable {
 
         func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             if let art = overlay as? ParkArtOverlay { return ParkArtRenderer(art, isNight: map.traitCollection.userInterfaceStyle == .dark) }
+            if let lot = overlay as? LotOverlay { return LotRenderer(lot, isNight: map.traitCollection.userInterfaceStyle == .dark) }
             guard let leg = overlay as? PlanLeg else { return MKOverlayRenderer(overlay: overlay) }
             let line = MKPolylineRenderer(polyline: leg)
             line.strokeColor = UIColor(leg.isNext ? Theme.gold : Color(light: Theme.navy, dark: .white)).withAlphaComponent(leg.isNext ? 1 : 0.6)
@@ -550,7 +575,8 @@ struct StyledMapUIView: UIViewRepresentable {
         }
 
         func mapView(_ map: MKMapView, didAdd views: [MKAnnotationView]) {
-            guard let map = map as? SizedMapView, views.contains(where: { $0 is ParkLabelView }) else { return }
+            // Saving where you parked adds your car without moving the map: the names still make room
+            guard let map = map as? SizedMapView, views.contains(where: { $0 is ParkLabelView || $0.annotation is ParkingPointAnnotation }) else { return }
             placeLabels(on: map, hasSettled: true)
         }
 
