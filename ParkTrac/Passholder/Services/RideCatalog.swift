@@ -191,6 +191,14 @@ extension PocketRide {
     var officialName: String { RideCatalog.officialName(feedId: rideId, name: name, resortRaw: resort) }
 }
 
+extension ParkListCache {
+    /// Park id → resort, for the parks the app shows
+    static func resortsByPark(defaults: UserDefaults = .standard) -> [String: ParkGroup] {
+        Dictionary(ParkGroup.allCases.flatMap { group in (load(for: group, defaults: defaults) ?? []).map { ($0.id, group) } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+}
+
 // MARK: - Height Checker
 
 /// The Height Checker's three lists for a guest of one height.
@@ -263,6 +271,12 @@ final class RideAliases {
             version += 1
             defaults.set(learned, forKey: Self.storageKey)
         }
+    }
+
+    /// Recorded waits carry a park, not a resort. Ones from a park the app no longer shows (Japan, until
+    /// Dec 2026) are left out: Tokyo's Space Mountain isn't Orlando's.
+    func learnFromWaits(_ seen: some Sequence<(feedId: String, name: String, parkId: String)>, resortsByPark: [String: ParkGroup]) {
+        learn(seen.compactMap { wait in resortsByPark[wait.parkId].map { (feedId: wait.feedId, name: wait.name, resortRaw: $0.rawValue) } })
     }
 
     /// Reads the names and ids on this phone's ride logs and alerts, away from the main thread.

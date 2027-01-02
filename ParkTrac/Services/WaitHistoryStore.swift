@@ -126,7 +126,8 @@ actor WaitHistoryStore {
             let context = ModelContext(PersistenceController.container)
             let rows = (try? context.fetch(FetchDescriptor<WaitTimeRecord>(
                 predicate: #Predicate { $0.recordedAt > after }))) ?? []
-            RideAliases.shared.learn(rows.lazy.map { (feedId: $0.rideId, name: $0.rideName, resortRaw: "") })
+            let parks = ParkListCache.resortsByPark()
+            RideAliases.shared.learnFromWaits(rows.lazy.map { (feedId: $0.rideId, name: $0.rideName, parkId: $0.parkId) }, resortsByPark: parks)
             for row in rows {
                 history.add(rideId: row.rideId, date: row.recordedAt, wait: row.waitMinutes, status: row.status)
             }

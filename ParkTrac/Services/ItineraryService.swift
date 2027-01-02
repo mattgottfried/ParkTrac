@@ -105,6 +105,12 @@ struct DayItinerary: Codable, Equatable {
         calendar.isDate(day, inSameDayAs: now)
     }
 
+    /// The ids a ride was picked under, which may be former ones, so "2 of 5 done" counts it once
+    func pickedIds(for rideId: String) -> [String] {
+        let picked = rides.map(\.id).filter { RideCatalog.isSame($0, rideId) }
+        return picked.isEmpty ? [rideId] : picked
+    }
+
     /// Picked rides still to do, in plan order (Apple Intelligence's when it gave one)
     var remainingRides: [Pick] {
         // Ticked off under today's feed id, picked under a former one: still the same ride
@@ -413,8 +419,10 @@ final class ItineraryService {
     }
 
     func markDone(_ rideId: String) {
-        guard var it = itinerary, !it.doneIds.contains(rideId) else { return }
-        it.doneIds.append(rideId)
+        guard var it = itinerary else { return }
+        let new = it.pickedIds(for: rideId).filter { !it.doneIds.contains($0) }
+        guard !new.isEmpty else { return }
+        it.doneIds += new
         itinerary = it
         live?.stops.removeAll { $0.rideId == rideId }
         persist()

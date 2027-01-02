@@ -138,6 +138,15 @@ final class RideCatalogTests: XCTestCase {
         XCTAssertFalse(tokyo.isOf(rideId: spaceMountain, named: "Space Mountain"))
     }
 
+    func testWaitsRecordedInJapanTeachNothing() {
+        let waits = [(feedId: "test-tokyo-space", name: "Space Mountain", parkId: "tokyo-disneyland"),
+                     (feedId: "test-former-space", name: "Space Mountain", parkId: "mk")]
+        RideAliases.shared.learnFromWaits(waits, resortsByPark: ["mk": .disney])
+        XCTAssertNil(RideCatalog.ride(feedId: "test-tokyo-space"))
+        XCTAssertEqual(RideCatalog.ride(feedId: "test-former-space")?.id, "mk.space-mountain")
+        XCTAssertFalse(RideCatalog.feedIds(of: spaceMountain).contains("test-tokyo-space"))
+    }
+
     // MARK: Old saved records
 
     func testOldLogsStillCountUnderFormerNamesAndIds() {
@@ -273,6 +282,9 @@ final class RideCatalogTests: XCTestCase {
                                 shows: [], interests: [], notes: "", aiOrder: [], aiSummary: nil, extras: [])
         plan.doneIds = [jungleCruise]
         XCTAssertEqual(plan.remainingRides.map(\.id), [spaceMountain])
+        // Done is kept under the id it was picked with, so logging the ride too doesn't count it twice
+        XCTAssertEqual(plan.pickedIds(for: jungleCruise), [oldJungleCruise])
+        XCTAssertEqual(plan.pickedIds(for: tianas), [tianas])
     }
 
     // MARK: Milestones
