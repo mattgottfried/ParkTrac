@@ -153,15 +153,19 @@ final class StorageTests: XCTestCase {
 
     /// The worst case: nothing of yours is moved, replaced or deleted, so a later launch finds it all.
     func testYourDataIsNeverTouchedWhenItCantBeOpened() throws {
-        try addRide(to: opener().open().container)
-        let before = try Data(contentsOf: userURL)
-        for _ in 0..<5 {
-            let (container, report) = opener(userFails: true).open()
-            XCTAssertEqual(report.user, .inMemory)
-            XCTAssertEqual(try rides(in: container), [])
-            try addRide(to: container, "Only for now")
+        // Held open until the files are compared: letting go of it tidies its own file, at any moment
+        let first = opener().open().container
+        try withExtendedLifetime(first) {
+            try addRide(to: first)
+            let before = try Data(contentsOf: userURL)
+            for _ in 0..<5 {
+                let (container, report) = opener(userFails: true).open()
+                XCTAssertEqual(report.user, .inMemory)
+                XCTAssertEqual(try rides(in: container), [])
+                try addRide(to: container, "Only for now")
+            }
+            XCTAssertEqual(try Data(contentsOf: userURL), before)
         }
-        XCTAssertEqual(try Data(contentsOf: userURL), before)
         XCTAssertEqual(try rides(in: opener().open().container), ["TRON"])
     }
 
