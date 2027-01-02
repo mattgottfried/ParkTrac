@@ -23,7 +23,7 @@ final class AppDriver {
     func launch(link: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         app.launch()
         // The first launch on a simulator that has only just started is slow
-        XCTAssertTrue(tab("Home").waitForExistence(timeout: 120), "the tab bar never appeared", file: file, line: line)
+        XCTAssertTrue(tab("Map").waitForExistence(timeout: 120), "the tab bar never appeared", file: file, line: line)
         if let link { app.open(URL(string: link)!) }
     }
 
@@ -50,7 +50,7 @@ final class AppDriver {
 
     func openTab(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         tap(tab(name), name, file: file, line: line)
-        if name == "Parks" { answerLocationQuestion() }
+        if name == "Map" { answerLocationQuestion() }
     }
 
     /// The map asks for location the first time. It isn't part of the job, so it isn't counted.

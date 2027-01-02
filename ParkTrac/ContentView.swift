@@ -2,7 +2,8 @@ import SwiftUI
 import CoreLocation
 
 enum AppTab: Hashable {
-    case home, parks, log, savings, trips
+    /// `parks` is the map, where the app opens
+    case parks, bucketList, log, savings, trips
 }
 
 struct ContentView: View {
@@ -17,6 +18,7 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ResortBar()
             if PersistenceController.storageMode == .inMemory {
                 StorageWarningBanner()
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -30,7 +32,8 @@ struct ContentView: View {
                 WaitTimerBanner(appState: appState)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
-            PassPocketBar(resort: appState.selectedResort)
+            // The map has its own savings card and Log Visit
+            if router.tab != .parks { PassPocketBar(resort: appState.selectedResort) }
 
             MainTabs()
                 .preferredColorScheme(appearance.scheme(for: appState.selectedResort))
@@ -39,7 +42,7 @@ struct ContentView: View {
         .background(Theme.canvas.ignoresSafeArea())
         .background {
             SavingsFeed(store: .shared)
-            LiveUpdates(isLive: router.tab == .home || router.tab == .parks)
+            LiveUpdates(isLive: router.tab == .parks || router.tab == .trips)
         }
         .overlay(alignment: .bottom) {
             // Sits just above the tab bar
@@ -114,6 +117,8 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        // Last, so the sheets above get it too
+        .environment(\.heroPalette, appState.selectedResort.heroPalette)
     }
 
     private func handle(_ link: DeepLink) {
@@ -138,14 +143,14 @@ struct ContentView: View {
         case .settings:
             router.showSettings = true
         case .bucketList:
-            router.show(.bucketList, in: .trips)
+            router.show(nil, in: .bucketList)
         case .parking:
             router.showParking = true
         case .planner:
             router.show(.myDay, in: .trips)
             router.showSmartPlanner = true
         case .home:
-            router.show(nil, in: .home)
+            router.tab = .parks
         case .savings:
             router.show(nil, in: .savings)
         case .passes:
@@ -179,7 +184,7 @@ private struct MainTabs: View {
             // Letting it select and going straight back keeps the tab bar in step.
             .onChange(of: router.tab) { old, new in
                 guard new == .log else { return }
-                router.tab = old == .log ? .home : old
+                router.tab = old == .log ? .parks : old
                 LogCenter.shared.open()
             }
     }
@@ -188,8 +193,8 @@ private struct MainTabs: View {
     private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: selection) {
-                Tab("Home", systemImage: "house.fill", value: AppTab.home) { TabRoot { HomeView() }.equatable() }
-                Tab("Parks", systemImage: "map.fill", value: AppTab.parks) { TabRoot { ParksTab() }.equatable() }
+                Tab("Map", systemImage: "map.fill", value: AppTab.parks) { TabRoot { ParkMapView() }.equatable() }
+                Tab("Bucket List", systemImage: "checklist", value: AppTab.bucketList) { TabRoot { BucketListTab() }.equatable() }
                 Tab("Log", systemImage: "plus.circle.fill", value: AppTab.log) { Theme.canvas.ignoresSafeArea() }
                 Tab("Savings", systemImage: "dollarsign.circle.fill", value: AppTab.savings) { TabRoot { SavingsView() }.equatable() }
                 Tab("My Trips", systemImage: "suitcase.fill", value: AppTab.trips) { TabRoot { TripsView() }.equatable() }
@@ -198,10 +203,10 @@ private struct MainTabs: View {
             .tabViewStyle(.sidebarAdaptable)
         } else {
             TabView(selection: selection) {
-                TabRoot { HomeView() }.equatable()
-                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(AppTab.home)
-                TabRoot { ParksTab() }.equatable()
-                    .tabItem { Label("Parks", systemImage: "map.fill") }.tag(AppTab.parks)
+                TabRoot { ParkMapView() }.equatable()
+                    .tabItem { Label("Map", systemImage: "map.fill") }.tag(AppTab.parks)
+                TabRoot { BucketListTab() }.equatable()
+                    .tabItem { Label("Bucket List", systemImage: "checklist") }.tag(AppTab.bucketList)
                 Theme.canvas.ignoresSafeArea()
                     .tabItem { Label("Log", systemImage: "plus.circle.fill") }.tag(AppTab.log)
                 TabRoot { SavingsView() }.equatable()
@@ -215,8 +220,8 @@ private struct MainTabs: View {
     /// Tapping the open tab goes back to its first screen
     private func reselected(_ tab: AppTab) {
         switch tab {
-        case .home:    router.homePath = []
-        case .parks:   router.waitTimesReselectCount += 1
+        case .parks:      router.waitTimesReselectCount += 1
+        case .bucketList: router.bucketPath = []
         case .savings: router.savingsPath = []
         case .trips:   router.tripsPath = []
         case .log:     break
@@ -224,22 +229,11 @@ private struct MainTabs: View {
     }
 }
 
-/// The map and ride list, under the resort they're showing.
-private struct ParksTab: View {
-    @Environment(AppState.self) private var appState
-
+private struct BucketListTab: View {
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ResortBannerView(appState: appState)
-                Button { DeepLinkRouter.shared.open(.settings) } label: {
-                    Image(systemName: "person.crop.circle").font(.title3).foregroundStyle(.white).frame(minWidth: 52, minHeight: 44)
-                }
-                .accessibilityLabel("Profile and Settings")
-            }
-            .background(appState.selectedResort.theme.primaryColor)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            ParkMapView()
+        @Bindable var router = DeepLinkRouter.shared
+        NavigationStack(path: $router.bucketPath) {
+            BucketListView(embedded: true).appDestinations()
         }
     }
 }
@@ -282,40 +276,6 @@ private struct StorageWarningBanner: View {
     }
 }
 
-// MARK: - Resort Banner
-
-private struct ResortBannerView: View {
-    let appState: AppState
-
-    var body: some View {
-        Button {
-            appState.showResortPicker = true
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: appState.selectedResort.systemImage)
-                    .font(.subheadline.weight(.semibold))
-
-                Text(appState.selectedResort.rawValue)
-                    .font(.subheadline.weight(.semibold))
-
-                Spacer()
-
-                Text("Switch")
-                    .font(.caption.weight(.medium))
-                    .opacity(0.75)
-
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(appState.selectedResort.theme.primaryColor)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 // MARK: - Resort Picker Sheet
 
 private struct ResortPickerSheet: View {
@@ -344,7 +304,7 @@ private struct ResortPickerSheet: View {
     private func resortCard(_ resort: ParkGroup) -> some View {
         let isSelected = appState.selectedResort == resort
         return Button {
-            appState.selectedResort = resort
+            DeepLinkRouter.shared.enter(resort, appState: appState)
             dismiss()
         } label: {
             VStack(spacing: 12) {

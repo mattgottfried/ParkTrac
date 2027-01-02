@@ -129,6 +129,8 @@ struct RecoveryBar: View {
     var track: Color = Theme.hairline
     var fill: Color = Theme.accent
     var height: CGFloat = 10
+    /// What VoiceOver calls it, when it isn't about a pass
+    var spokenLabel: String?
 
     var body: some View {
         GeometryReader { geo in
@@ -142,7 +144,7 @@ struct RecoveryBar: View {
         .frame(height: height)
         .animation(.easeOut(duration: 0.5), value: recovered)
         .accessibilityElement()
-        .accessibilityLabel(recovered >= 1 ? "Pass has paid for itself" : "Pass price recovered")
+        .accessibilityLabel(spokenLabel ?? (recovered >= 1 ? "Pass has paid for itself" : "Pass price recovered"))
         .accessibilityValue(Money.percent(recovered))
     }
 }
@@ -271,9 +273,9 @@ struct ResortMenu: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        @Bindable var appState = appState
         Menu {
-            Picker("Resort", selection: $appState.selectedResort) {
+            Picker("Resort", selection: Binding(get: { appState.selectedResort },
+                                                set: { DeepLinkRouter.shared.enter($0, appState: appState) })) {
                 ForEach(ParkGroup.allCases) { Label($0.rawValue, systemImage: $0.systemImage).tag($0) }
             }
         } label: {

@@ -22,20 +22,22 @@ final class PassholderFlowTests: XCTestCase {
         XCTAssertFalse(driver.find("quickLogVisit").exists)
     }
 
-    func testLogAVisitFromHomeThenUndo() {
+    func testLogAVisitFromTheMapThenUndo() {
         let driver = AppDriver(.typical)
         driver.launch()
-        driver.tap(id: "quickLogVisit")
-        XCTAssertEqual(driver.taps, 1)
-        report("Log a visit from Home", driver.taps)
+        driver.tap(id: "mapLogVisit")
+        driver.tap(id: "saveVisit")
+        XCTAssertEqual(driver.taps, 2)
+        report("Log a visit from the map", driver.taps)
         driver.tap(id: "undoSave")
-        XCTAssertTrue(driver.find("quickLogVisit").waitForExistence(timeout: 10), "undo should offer the visit again")
+        XCTAssertTrue(driver.app.buttons["Log Visit"].waitForExistence(timeout: 10), "undo should offer the visit again")
     }
 
     /// Found by tapping, without a link: the visit just logged is in Activity, under Today
     func testAVisitJustLoggedIsInActivity() {
         let driver = AppDriver(.typical)
         driver.launch()
+        driver.openTab("Log")
         driver.tap(id: "quickLogVisit")
         XCTAssertTrue(driver.find("savedToast").waitForExistence(timeout: 10), "no confirmation")
         driver.openTab("My Trips")
@@ -56,7 +58,7 @@ final class PassholderFlowTests: XCTestCase {
         driver.app.navigationBars["Park Visit"].buttons["Log"].firstMatch.tap()
         driver.tap(id: "log-dining")
         driver.tap(id: "cancelLog")
-        XCTAssertTrue(driver.find("homeSavings").waitForExistence(timeout: 10), "Cancel goes back to where you were")
+        XCTAssertTrue(driver.find("mapSavings").waitForExistence(timeout: 10), "Cancel goes back to where you were")
     }
 
     func testLogAPurchase() {
@@ -125,7 +127,7 @@ final class PassholderFlowTests: XCTestCase {
         driver.tap(id: "cancelLog")
         XCTAssertTrue(driver.app.navigationBars["Passes"].waitForExistence(timeout: 10), "Log replaced the screen underneath")
         // And across tabs
-        driver.openTab("Home")
+        driver.openTab("Map")
         driver.openTab("Savings")
         XCTAssertTrue(driver.app.navigationBars["Passes"].waitForExistence(timeout: 10))
     }
@@ -167,11 +169,12 @@ final class PassholderFlowTests: XCTestCase {
         XCTAssertTrue(driver.find("passCost").waitForExistence(timeout: 10))
     }
 
-    func testWithoutAPassHomeStillWorks() {
+    func testWithoutAPassTheMapStillWorks() {
         let driver = AppDriver(.empty, pass: false)
         driver.launch()
-        XCTAssertTrue(driver.find("homeAddPass").waitForExistence(timeout: 15))
-        driver.tap(id: "home-dining")
+        XCTAssertTrue(driver.find("mapSavings").waitForExistence(timeout: 15))
+        driver.openTab("Log")
+        driver.tap(id: "log-dining")
         XCTAssertTrue(driver.app.textFields["amountField"].firstMatch.waitForExistence(timeout: 10))
     }
 
@@ -187,7 +190,7 @@ final class PassholderFlowTests: XCTestCase {
     func testSettingsIsOneTapFromEveryTab() {
         let driver = AppDriver(.typical)
         driver.launch()
-        for name in ["Home", "Savings", "My Trips"] {
+        for name in ["Map", "Bucket List", "Savings", "My Trips"] {
             driver.openTab(name)
             driver.tap(driver.app.buttons["profileButton"].firstMatch, "profile button on \(name)")
             XCTAssertTrue(driver.app.navigationBars["Settings"].waitForExistence(timeout: 10), name)
@@ -199,7 +202,7 @@ final class PassholderFlowTests: XCTestCase {
     func testLargeHistoryOpens() {
         let driver = AppDriver(.large)
         driver.launch()
-        XCTAssertTrue(driver.find("homeSavings").waitForExistence(timeout: 20))
+        XCTAssertTrue(driver.find("mapSavings").waitForExistence(timeout: 20))
         let start = Date()
         driver.openTab("Savings")
         XCTAssertTrue(driver.find("savingsHero").waitForExistence(timeout: 15))

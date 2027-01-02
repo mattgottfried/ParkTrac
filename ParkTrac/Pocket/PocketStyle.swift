@@ -257,10 +257,8 @@ struct PocketResortLabel: View {
     }
 }
 
-/// Resort and person filters in one row. Hidden when there's only one of something to pick.
+/// Whose records to show. Hidden when there's only one person. The resort is the one you're in.
 struct PocketScopePicker: View {
-    /// "" = all
-    @Binding var resort: String
     /// "" = everyone
     @Binding var holder: String
     let holders: [PocketBook.Holder]
@@ -268,14 +266,6 @@ struct PocketScopePicker: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Menu {
-                    Picker("Resort", selection: $resort) {
-                        Text("All Resorts").tag("")
-                        ForEach(ParkGroup.allCases) { Text($0.shortName).tag($0.rawValue) }
-                    }
-                } label: {
-                    label(ParkGroup(rawValue: resort)?.shortName ?? "All Resorts", symbol: "mappin.and.ellipse", active: !resort.isEmpty)
-                }
                 if holders.count > 1 {
                     Menu {
                         Picker("Person", selection: $holder) {

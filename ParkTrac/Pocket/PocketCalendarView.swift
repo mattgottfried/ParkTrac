@@ -2,21 +2,21 @@ import SwiftUI
 
 /// Every visit, purchase and ride by day: a month to tap through, or the year at a glance.
 struct PocketCalendarView: View {
-    @AppStorage("pocketCalendarResort") private var resort = ""
+    @Environment(AppState.self) private var appState
     @AppStorage("pocketCalendarHolder") private var holder = ""
     @State private var draft: PocketDraft?
 
     var body: some View {
         PocketReader { book in
-            let ledger = book.ledger.filtered(resort: resort.isEmpty ? nil : resort, holder: holder.isEmpty ? nil : holder)
+            let ledger = book.ledger.filtered(resort: nil, holder: holder.isEmpty ? nil : holder)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    PocketScopePicker(resort: $resort, holder: $holder, holders: book.holders)
+                    PocketScopePicker(holder: $holder, holders: book.holders)
                     if !holder.isEmpty {
                         Text("Visits and purchases for \(book.holderName(holder)). Rides aren't logged per person, so all of them show.")
                             .font(.footnote).pocketQuiet()
                     }
-                    PocketCalendarBody(days: ledger.days(), book: book, scope: ParkGroup(rawValue: resort), draft: $draft)
+                    PocketCalendarBody(days: ledger.days(), book: book, scope: appState.selectedResort, draft: $draft)
                 }
                 .padding(Theme.Space.gutter)
             }
@@ -115,7 +115,7 @@ private struct PocketCalendarBody: View {
         .pocketQuiet()
     }
     @ViewBuilder private var legendItems: some View {
-        ForEach(ParkGroup.allCases) { PocketResortLabel(resort: $0) }
+        if let scope { PocketResortLabel(resort: scope) }
     }
 
     @ViewBuilder private var dayDetail: some View {

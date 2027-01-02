@@ -74,6 +74,8 @@ struct ValueLinesView: View {
 
 /// The definitions behind every figure, in plain words.
 struct HowValuesWorkView: View {
+    @Environment(AppState.self) private var appState
+
     var body: some View {
         List {
             Section {
@@ -96,9 +98,8 @@ struct HowValuesWorkView: View {
                 Text("Projections wait for \(SavingsBook.minimumProjectionVisits) visits over \(SavingsBook.minimumProjectionDays) days.")
             }
             Section {
-                ForEach(ParkGroup.allCases) { resort in
-                    NavigationLink(value: AppRoute.admissionValue(resort)) { Label(resort.rawValue, systemImage: resort.systemImage) }
-                }
+                let resort = appState.selectedResort
+                NavigationLink(value: AppRoute.admissionValue(resort)) { Label(resort.rawValue, systemImage: resort.systemImage) }
             } header: {
                 Text("How Your Tickets Are Valued")
             }

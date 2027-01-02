@@ -23,11 +23,14 @@ extension SavingsMilestone {
 
 /// Every milestone reached, and the next ones to go.
 struct MilestonesView: View {
+    @Environment(AppState.self) private var appState
     private let store = SavingsStore.shared
 
     var body: some View {
-        let reached = store.book.milestones()
-        let lifetime = store.book.summary(SavingsQuery(scope: .lifetime))
+        let resort = appState.selectedResort
+        let book = store.book.only(resort)
+        let reached = book.milestones()
+        let lifetime = book.summary(SavingsQuery(scope: .lifetime))
         let nextVisits = SavingsMilestone.visitMarks.first { $0 > lifetime.visits }
         let nextSaved = SavingsMilestone.savedMarks.first { Decimal($0) > lifetime.totalValue }
         List {
@@ -52,7 +55,7 @@ struct MilestonesView: View {
         .canvasBackground()
         .navigationTitle("Milestones")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { PassholderPrefs.shared.markMilestonesSeen(reached.map(\.id)) }
+        .onDisappear { PassholderPrefs.shared.markMilestonesSeen(reached.map { $0.seenKey(at: resort) }) }
     }
 
     private func progress(_ title: String, _ symbol: String, _ detail: String, _ done: Double) -> some View {

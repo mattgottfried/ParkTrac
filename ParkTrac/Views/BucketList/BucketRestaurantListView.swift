@@ -11,6 +11,9 @@ struct BucketRestaurantListView: View {
     @State private var categoryFilter: String?
     @State private var sortOrder: BucketSortOrder = .name
     @State private var showAddSheet = false
+    /// nil = everywhere; "park", "hotel", or the name of the park you're standing in
+    @State private var place: String?
+    @Environment(WaitTimesViewModel.self) private var waitTimesVM
 
     static let categories = ["Quick Service", "Table Service", "Character Dining", "Signature Dining", "Dinner Show"]
 
@@ -33,6 +36,7 @@ struct BucketRestaurantListView: View {
                 }
             }
             .filter { categoryFilter == nil || $0.category == categoryFilter }
+            .filter { place == nil || BucketPlace.of($0.park).rawValue == place || $0.park == place }
 
         switch sortOrder {
         case .name:
@@ -45,7 +49,7 @@ struct BucketRestaurantListView: View {
     }
 
     private var hasActiveFilters: Bool {
-        visitedFilter != .all || categoryFilter != nil || sortOrder != .name
+        visitedFilter != .all || categoryFilter != nil || place != nil || sortOrder != .name
     }
 
     var body: some View {
@@ -55,8 +59,7 @@ struct BucketRestaurantListView: View {
         List {
             BucketListHeader(selectedTab: $selectedTab)
 
-            statsStrip(resortRestaurants)
-                .padding(.bottom, 8)
+            quickFilters.padding(.bottom, 8)
                 .bucketHeaderRow()
 
             if !searchText.isEmpty && filtered.isEmpty {
@@ -84,6 +87,7 @@ struct BucketRestaurantListView: View {
                     Button("Clear Filters") {
                         visitedFilter = .all
                         categoryFilter = nil
+                        place = nil
                     }
                     .buttonStyle(.bordered)
                 }
@@ -94,6 +98,8 @@ struct BucketRestaurantListView: View {
                     BucketRestaurantRow(restaurant: restaurant)
                         .contentShape(Rectangle())
                         .onTapGesture { selectedRestaurant = restaurant }
+                        .listRowInsets(EdgeInsets(top: 4, leading: Theme.Space.gutter, bottom: 4, trailing: Theme.Space.gutter))
+                        .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 }
             }
@@ -138,41 +144,22 @@ struct BucketRestaurantListView: View {
         }
     }
 
-    // MARK: - Stats strip
+    // MARK: - Quick filters
 
-    private func statsStrip(_ restaurants: [BucketRestaurant]) -> some View {
-        let counts = VisitedCount.byGroup(restaurants.filter(\.countsTowardList), group: \.category, isVisited: \.isVisited)
-        let cards: [(category: String, color: Color)] = [
-            ("Table Service", .green), ("Quick Service", .orange), ("Character Dining", .blue),
-        ]
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(cards, id: \.category) { card in
-                    let count = counts[card.category] ?? VisitedCount()
-                    statCard(label: card.category, visited: count.visited, total: count.total, color: card.color)
-                }
+    private var quickFilters: some View {
+        // Restaurants have no exact location saved, so "near" is the park you're in
+        let here = PassPark.nearest(to: LocationService.shared.userCoordinate, in: waitTimesVM.parksByGroup[appState.selectedResort] ?? [],
+                                    resort: appState.selectedResort)
+        return ChipRow {
+            ChoiceChip(title: "Not Tried", isSelected: visitedFilter == .notVisited) { visitedFilter = visitedFilter == .notVisited ? .all : .notVisited }
+            if let here {
+                ChoiceChip(title: here.name, symbol: "location.fill", isSelected: place == here.name) { place = place == here.name ? nil : here.name }
             }
-            .padding(.horizontal)
+            ChoiceChip(title: "In the Parks", isSelected: place == "park") { place = place == "park" ? nil : "park" }
+            ChoiceChip(title: "At Hotels", isSelected: place == "hotel") { place = place == "hotel" ? nil : "hotel" }
+            ChoiceChip(title: "Tried", isSelected: visitedFilter == .visited) { visitedFilter = visitedFilter == .visited ? .all : .visited }
         }
-    }
-
-    private func statCard(label: String, visited: Int, total: Int, color: Color) -> some View {
-        let pct = total > 0 ? Int((Double(visited) / Double(total) * 100).rounded()) : 0
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(label)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Text("\(visited) / \(total)")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(color)
-            Text("\(pct)%")
-                .font(.caption2)
-                .foregroundStyle(color.opacity(0.8))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, Theme.Space.gutter)
     }
 }
 
@@ -182,14 +169,13 @@ private struct BucketRestaurantRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: restaurant.isVisited ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(restaurant.isVisited ? Color.green : Color.secondary)
-                .font(.title3)
+                .foregroundStyle(restaurant.isVisited ? Theme.gain : Color.secondary)
+                .font(.title2)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(restaurant.name)
-                        .font(.subheadline.weight(.medium))
-                        .strikethrough(restaurant.isVisited, color: .secondary)
+                        .font(.headline)
                     if restaurant.isClosed {
                         Text("CLOSED")
                             .font(.caption2.weight(.bold))
@@ -228,7 +214,11 @@ private struct BucketRestaurantRow: View {
                 StarDisplayView(rating: avg)
             }
         }
-        .padding(.vertical, 4)
+        .padding(14)
+        .background(Theme.card.shadow(.drop(color: .black.opacity(0.05), radius: 5, y: 2)),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 
     private func categoryColor(_ category: String) -> Color {

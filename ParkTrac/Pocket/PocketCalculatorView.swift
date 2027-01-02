@@ -145,11 +145,6 @@ private struct PocketCalculatorForm: View {
                         .frame(width: 44, height: 44)
                 }
             }
-            Picker("Resort", selection: $resort) {
-                ForEach(ParkGroup.allCases) { Text($0.shortName).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .disabled(place != nil)
             Picker("Buying", selection: $category) {
                 Text("Merchandise").tag("Merchandise")
                 Text("Food").tag("Food")

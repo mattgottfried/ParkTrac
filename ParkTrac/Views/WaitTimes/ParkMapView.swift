@@ -2,22 +2,6 @@ import SwiftUI
 import MapKit
 import SwiftData
 
-// MARK: - Ride Annotation Model
-
-final class RidePointAnnotation: MKPointAnnotation {
-    /// Kept current on every refresh, so tapping a pin opens the ride as it is now
-    var ride: DisplayRide
-    init(ride: DisplayRide) {
-        self.ride = ride
-        super.init()
-        coordinate = ride.coordinate!
-        title = ride.name
-    }
-}
-
-/// Where you parked (ParkingService). Tapping it opens the parking sheet.
-final class ParkingPointAnnotation: MKPointAnnotation {}
-
 // MARK: - Map focus (which park the list follows)
 
 /// Zoomed out → all parks; zoomed in near a park → that park; in between → keep what's showing
@@ -52,9 +36,11 @@ enum MapFocus: Equatable {
     static let maxParkDistance: CLLocationDistance = 3000
 
     static func decide(span: Double, center: CLLocationCoordinate2D,
-                       parks: [(id: String, coordinate: CLLocationCoordinate2D)]) -> MapFocus {
-        if span >= allParksSpan { return .allParks }
-        guard span <= parkSpan else { return .keep }
+                       parks: [(id: String, coordinate: CLLocationCoordinate2D)],
+                       resortSpan: Double = .infinity) -> MapFocus {
+        // SeaWorld's parks are next door to each other, so its whole resort fits in a small span
+        if span >= min(allParksSpan, resortSpan * 0.95) { return .allParks }
+        guard span <= min(parkSpan, resortSpan * 0.65) else { return .keep }
         let here = CLLocation(latitude: center.latitude, longitude: center.longitude)
         let nearest = parks
             .map { (id: $0.id, distance: here.distance(from: CLLocation(latitude: $0.coordinate.latitude,
@@ -66,10 +52,7 @@ enum MapFocus: Equatable {
     }
 }
 
-// MARK: - Custom UIKit Annotation View
-
-/// What a ride pin shows (pure, unit tested). A pin is laid out again only when this changes —
-/// most waits stay the same from one refresh, or one map move, to the next.
+/// A ride's wait as a pin says it (pure, unit tested). `MapPins` builds the map's pins from it.
 struct RidePinContent: Equatable {
     enum Tint { case short, medium, long, noWait, down, closed }
 
@@ -93,305 +76,6 @@ struct RidePinContent: Equatable {
         name = ride.name
         spokenStatus = ride.spokenStatus
     }
-
-    var color: UIColor {
-        switch tint {
-        case .short:  return .systemGreen
-        case .medium: return UIColor(red: 1, green: 0.75, blue: 0, alpha: 1)
-        case .long:   return .systemRed
-        case .noWait: return .systemBlue
-        case .down:   return UIColor(red: 1, green: 0.55, blue: 0, alpha: 1)
-        case .closed: return .systemGray
-        }
-    }
-}
-
-final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegate {
-    static let reuseID = "RideAnnotationView"
-
-    private let bubble = UIView()
-    private let label  = UILabel()
-    private let pointer = UIView()
-
-    var onTap: (() -> Void)?
-    /// Long-press menu (same actions as the ride card's context menu), built on demand
-    var menuProvider: (() -> UIMenu?)?
-    /// What's laid out now (a Dynamic Type change lays it out again)
-    private var shown: RidePinContent?
-
-    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
-        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        setup()
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: RideAnnotationView, _: UITraitCollection) in
-            if let shown = view.shown { view.layOut(shown) }
-        }
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        shown = nil
-    }
-
-    private func setup() {
-        isOpaque = false
-        backgroundColor = .clear
-        centerOffset = CGPoint(x: 0, y: -22)
-
-        bubble.layer.cornerRadius = 10
-        bubble.layer.shadowColor  = UIColor.black.cgColor
-        bubble.layer.shadowOpacity = 0.25
-        bubble.layer.shadowRadius  = 3
-        bubble.layer.shadowOffset  = CGSize(width: 0, height: 2)
-        addSubview(bubble)
-
-        label.font = UIFont.systemFont(ofSize: 13, weight: .bold)
-        label.textAlignment = .center
-        label.adjustsFontSizeToFitWidth = true
-        bubble.addSubview(label)
-
-        // Small triangle pointer at bottom
-        pointer.backgroundColor = .clear
-        addSubview(pointer)
-
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-        addInteraction(UIContextMenuInteraction(delegate: self))
-
-        // VoiceOver: the pin is one button; label/value are set in configure()
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-        accessibilityHint = "Shows wait predictions and details"
-    }
-
-    func configure(ride: DisplayRide) {
-        let content = RidePinContent(ride)
-        guard content != shown else { return }
-        layOut(content)
-    }
-
-    private func layOut(_ content: RidePinContent) {
-        shown = content
-        let color = content.color
-        bubble.backgroundColor = color
-        label.textColor = .white
-        label.text = content.text
-
-        // Size — the number follows Dynamic Type (capped so pins don't swallow the map)
-        let font = UIFontMetrics(forTextStyle: .caption1)
-            .scaledFont(for: .systemFont(ofSize: 13, weight: .bold), maximumPointSize: 22)
-        label.font = font
-        let textWidth = ceil((content.text as NSString).size(withAttributes: [.font: font]).width)
-        let bubbleW = max(40, textWidth + 16)
-        let bubbleH = max(28, ceil(font.lineHeight) + 10)
-        bubble.frame = CGRect(x: 0, y: 0, width: bubbleW, height: bubbleH)
-        // Without a path, every pin's shadow is worked out again on each frame the map moves
-        bubble.layer.shadowPath = UIBezierPath(roundedRect: bubble.bounds, cornerRadius: 10).cgPath
-        label.frame   = bubble.bounds.insetBy(dx: 4, dy: 2)
-        centerOffset = CGPoint(x: 0, y: -(bubbleH + 5) / 2 - 5)
-
-        // Pointer triangle (drawn as a rotated square). Reset the transform before
-        // setting the frame — frame is undefined while a rotation is applied.
-        pointer.transform = .identity
-        pointer.frame = CGRect(x: bubbleW/2 - 5, y: bubbleH - 3, width: 10, height: 10)
-        pointer.transform = CGAffineTransform(rotationAngle: .pi / 4)
-        pointer.backgroundColor = color
-        pointer.layer.cornerRadius = 1
-
-        // Size only: MapKit owns where the pin is
-        bounds = CGRect(x: 0, y: 0, width: bubbleW, height: bubbleH + 5)
-        alpha = content.isOperating ? 1.0 : 0.6
-
-        accessibilityLabel = content.name
-        accessibilityValue = content.spokenStatus
-    }
-
-    @objc private func tapped() { onTap?() }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard menuProvider != nil else { return nil }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            self?.menuProvider?()
-        }
-    }
-
-    override func accessibilityActivate() -> Bool {
-        onTap?()
-        return true
-    }
-}
-
-// MARK: - Styled Map (UIViewRepresentable)
-
-struct StyledMapUIView: UIViewRepresentable {
-    @Binding var region: MKCoordinateRegion
-    var rides: [DisplayRide]
-    var isSatellite: Bool
-    var onSelectRide: (DisplayRide) -> Void
-    var makeMenu: (DisplayRide) -> UIMenu? = { _ in nil }
-    /// Today's car spot at this resort, shown as a car pin
-    var parkingSpot: ParkingSpot? = nil
-    var onSelectParking: () -> Void = {}
-    /// Pass discounts, when that filter is on
-    var discounts: [PocketPin] = []
-    /// Bumped by the "my location" button: center on the blue dot (MapKit's precise fix)
-    var recenterRequest: Int = 0
-    /// Called when the map has no fix yet, so the caller can fall back to its own location
-    var onRecenterWithoutFix: () -> Void = {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIView(context: Context) -> MKMapView {
-        let map = MKMapView()
-        map.delegate = context.coordinator
-        map.showsUserLocation = true
-        map.showsCompass = false
-        map.register(RideAnnotationView.self, forAnnotationViewWithReuseIdentifier: RideAnnotationView.reuseID)
-        map.preferredConfiguration = Self.configuration(satellite: isSatellite)
-        context.coordinator.isSatellite = isSatellite
-        context.coordinator.lastRecenterRequest = recenterRequest
-        return map
-    }
-
-    /// Apple Maps base layer (no API key). Muted standard keeps the colored wait pins
-    /// prominent; Apple's own attraction labels are filtered out so they don't clash
-    /// with the ride pins, but restrooms and food stay visible.
-    static func configuration(satellite: Bool) -> MKMapConfiguration {
-        let poiFilter = MKPointOfInterestFilter(including: [.restroom, .restaurant, .cafe, .parking])
-        if satellite {
-            let config = MKHybridMapConfiguration(elevationStyle: .realistic)
-            config.pointOfInterestFilter = poiFilter
-            return config
-        }
-        let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        config.pointOfInterestFilter = poiFilter
-        return config
-    }
-
-    func updateUIView(_ map: MKMapView, context: Context) {
-        context.coordinator.parent = self
-
-        // Satellite toggle
-        if isSatellite != context.coordinator.isSatellite {
-            context.coordinator.isSatellite = isSatellite
-            map.preferredConfiguration = Self.configuration(satellite: isSatellite)
-        }
-
-        // "My location" button: center on the blue dot at street level, then write the region
-        // back so the sync below doesn't snap it away
-        var recentered = false
-        if recenterRequest != context.coordinator.lastRecenterRequest {
-            context.coordinator.lastRecenterRequest = recenterRequest
-            if let fix = map.userLocation.location, CLLocationCoordinate2DIsValid(fix.coordinate) {
-                let r = MKCoordinateRegion(center: fix.coordinate,
-                                           span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))
-                map.setRegion(r, animated: true)
-                DispatchQueue.main.async { self.region = r }
-                recentered = true
-            } else {
-                DispatchQueue.main.async { onRecenterWithoutFix() }
-            }
-        }
-
-        // Region (only if significantly different to avoid fighting user pans)
-        if !recentered && !context.coordinator.isUserInteracting {
-            let cur = map.region
-            let deltaLat = abs(cur.center.latitude  - region.center.latitude)
-            let deltaLon = abs(cur.center.longitude - region.center.longitude)
-            if deltaLat > 0.001 || deltaLon > 0.001 {
-                map.setRegion(region, animated: true)
-            }
-        }
-
-        // Ride pins: add and remove what changed, refresh the rest
-        let annotations = map.annotations
-        let existing = annotations.compactMap { $0 as? RidePointAnnotation }
-        let current = Dictionary(rides.filter { $0.coordinate != nil }.map { ($0.id, $0) },
-                                 uniquingKeysWith: { first, _ in first })
-        let existingIds = Set(existing.map(\.ride.id))
-        let gone = existing.filter { current[$0.ride.id] == nil }
-        if !gone.isEmpty { map.removeAnnotations(gone) }
-        let new = current.values.filter { !existingIds.contains($0.id) }
-        if !new.isEmpty { map.addAnnotations(new.map { RidePointAnnotation(ride: $0) }) }
-        for annotation in existing {
-            guard let ride = current[annotation.ride.id] else { continue }
-            annotation.ride = ride
-            (map.view(for: annotation) as? RideAnnotationView)?.configure(ride: ride)
-        }
-
-        // Car pin: replace when the spot moves or is cleared
-        let oldCar = annotations.compactMap { $0 as? ParkingPointAnnotation }
-        let newCoord = parkingSpot?.coordinate
-        let carUnchanged = (oldCar.isEmpty && newCoord == nil) || (oldCar.count == 1 && newCoord.map {
-            oldCar[0].coordinate.latitude == $0.latitude && oldCar[0].coordinate.longitude == $0.longitude
-                && oldCar[0].title == parkingSpot?.title
-        } == true)
-        if !carUnchanged {
-            map.removeAnnotations(oldCar)
-            if let newCoord, let spot = parkingSpot {
-                let car = ParkingPointAnnotation()
-                car.coordinate = newCoord
-                car.title = spot.title
-                map.addAnnotation(car)
-            }
-        }
-
-        PocketMapPins.sync(map, annotations, to: discounts)
-    }
-
-    // MARK: Coordinator
-    class Coordinator: NSObject, MKMapViewDelegate {
-        var parent: StyledMapUIView
-        var isSatellite = false
-        var isUserInteracting = false
-        var lastRecenterRequest = 0
-
-        init(_ parent: StyledMapUIView) { self.parent = parent }
-
-        func mapView(_ map: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            if annotation is ParkingPointAnnotation {
-                let id = "ParkingPin"
-                let view = map.dequeueReusableAnnotationView(withIdentifier: id) as? MKMarkerAnnotationView
-                    ?? MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: id)
-                view.annotation = annotation
-                view.glyphImage = UIImage(systemName: "car.fill")
-                view.markerTintColor = .systemBlue
-                view.displayPriority = .required
-                view.titleVisibility = .visible
-                view.accessibilityLabel = "Your car"
-                return view
-            }
-            guard let ra = annotation as? RidePointAnnotation else { return PocketMapPins.view(for: annotation, on: map) }
-            let view = map.dequeueReusableAnnotationView(withIdentifier: RideAnnotationView.reuseID, for: annotation) as! RideAnnotationView
-            view.configure(ride: ra.ride)
-            view.onTap = { [weak self, weak ra] in
-                if let ra { self?.parent.onSelectRide(ra.ride) }
-            }
-            view.menuProvider = { [weak self, weak ra] in ra.flatMap { self?.parent.makeMenu($0.ride) } }
-            return view
-        }
-
-        func mapView(_ map: MKMapView, didSelect annotation: MKAnnotation) {
-            if PocketMapPins.open(annotation, on: map) { return }
-            guard annotation is ParkingPointAnnotation else { return }
-            map.deselectAnnotation(annotation, animated: false)
-            parent.onSelectParking()
-        }
-
-        // Track user pan/zoom so we don't override it
-        func mapView(_ map: MKMapView, regionWillChangeAnimated animated: Bool) {
-            if let view = map.subviews.first, view.gestureRecognizers?.contains(where: { $0.state == .began || $0.state == .changed }) == true {
-                isUserInteracting = true
-            }
-        }
-        func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {
-            isUserInteracting = false
-            // Write the user's final position back into the binding so the next
-            // updateUIView call doesn't see a drift and snap back.
-            let r = map.region
-            DispatchQueue.main.async { self.parent.region = r }
-        }
-    }
 }
 
 // MARK: - Main Park Map View
@@ -404,7 +88,10 @@ struct ParkMapView: View {
     @State private var locationService = LocationService.shared
     @State private var recenterRequest = 0
     @State private var showLocationDenied = false
-    @State private var region: MKCoordinateRegion = ParkGroup.disney.defaultRegion
+    @State private var camera: MapCamera?
+    /// Until you move the map, it keeps fitting the park as its rides load
+    @State private var followsPark = true
+    @AppStorage("mapLens") private var lens: MapLens = .wait
     /// The map keeps its place when you come back from another tab
     @State private var hasAppeared = false
     @State private var mapStyleIsHybrid: Bool = false
@@ -464,153 +151,151 @@ struct ParkMapView: View {
     }
 
     private var map: some View {
-        ZStack(alignment: .top) {
-            StyledMapUIView(
-                region: $region,
-                rides: viewModel.ridesWithLocation,
-                isSatellite: mapStyleIsHybrid,
-                onSelectRide: { screen.selectedRide = $0 },
-                makeMenu: { pinMenu(for: $0) },
-                parkingSpot: ParkingService.shared.spot(for: appState.selectedResort),
-                onSelectParking: { DeepLinkRouter.shared.open(.parking) },
-                discounts: PocketPlaces.shared.mapPins(appState.selectedResort),
-                recenterRequest: recenterRequest,
-                onRecenterWithoutFix: recenterFromLocationService
-            )
-            .ignoresSafeArea()
+        RideMap(screen: screen, camera: camera, lens: lens, isSatellite: mapStyleIsHybrid, recenterRequest: recenterRequest,
+                onRecenterWithoutFix: recenterFromLocationService, onMove: mapMoved)
+            .overlay(alignment: .top) { controls }
+            .overlay(alignment: .bottom) { RideListPanel(screen: screen, location: locationService) }
+    }
 
-            // Top overlay: satellite toggle + park chips
-            VStack(spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    Button {
-                        mapStyleIsHybrid.toggle()
-                    } label: {
-                        Image(systemName: mapStyleIsHybrid ? "map" : "globe.americas.fill")
-                            .font(.body.weight(.medium))
-                            .padding(8)
-                            .background(.regularMaterial, in: Circle())
-                    }
-                    .accessibilityLabel(mapStyleIsHybrid ? "Show standard map" : "Show satellite map")
-                    Spacer()
-                    // Tip Board: Must-Dos with best time today
-                    Button {
-                        showTipBoard = true
-                    } label: {
-                        Image(systemName: "list.star")
-                            .font(.body.weight(.medium))
-                            .padding(8)
-                            .background(.regularMaterial, in: Circle())
-                    }
-                    .accessibilityLabel("Tip Board")
-                    // Rest stop: somewhere indoor and seated, no standby line
-                    Button {
-                        restStopText = restStopSuggestion.map(RestStopSuggestion.text)
-                            ?? "No indoor rest spot found right now — check back after the next refresh."
-                        showRestStop = true
-                    } label: {
-                        Image(systemName: "figure.seated.side.air.distribution")
-                            .font(.body.weight(.medium))
-                            .padding(8)
-                            .background(.regularMaterial, in: Circle())
-                    }
-                    .accessibilityLabel("Find a rest stop")
-                    // Car locator
-                    let parked = ParkingService.shared.spot(for: appState.selectedResort) != nil
-                    Button {
-                        DeepLinkRouter.shared.open(.parking)
-                    } label: {
-                        Image(systemName: parked ? "car.fill" : "car")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(parked ? Color.blue : Color.primary)
-                            .padding(8)
-                            .background(.regularMaterial, in: Circle())
-                    }
-                    .accessibilityLabel(parked ? "Find my car" : "Save parking spot")
-                    // Recenter on my location
-                    Button {
-                        recenterOnMe()
-                    } label: {
-                        Image(systemName: locationAllowed ? "location.fill" : "location")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(locationAllowed ? Color.blue : Color.primary)
-                            .padding(8)
-                            .background(.regularMaterial, in: Circle())
-                    }
-                    .accessibilityLabel("Show my location")
-                }
-                .padding(.horizontal)
+    // MARK: Controls
 
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 if viewModel.isLoadingParks {
-                    ThinkingOrb(size: 12).padding(.vertical, 4)
-                } else if !viewModel.currentParks.isEmpty {
-                    HStack(spacing: 8) {
-                        // Park: follows the map as you zoom; pick one to fly there
-                        Menu {
-                            Button {
-                                viewModel.filterPark = nil
-                                withAnimation { region = viewModel.selectedGroup.defaultRegion }
-                            } label: {
-                                if viewModel.filterPark == nil { Label("All Parks", systemImage: "checkmark") }
-                                else { Text("All Parks") }
-                            }
-                            ForEach(viewModel.currentParks) { park in
-                                Button {
-                                    viewModel.filterPark = park
-                                    if let coord = park.coordinate {
-                                        withAnimation {
-                                            region = MKCoordinateRegion(
-                                                center: coord,
-                                                span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015))
-                                        }
-                                    }
-                                } label: {
-                                    if viewModel.filterPark?.id == park.id { Label(park.name, systemImage: "checkmark") }
-                                    else { Text(park.name) }
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(viewModel.filterPark?.name ?? "All Parks")
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.down")
-                                    .font(.caption2.weight(.bold))
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(.regularMaterial, in: Capsule())
-                            .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-                        }
-                        .accessibilityLabel("Park: \(viewModel.filterPark?.name ?? "All Parks")")
-                        .accessibilityHint("Choose a park. It also changes as you zoom the map.")
-
-                        // Must-Do only
-                        Button {
-                            screen.mustDoOnly.toggle()
-                        } label: {
-                            Image(systemName: screen.mustDoOnly ? "star.fill" : "star")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(screen.mustDoOnly ? Color.yellow : Color.primary)
-                                .padding(9)
-                                .background(.regularMaterial, in: Circle())
-                                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-                        }
-                        .accessibilityLabel(screen.mustDoOnly ? "Showing Must-Dos only" : "Show Must-Dos only")
-                        .accessibilityAddTraits(screen.mustDoOnly ? .isSelected : [])
-
-                        PocketMapToggle(resort: appState.selectedResort, parks: viewModel.currentParks)
-
-                        Spacer()
-                    }
-                    .padding(.horizontal)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    ThinkingOrb(size: 12).frame(width: 44, height: 44).mapControl()
+                } else {
+                    parkMenu
                 }
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    Button { screen.mustDoOnly.toggle() } label: {
+                        icon(screen.mustDoOnly ? "star.fill" : "star", isOn: screen.mustDoOnly)
+                    }
+                    .accessibilityLabel("Must-Dos only")
+                    .accessibilityAddTraits(screen.mustDoOnly ? .isSelected : [])
+                    layersMenu
+                    Button { recenterOnMe() } label: { icon(locationAllowed ? "location.fill" : "location") }
+                        .accessibilityLabel("Show my location")
+                    moreMenu
+                }
+                .padding(.horizontal, 4)
+                .mapControl()
             }
-            .padding(.top, 8)
+            MapLensSwitch(lens: $lens)
+            if let note = lensNote {
+                Text(note).font(.caption.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 6).mapControl()
+            }
         }
-        .overlay(alignment: .bottom) {
-            RideListPanel(screen: screen, location: locationService)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func icon(_ name: String, isOn: Bool = false) -> some View {
+        Image(systemName: name)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(isOn ? Theme.accentText : Color.primary)
+            .frame(width: 42, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// Why there are no numbers, when there aren't any
+    private var lensNote: String? {
+        guard !viewModel.allRides.isEmpty else { return nil }
+        switch lens {
+        case .wait:  return nil
+        case .usual: return GoodTimeService.shared.usuals.isEmpty ? "No usual waits to compare with yet" : nil
+        case .walk:
+            guard let me = locationService.userCoordinate else { return "Turn on your location to see walks" }
+            return locationService.nearestPark(from: viewModel.currentParks) == nil
+                && !viewModel.currentParks.compactMap(\.coordinate).contains(where: { WalkEstimate.minutes(from: me, to: $0) != nil })
+                ? "Walks show once you're at a park" : nil
         }
+    }
+
+    /// Follows the map as you zoom; pick one to go there
+    private var parkMenu: some View {
+        Menu {
+            Picker("Park", selection: Binding(get: { viewModel.filterPark?.id ?? "" }, set: { id in
+                focus(viewModel.currentParks.first { $0.id == id })
+            })) {
+                Text("All Parks").tag("")
+                ForEach(viewModel.currentParks) { Text($0.name).tag($0.id) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(viewModel.filterPark?.name ?? "All Parks").lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+            }
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .mapControl()
+        }
+        .accessibilityLabel("Park: \(viewModel.filterPark?.name ?? "All Parks")")
+        .accessibilityHint("Choose a park. It also changes as you zoom the map.")
+        .accessibilityIdentifier("parkMenu")
+    }
+
+    private var layersMenu: some View {
+        Menu {
+            Toggle("Satellite", systemImage: "globe.americas.fill", isOn: $mapStyleIsHybrid)
+            Toggle("Pass Discounts", systemImage: "tag.fill", isOn: Bindable(PocketPlaces.shared).showsOnMap)
+        } label: {
+            icon("square.3.layers.3d", isOn: mapStyleIsHybrid || PocketPlaces.shared.showsOnMap)
+        }
+        .accessibilityLabel("Map layers")
+        .accessibilityIdentifier("mapLayers")
+    }
+
+    private var moreMenu: some View {
+        let parked = ParkingService.shared.spot(for: appState.selectedResort) != nil
+        return Menu {
+            Button("Tip Board", systemImage: "list.star") { showTipBoard = true }
+            Button(parked ? "Find My Car" : "Save Parking Spot", systemImage: parked ? "car.fill" : "car") {
+                DeepLinkRouter.shared.open(.parking)
+            }
+            Button("Find a Rest Stop", systemImage: "figure.seated.side.air.distribution") {
+                restStopText = restStopSuggestion.map(RestStopSuggestion.text)
+                    ?? "No indoor rest spot found right now — check back after the next refresh."
+                showRestStop = true
+            }
+        } label: {
+            icon("ellipsis")
+        }
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("mapMore")
+    }
+
+    // MARK: Moving the map
+
+    /// Goes to a park, or the whole resort, and keeps it framed until you move the map
+    private func focus(_ park: ParkEntity?) {
+        if viewModel.filterPark?.id != park?.id { viewModel.filterPark = park }
+        followsPark = true
+        fitPark()
+    }
+
+    private func fitPark() {
+        let park = viewModel.filterPark
+        let rect = rideArea(park) ?? park?.coordinate.flatMap { MapCamera.rect(around: [$0], minimumMeters: 1000) }
+            ?? MKMapRect(appState.selectedResort.defaultRegion)
+        go(to: rect)
+    }
+
+    private func go(to rect: MKMapRect) { camera = MapCamera(id: (camera?.id ?? 0) + 1, rect: rect) }
+
+    /// Around a park's rides, or every park's. A ride listed far from its park is left out.
+    private func rideArea(_ park: ParkEntity?) -> MKMapRect? {
+        let centers = Dictionary(viewModel.currentParks.compactMap { p in p.coordinate.map { (p.id, MKMapPoint($0)) } }, uniquingKeysWith: { first, _ in first })
+        return MapCamera.rect(around: viewModel.allRides.compactMap { ride in
+            guard park == nil || ride.parkId == park?.id, let place = ride.coordinate else { return nil }
+            if let center = centers[ride.parkId], center.distance(to: MKMapPoint(place)) > 2000 { return nil }
+            return place
+        })
     }
 
     /// Follows the resort, the settings, where you are, and links to a ride
@@ -626,9 +311,7 @@ struct ParkMapView: View {
             viewModel.selectedGroup = appState.selectedResort
             if resortChanged || !hasAppeared {
                 hasAppeared = true
-                region = appState.selectedResort.defaultRegion
-            } else {
-                autoSelectParkFromRegion()
+                focus(nil)
             }
             // Loading and refreshing are `LiveUpdates`' job. The map is where location is asked for.
             locationService.requestAndStart()
@@ -637,11 +320,11 @@ struct ParkMapView: View {
         }
         .onChange(of: appState.selectedResort) { _, resort in
             viewModel.selectedGroup = resort
+            screen.expanded = false
+            focus(nil)
+            // Someone at a park there is taken to it
             lastAutoZoomedParkId = nil
-            withAnimation { region = resort.defaultRegion }
-        }
-        .onChange(of: viewModel.selectedGroup) { _, group in
-            withAnimation { region = group.defaultRegion }
+            autoZoomIfInsidePark()
         }
         // Settings' A–Z toggle and the list's sort menu mirror each other
         .onChange(of: appState.sortRidesAlphabetically) { _, val in
@@ -656,20 +339,17 @@ struct ParkMapView: View {
         .onChange(of: appState.defaultMapIsSatellite)   { _, val in mapStyleIsHybrid = val }
         .onChange(of: locationService.userCoordinate?.latitude) { _, _ in autoZoomIfInsidePark() }
         .onChange(of: viewModel.currentParks) { _, _ in autoZoomIfInsidePark() }
-        .onChange(of: region.center.latitude) { _, _ in autoSelectParkFromRegion() }
-        .onChange(of: region.center.longitude) { _, _ in autoSelectParkFromRegion() }
-        .onChange(of: region.span.latitudeDelta) { _, _ in autoSelectParkFromRegion() }
+        // A park's rides arrive one park at a time
+        .onChange(of: viewModel.allRides.count) { _, _ in if followsPark { fitPark() } }
+        .task(id: "\(appState.selectedResort.rawValue)|\(PocketPlaces.shared.showsOnMap)|\(viewModel.currentParks.count)") {
+            let places = PocketPlaces.shared
+            if places.showsOnMap { await places.load(appState.selectedResort, parks: viewModel.currentParks, near: locationService.userCoordinate) }
+        }
         .onChange(of: DeepLinkRouter.shared.pendingRideId, initial: true) { _, _ in openPendingRide() }
         .onChange(of: DeepLinkRouter.shared.waitTimesReselectCount) { _, _ in
-            // Tab tapped again: back to the whole resort (or the selected park)
-            if let coord = viewModel.filterPark?.coordinate {
-                withAnimation {
-                    region = MKCoordinateRegion(center: coord,
-                        span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015))
-                }
-            } else {
-                withAnimation { region = viewModel.selectedGroup.defaultRegion }
-            }
+            // Tab tapped again: back to the whole park, or the whole resort
+            screen.expanded = false
+            focus(viewModel.filterPark)
         }
         .onChange(of: viewModel.lastRefreshed) { _, _ in
             openPendingRide()
@@ -712,14 +392,14 @@ struct ParkMapView: View {
 
     // MARK: - Zoom-Based Auto-Select
 
-    /// When the user pans/zooms so the map center is over a park and the zoom
-    /// is close enough, automatically select that park's chip.
     /// The list (and hours bar) follow the map: zoomed out → all parks, zoomed into a park → that park.
-    private func autoSelectParkFromRegion() {
+    private func mapMoved(_ seen: MKCoordinateRegion) {
+        followsPark = false
         let parks = viewModel.currentParks.compactMap { park -> (id: String, coordinate: CLLocationCoordinate2D)? in
             park.coordinate.map { (id: park.id, coordinate: $0) }
         }
-        switch MapFocus.decide(span: region.span.latitudeDelta, center: region.center, parks: parks) {
+        let resortSpan = rideArea(nil).map { MKCoordinateRegion($0).span.latitudeDelta } ?? .infinity
+        switch MapFocus.decide(span: seen.span.latitudeDelta, center: seen.center, parks: parks, resortSpan: resortSpan) {
         case .allParks:
             if viewModel.filterPark != nil { viewModel.filterPark = nil }
         case .park(let id):
@@ -747,6 +427,7 @@ struct ParkMapView: View {
         case .notDetermined:
             locationService.requestAndStart()
         default:
+            followsPark = false
             recenterRequest += 1
         }
     }
@@ -754,23 +435,15 @@ struct ParkMapView: View {
     /// The map has no fix yet — use the location service's (coarser) one if there is one.
     private func recenterFromLocationService() {
         guard let me = locationService.userCoordinate else { return }
-        withAnimation {
-            region = MKCoordinateRegion(center: me,
-                                        span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))
-        }
+        followsPark = false
+        if let rect = MapCamera.rect(around: [me], minimumMeters: 400) { go(to: rect) }
     }
 
     private func autoZoomIfInsidePark() {
         guard let nearest = locationService.nearestPark(from: viewModel.currentParks) else { return }
         guard nearest.id != lastAutoZoomedParkId else { return }
         lastAutoZoomedParkId = nearest.id
-        viewModel.filterPark = nearest
-        if let coord = nearest.coordinate {
-            withAnimation {
-                region = MKCoordinateRegion(center: coord,
-                    span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012))
-            }
-        }
+        focus(nearest)
     }
 
     // MARK: - Rest stop
@@ -787,25 +460,5 @@ struct ParkMapView: View {
             .filter { viewModel.filterPark == nil || $0.parkId == viewModel.filterPark?.id }
             .map { (name: $0.name, isOperating: $0.isOperating, waitMinutes: $0.waitMinutes) }
         return RestStopSuggestion.pick(shows: shows, rides: rides, resort: viewModel.selectedGroup)
-    }
-
-    /// The ride card's long-press menu (`RideRow`), as UIKit for a map pin.
-    private func pinMenu(for ride: DisplayRide) -> UIMenu {
-        let isMustDo = appState.wishList.contains(ride.id)
-        return UIMenu(title: ride.name, children: [
-            UIAction(title: isMustDo ? "Remove from Must-Do" : "Add to Must-Do",
-                     image: UIImage(systemName: isMustDo ? "star.slash" : "star")) { _ in
-                appState.toggleWish(ride.id)
-            },
-            UIAction(title: "Add to My Day", image: UIImage(systemName: "calendar.badge.plus")) { _ in
-                screen.rideAction = .addToPlan(ride)
-            },
-            UIAction(title: "Set Wait Alert", image: UIImage(systemName: "bell.badge")) { _ in
-                screen.rideAction = .alert(ride)
-            },
-            UIAction(title: "Details & Rode It", image: UIImage(systemName: "info.circle")) { _ in
-                screen.selectedRide = ride
-            },
-        ])
     }
 }

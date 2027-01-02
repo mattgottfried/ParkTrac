@@ -1,13 +1,18 @@
-NEW LOOK, BUILT AROUND YOUR PASSES — ThrillTrack opens on a Home screen that shows what your passes have saved you. Nothing was removed; some things moved. Your saved visits, purchases, rides and lists are all still there.
+OPENS ON THE MAP, WITH A SEPARATE AREA FOR EACH RESORT. Nothing was removed; some things moved. Your saved visits, purchases, rides and lists are all still there.
+
+Pick Disney, Universal or SeaWorld at the top. Every tab then shows only that resort, in its own colors.
 
 Where things went:
-• Wait Times is now Parks.
-• My Day, Bucket List and Stats are in My Trips.
-• Settings is the person button in the top corner.
-• Pass Savings is its own tab, Savings.
-• The + button in the middle (Log) opens over whatever you're looking at.
+• The app opens on Map, with your pass savings and Log Visit above the rides. Drag the list up for hours, shows and search.
+• Bucket List has its own tab.
+• My Day, Stats and the old Home cards are in My Trips.
+• Tip Board, parking and rest stops are under ··· on the map.
+• Settings is the person button at the top.
 
 Please try:
+• The map: Wait Now, vs Usual and Walk. Must-Dos and your plan are large pins; your next stop is gold.
+• Switch resorts on each tab. Does anything from another resort show up?
+• Bucket List: the count, and the quick filters.
 • Log a visit. Is the suggested park right? Is the ticket value what you'd expect?
 • Visit a second park the same day. It should add no second ticket.
 • Log lunch and pick the restaurant from the Place list. Was the discount right on your receipt?
@@ -33,7 +38,7 @@ PASSHOLDER TOOLS — at the bottom of Savings, and in Settings.
 • Discount Calculator: 79.99 at 20% should save $16.00. Log Purchase opens the form filled in.
 • Activity Calendar: tap any day to see and fix what you logged.
 • Pass Wallet, Benefits, Discounts Near Me, Search and Records. Totals should match Savings, and a place's discount should match the purchase form.
-• Display & Setup: layouts (they arrange Home too), Hide Amounts, Outdoor Contrast.
+• Display & Setup: layouts (they arrange My Trips too), Hide Amounts, Outdoor Contrast.
 
 WITH THE LAST BUILD'S CHANGES — saving, alerts and storage work as in the build before this one, now with the new screens:
 • If something can't be saved (for example, your iPhone is full), you're told, what you typed stays, and you can try again. That now covers visits, purchases and passes too.

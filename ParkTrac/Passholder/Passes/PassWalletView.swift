@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Every pass in the household, and the years before this one.
+/// Every pass the household has at this resort, and the years before this one.
 struct PassWalletView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var context
@@ -19,7 +19,7 @@ struct PassWalletView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if current.isEmpty {
-                    EmptyStateCard(title: "No passes yet", detail: "Add yours and what it cost. Everyone in your party can have their own.",
+                    EmptyStateCard(title: "No \(appState.selectedResort.tabName) pass yet", detail: "Add yours and what it cost. Everyone in your party can have their own.",
                                    symbol: "wallet.pass.fill", action: nil)
                 }
                 ForEach(current) { year in
@@ -44,9 +44,11 @@ struct PassWalletView: View {
                 }
                 VStack(spacing: 0) {
                     NavigationLink(value: AppRoute.offers) { LinkRow(title: "Pass Offers", detail: "Discounts and perks for your tier", symbol: "tag.fill") }
-                    Divider().padding(.leading, 52)
-                    NavigationLink(value: AppRoute.epicReservations) {
-                        LinkRow(title: "Epic Universe Reservations", detail: "Days you've booked and days you're watching", symbol: "ticket")
+                    if appState.selectedResort == .universal {
+                        Divider().padding(.leading, 52)
+                        NavigationLink(value: AppRoute.epicReservations) {
+                            LinkRow(title: "Epic Universe Reservations", detail: "Days you've booked and days you're watching", symbol: "ticket")
+                        }
                     }
                     Divider().padding(.leading, 52)
                     NavigationLink(value: AppRoute.howItWorks) { LinkRow(title: "How It Works", detail: "What counts, and how tickets are valued", symbol: "questionmark.circle") }
@@ -61,7 +63,7 @@ struct PassWalletView: View {
         .background(Theme.canvas.ignoresSafeArea())
         .navigationTitle("Passes")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: store.book, initial: true) { _, book in years = book.passYears(SavingsQuery()) }
+        .onChange(of: store.book.only(appState.selectedResort), initial: true) { _, book in years = book.passYears(SavingsQuery()) }
         .alert("Add Someone", isPresented: $showsAddPerson) {
             TextField("Name", text: $personName)
             Button("Add") { addPerson() }
@@ -74,12 +76,9 @@ struct PassWalletView: View {
 
     private var addMenu: some View {
         Menu {
-            ForEach(store.people) { person in
-                Section(person.name) {
-                    ForEach(ParkGroup.allCases.filter { !person.hasPass(at: $0) }) { resort in
-                        Button("\(resort.shortName) Pass", systemImage: resort.systemImage) { open(resort, person.key) }
-                    }
-                }
+            let resort = appState.selectedResort
+            ForEach(store.people.filter { !$0.hasPass(at: resort) }) { person in
+                Button("\(person.name)'s \(resort.tabName) Pass", systemImage: resort.systemImage) { open(resort, person.key) }
             }
             // In the party, with no pass yet
             let without = guests.filter { !$0.hasAnyPass && !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }

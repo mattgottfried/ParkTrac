@@ -3,6 +3,7 @@ import SwiftUI
 /// Trip countdown and pre-trip checklist. Reached from Stats and
 /// from the countdown card in My Day. Syncs to both phones through iCloud.
 struct TripPlannerView: View {
+    @Environment(AppState.self) private var appState
     @State private var trips = TripService.shared
 
     @State private var newItem = ""
@@ -63,7 +64,7 @@ struct TripPlannerView: View {
             } label: {
                 Label("Vacation Calendar", systemImage: "calendar")
             }
-            if trip.resorts.contains(where: { !ParkyParks.parks(for: $0).isEmpty }) {
+            if !ParkyParks.parks(for: appState.selectedResort).isEmpty {
                 NavigationLink {
                     PassPriceCalendarView(trip: trip)
                 } label: {
@@ -148,6 +149,7 @@ struct TripPlannerView: View {
 /// Express Pass at Universal), from Parky. Prices change, so it's a planning guide, not a quote.
 struct PassPriceCalendarView: View {
     let trip: Trip
+    @Environment(AppState.self) private var appState
 
     /// day key → resort → park label → prices
     @State private var prices: [String: [ParkGroup: [(label: String, prices: [PassPrice])]]] = [:]
@@ -162,7 +164,7 @@ struct PassPriceCalendarView: View {
         return (0..<21).compactMap { cal.date(byAdding: .day, value: $0, to: start) }.filter { $0 <= end }
     }
 
-    private var resorts: [ParkGroup] { trip.resorts.filter { !ParkyParks.parks(for: $0).isEmpty } }
+    private var resorts: [ParkGroup] { [appState.selectedResort].filter { !ParkyParks.parks(for: $0).isEmpty } }
 
     var body: some View {
         List {

@@ -18,6 +18,8 @@ final class MapScreenState {
     var showWrapUp = false
     var showParkBingo = false
     var mustDoOnly = false
+    /// The list covers the map
+    var expanded = false
     /// Bumped only when the user taps to refresh, so the success haptic doesn't fire on the 60s auto-refresh.
     var userRefreshCount = 0
 }
@@ -43,7 +45,9 @@ struct RideListPanel: View {
     let screen: MapScreenState
     let location: LocationService
 
-    @State private var expanded = false
+    /// Savings, the park line and two rides, above the tab bar
+    static let collapsedHeight: CGFloat = 396
+    private var expanded: Bool { screen.expanded }
     /// Live finger offset while dragging the panel header (springs back to 0 on release)
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.35, dampingFraction: 0.8)))
     private var drag: CGFloat = 0
@@ -58,10 +62,10 @@ struct RideListPanel: View {
                 }
                 // The shadow belongs to the background shape: on the panel itself it would be
                 // worked out again from the whole ride list on every frame of a scroll
-                .background(Material.regular.shadow(.drop(color: .black.opacity(0.12), radius: 8, x: 0, y: -2)),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Theme.canvas.shadow(.drop(color: .black.opacity(0.16), radius: 10, x: 0, y: -2)),
+                            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .frame(height: PanelDrag.height(expanded: expanded, drag: drag,
-                                                collapsed: 320, full: geo.size.height * 0.82))
+                                                collapsed: Self.collapsedHeight, full: geo.size.height * 0.82))
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: expanded)
             }
         }
@@ -75,22 +79,23 @@ struct RideListPanel: View {
             Capsule()
                 .fill(.secondary.opacity(0.5))
                 .frame(width: 40, height: 5)
-                .padding(.top, 8).padding(.bottom, 6)
+                .padding(.top, 8).padding(.bottom, 8)
+            MapSavingsStrip().padding(.horizontal, 12).padding(.bottom, 10)
             PanelHeader(screen: screen)
         }
         .contentShape(Rectangle())
-        .onTapGesture { expanded.toggle() }
+        .onTapGesture { screen.expanded.toggle() }
         .highPriorityGesture(
             DragGesture(minimumDistance: 6, coordinateSpace: .global)
                 .updating($drag) { value, state, _ in state = value.translation.height }
                 .onEnded { value in
-                    expanded = PanelDrag.shouldExpand(wasExpanded: expanded,
+                    screen.expanded = PanelDrag.shouldExpand(wasExpanded: expanded,
                                                       translation: value.translation.height,
                                                       predicted: value.predictedEndTranslation.height)
                 }
         )
         .accessibilityAction(named: expanded ? "Collapse list" : "Expand list") {
-            expanded.toggle()
+            screen.expanded.toggle()
         }
     }
 }
@@ -102,66 +107,78 @@ private struct PanelHeader: View {
     @Environment(WaitTimesViewModel.self) private var viewModel
 
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(viewModel.filterPark?.name ?? viewModel.selectedGroup.rawValue)
-                        .font(.headline)
-                    if let level = viewModel.currentCrowdLevel {
-                        Label(level.rawValue, systemImage: level.systemImage)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(level.color)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(level.color.opacity(0.12), in: Capsule())
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(viewModel.filterPark?.name ?? viewModel.selectedGroup.shortName)
+                    .displayFont(21)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                if let level = viewModel.currentCrowdLevel {
+                    // A dot carries the color: yellow words can't be read on cream
+                    HStack(spacing: 5) {
+                        Circle().fill(level.color).frame(width: 8, height: 8)
+                        Text(level.rawValue).font(.caption.weight(.semibold)).lineLimit(1)
                     }
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(level.color.opacity(0.18), in: Capsule())
+                    .accessibilityElement(children: .combine)
                 }
-                if let avg = viewModel.currentAverageWait, let park = viewModel.filterPark {
-                    ParkComparisonView(parkName: park.name, parkId: park.id, currentAvgWait: avg)
+                Spacer(minLength: 4)
+                if let average = viewModel.currentAverageWait {
+                    Text("Average \(Int(average.rounded())) min").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize()
                 }
-                if let headsUp = (viewModel.filterPark.map { [$0.id] } ?? viewModel.currentParks.map(\.id))
-                    .compactMap({ ParkyStore.shared.conditions[$0]?.headsUp }).first {
-                    capsule(headsUp, icon: "cloud.bolt.fill", color: .purple)
-                }
+                RefreshingOrb()
+            }
+            if let headsUp = (viewModel.filterPark.map { [$0.id] } ?? viewModel.currentParks.map(\.id))
+                .compactMap({ ParkyStore.shared.conditions[$0]?.headsUp }).first {
+                capsule(headsUp, icon: "cloud.bolt.fill", color: .purple)
+            }
+            if viewModel.isOffline {
+                capsule("Offline — no live wait times", icon: "wifi.slash", color: .gray)
+            }
+            if let minutes = closingSoonMinutes {
+                capsule(minutes <= 1 ? "Rides closing very soon" : "Rides closing in about \(minutes) min",
+                        icon: "clock.badge.exclamationmark.fill", color: .orange)
+            }
+            if screen.expanded, let avg = viewModel.currentAverageWait, let park = viewModel.filterPark {
+                ParkComparisonView(parkName: park.name, parkId: park.id, currentAvgWait: avg)
+            }
+            PanelTripLines(screen: screen, resort: viewModel.selectedGroup, showsAll: screen.expanded)
+            HStack(spacing: 6) {
                 if !viewModel.parkyParkIds.isEmpty {
                     // Required by Parky's API terms wherever its data shows
                     Link("Live data from parkypass.com", destination: URL(string: "https://parkypass.com/")!)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    if viewModel.lastRefreshed != nil { Text("·") }
                 }
-                if viewModel.isOffline {
-                    capsule("Offline — no live wait times", icon: "wifi.slash", color: .gray)
-                }
-                if let minutes = closingSoonMinutes {
-                    capsule(minutes <= 1 ? "Rides closing very soon" : "Rides closing in about \(minutes) min",
-                            icon: "clock.badge.exclamationmark.fill", color: .orange)
-                }
-                PanelTripLines(screen: screen, resort: viewModel.selectedGroup)
-                if let refreshed = viewModel.lastRefreshed {
-                    TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                        let minutesOld = Int(ctx.date.timeIntervalSince(refreshed) / 60)
-                        if minutesOld >= 5 {
-                            // Wait times refresh on their own every minute; this is the manual nudge
-                            Button {
-                                Task {
-                                    await viewModel.refresh()
-                                    screen.userRefreshCount += 1
-                                }
-                            } label: {
-                                capsule("Wait times from \(minutesOld) min ago — tap to refresh",
-                                        icon: "exclamationmark.triangle.fill", color: .orange)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Text("Updated \(refreshed, style: .relative) ago")
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                if let refreshed = viewModel.lastRefreshed { age(refreshed) }
             }
-            Spacer()
-            RefreshingOrb()
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
-        .padding(.horizontal).padding(.bottom, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    private func age(_ refreshed: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            let minutesOld = Int(ctx.date.timeIntervalSince(refreshed) / 60)
+            if minutesOld >= 5 {
+                // Wait times refresh on their own every minute; this is the manual nudge
+                Button {
+                    Task {
+                        await viewModel.refresh()
+                        screen.userRefreshCount += 1
+                    }
+                } label: {
+                    capsule("\(minutesOld) min old, tap to refresh", icon: "exclamationmark.triangle.fill", color: .orange)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("Updated \(refreshed, style: .relative) ago")
+            }
+        }
     }
 
     private func capsule(_ text: String, icon: String, color: Color) -> some View {
@@ -195,8 +212,12 @@ private struct PanelTripLines: View {
     @Environment(WaitTimesViewModel.self) private var viewModel
     @Query private var logs: [RideLog]
 
-    init(screen: MapScreenState, resort: ParkGroup) {
+    /// Off while the list is small: only "One Last Ride?"
+    private let showsAll: Bool
+
+    init(screen: MapScreenState, resort: ParkGroup, showsAll: Bool) {
         self.screen = screen
+        self.showsAll = showsAll
         _logs = Query(filter: TripProgress.isAt(resort), sort: \RideLog.riddenAt, order: .reverse)
     }
 
@@ -213,11 +234,11 @@ private struct PanelTripLines: View {
             }
             .buttonStyle(.plain)
         }
-        if let quietestHourText {
+        if showsAll, let quietestHourText {
             Text(quietestHourText)
                 .font(.caption2).foregroundStyle(.secondary)
         }
-        if let bingo = TripProgress.bingo(viewModel: viewModel, logs: logs) {
+        if showsAll, let bingo = TripProgress.bingo(viewModel: viewModel, logs: logs) {
             Button {
                 screen.showParkBingo = true
             } label: {
@@ -370,30 +391,32 @@ private struct PanelContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Only for a specific park — zoomed out to the whole resort there's no single park's hours
-            if let park = viewModel.filterPark {
-                ParkHoursHeaderView(
-                    park: park,
-                    schedule: viewModel.todaySchedule(for: park),
-                    theme: viewModel.selectedGroup.theme,
-                    timeZone: viewModel.selectedGroup.timeZone
-                )
+            if screen.expanded {
+                // Only for a specific park — zoomed out to the whole resort there's no single park's hours
+                if let park = viewModel.filterPark {
+                    ParkHoursHeaderView(
+                        park: park,
+                        schedule: viewModel.todaySchedule(for: park),
+                        theme: viewModel.selectedGroup.theme,
+                        timeZone: viewModel.selectedGroup.timeZone
+                    )
+                    .padding(.horizontal)
+                }
+
+                Picker("Tab", selection: $tab) {
+                    Text("Rides").tag(BottomTab.rides)
+                    Text("Shows").tag(BottomTab.shows)
+                }
+                .pickerStyle(.segmented)
                 .padding(.horizontal)
-            }
+                .padding(.top, 4)
 
-            Picker("Tab", selection: $tab) {
-                Text("Rides").tag(BottomTab.rides)
-                Text("Shows").tag(BottomTab.shows)
+                if tab == .rides { RideSearchBar() }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.top, 4)
-
-            if tab == .rides { RideSearchBar() }
 
             Divider()
 
-            if tab == .shows {
+            if tab == .shows && screen.expanded {
                 ShowsListView(shows: viewModel.currentShows, theme: viewModel.selectedGroup.theme,
                               timeZone: viewModel.selectedGroup.timeZone, resort: viewModel.selectedGroup,
                               parkName: { id in viewModel.currentParks.first { $0.id == id }?.name ?? "" })
@@ -556,8 +579,11 @@ private struct RideList: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    NextUpCard(resort: resort)
-                    RideStrips(rides: rides, screen: screen, location: location)
+                    // With the list small, straight to the rides: the map already shows what's next
+                    if screen.expanded {
+                        NextUpCard(resort: resort)
+                        RideStrips(rides: rides, screen: screen, location: location)
+                    }
                     ForEach(rides) { ride in
                         RideRow(ride: ride, resort: resort,
                                 walkMinutes: ride.walkMinutes(from: me),

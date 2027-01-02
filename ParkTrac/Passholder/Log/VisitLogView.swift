@@ -109,11 +109,8 @@ private struct VisitForm: View {
 
     private var placeSection: some View {
         Section {
-            if editing == nil {
-                Picker("Resort", selection: $draft.resort) {
-                    ForEach(ParkGroup.allCases) { Text($0.shortName).tag($0) }
-                }
-            }
+            // The Log sheet's menu picks the resort; the form stays with it
+            LabeledContent("Resort", value: draft.resort.shortName)
             Picker("Park", selection: $draft.park) {
                 if draft.park.isEmpty { Text("Choose").tag("") }
                 ForEach(PassPark.parks(at: draft.resort)) { Text($0.name).tag($0.name) }

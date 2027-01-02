@@ -104,25 +104,45 @@ extension View {
     }
 }
 
-/// A deep navy mesh with a warm glow, used behind hero headers in both appearances.
+/// The colors behind hero cards. Each resort sets its own (`ParkGroup.heroPalette`).
+struct HeroPalette: Equatable {
+    var deep, base, light, middle, water, glow: Color
+
+    static let navy = HeroPalette(deep: Theme.deepNavy, base: Theme.navy, light: Color(red: 0.10, green: 0.20, blue: 0.36),
+                                  middle: Color(red: 0.05, green: 0.22, blue: 0.34), water: Theme.teal, glow: Theme.gold)
+}
+
+private struct HeroPaletteKey: EnvironmentKey { static let defaultValue = HeroPalette.navy }
+
+extension EnvironmentValues {
+    var heroPalette: HeroPalette {
+        get { self[HeroPaletteKey.self] }
+        set { self[HeroPaletteKey.self] = newValue }
+    }
+}
+
+/// A deep mesh with a warm glow, used behind hero headers in both appearances.
 /// `MeshGradient` is iOS 18+; iOS 17 gets a layered linear + radial gradient instead.
 struct HeroBackground: View {
-    var glow: Color = Theme.gold
+    /// nil = the resort's own
+    var glow: Color? = nil
+    @Environment(\.heroPalette) private var palette
 
     var body: some View {
+        let glow = glow ?? palette.glow
         if #available(iOS 18.0, macOS 15.0, *) {
             MeshGradient(width: 3, height: 3, points: [
                 [0, 0], [0.5, 0], [1, 0],
                 [0, 0.5], [0.62, 0.42], [1, 0.5],
                 [0, 1], [0.5, 1], [1, 1],
             ], colors: [
-                Theme.deepNavy, Theme.navy, Color(red: 0.10, green: 0.20, blue: 0.36),
-                Theme.navy, Color(red: 0.05, green: 0.22, blue: 0.34), glow.opacity(0.55),
-                Theme.deepNavy, Theme.teal.opacity(0.85), Theme.navy,
+                palette.deep, palette.base, palette.light,
+                palette.base, palette.middle, glow.opacity(0.55),
+                palette.deep, palette.water.opacity(0.85), palette.base,
             ])
         } else {
             ZStack {
-                LinearGradient(colors: [Theme.deepNavy, Theme.navy, Theme.teal.opacity(0.85)],
+                LinearGradient(colors: [palette.deep, palette.base, palette.water.opacity(0.85)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                 RadialGradient(colors: [glow.opacity(0.45), .clear],
                                center: UnitPoint(x: 0.9, y: 0.45), startRadius: 0, endRadius: 220)

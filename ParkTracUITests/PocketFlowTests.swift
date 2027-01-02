@@ -41,7 +41,7 @@ final class PocketFlowTests: XCTestCase {
         XCTAssertEqual(driver.taps, 2, "plus typing the amount")
         print("TAPS Calculator to a saved purchase, plus the amount: \(driver.taps)")
         driver.tap(driver.app.buttons["Done"].firstMatch, "Done")
-        XCTAssertTrue(driver.tab("Home").waitForExistence(timeout: 10))
+        XCTAssertTrue(driver.tab("Map").waitForExistence(timeout: 10))
     }
 
     func testToolsFromSavings() {
@@ -114,9 +114,12 @@ final class PocketFlowTests: XCTestCase {
         let driver = AppDriver(.typical)
         driver.launch()
         XCTAssertFalse(driver.find("dayBar").exists, "no visit today yet")
+        driver.openTab("Log")
         driver.tap(id: "quickLogVisit")
+        // The map shows today's visit on its savings card instead
+        driver.openTab("My Trips")
         XCTAssertTrue(driver.find("dayBar").waitForExistence(timeout: 10))
-        for name in ["Parks", "Savings", "My Trips", "Home"] {
+        for name in ["Bucket List", "Savings", "My Trips"] {
             driver.openTab(name)
             XCTAssertTrue(driver.find("dayBar").exists, name)
         }

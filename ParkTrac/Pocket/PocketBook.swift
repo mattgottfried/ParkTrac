@@ -228,8 +228,11 @@ struct PocketReader<Content: View>: View {
     @ViewBuilder let content: (PocketBook) -> Content
 
     var body: some View {
-        content(PocketBook(visits: visits, purchases: purchases, rides: rides,
-                           passes: PocketPassCard.all(appState: appState, guests: guests, periods: periods),
+        // The tools belong to the resort you're in, like every other screen
+        let resort = appState.selectedResort, raw = resort.rawValue
+        content(PocketBook(visits: visits.filter { $0.resort == raw }, purchases: purchases.filter { $0.resort == raw },
+                           rides: rides.filter { $0.resort == raw },
+                           passes: PocketPassCard.all(appState: appState, guests: guests, periods: periods).filter { $0.resort == resort },
                            me: appState.raterOneLabel, hidden: UndoDeleteCenter.shared.hiddenIds))
     }
 }

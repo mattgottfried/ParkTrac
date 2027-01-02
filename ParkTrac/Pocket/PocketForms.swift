@@ -92,7 +92,7 @@ enum PocketFormText {
     static let hotelCategory = SpendCategory.hotel
     static let customRate = "Saved with the purchase as an estimate. Confirm it in the form once you've checked the receipt."
     static let extras = "These get no discount. They're saved with the purchase, apart from the discounted items."
-    static let layouts = "Chooses what Passholder Tools opens with, and the order of Home. Custom leaves Home as it is. Every tool stays available in all of them."
+    static let layouts = "Chooses what Passholder Tools opens with, and the cards on My Trips. Custom leaves those as they are. Every tool stays available in all of them."
 }
 
 extension PocketPreferences {
@@ -139,7 +139,7 @@ struct PocketAppExtras: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: [router.homePath, router.savingsPath, router.tripsPath]) { _, _ in PocketRouter.shared.route = nil }
+            .onChange(of: [router.bucketPath, router.savingsPath, router.tripsPath]) { _, _ in PocketRouter.shared.route = nil }
             .onChange(of: router.tab) { _, _ in PocketRouter.shared.route = nil }
     }
 }

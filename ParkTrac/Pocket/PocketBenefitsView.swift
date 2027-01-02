@@ -6,14 +6,13 @@ struct PocketBenefitsView: View {
     /// Opened from a pass or a search result: starts there. Otherwise it's as you left it.
     var start: ParkGroup? = nil
     var startKind: PocketBenefit.Kind? = nil
-    @AppStorage("pocketBenefitsResort") private var resortRaw = ""
     @AppStorage("pocketBenefitsKind") private var kindRaw = ""
     @AppStorage("pocketBenefitsMine") private var mineOnly = false
     @State private var search = ""
     @State private var draft: PocketDraft?
     @Environment(AppState.self) private var appState
 
-    private var resort: ParkGroup { ParkGroup(rawValue: resortRaw) ?? appState.selectedResort }
+    private var resort: ParkGroup { appState.selectedResort }
     private var kind: PocketBenefit.Kind? { PocketBenefit.Kind(rawValue: kindRaw) }
 
     private func matches(_ benefit: PocketBenefit) -> Bool {
@@ -65,18 +64,13 @@ struct PocketBenefitsView: View {
         .pocketScreen()
         .pocketDraftSheet(item: $draft)
         .onAppear {
-            guard let start else { return }
-            resortRaw = start.rawValue
+            guard start != nil else { return }
             kindRaw = startKind?.rawValue ?? ""
         }
     }
 
     private func filters(hasPass: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("Resort", selection: Binding(get: { resort }, set: { resortRaw = $0.rawValue })) {
-                ForEach(ParkGroup.allCases) { Text($0.shortName).tag($0) }
-            }
-            .pickerStyle(.segmented)
             HStack {
                 Picker("Kind", selection: $kindRaw) {
                     Text("Everything").tag("")

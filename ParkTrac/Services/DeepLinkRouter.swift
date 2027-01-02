@@ -26,6 +26,7 @@ enum DeepLink: Equatable {
     case parking
     /// Smart Planner (My Day), optionally with `DeepLinkRouter.plannerRequest` from Siri
     case planner
+    /// The first screen, which is the map (links made before the Home tab went away)
     case home
     case savings
     case passes
@@ -102,8 +103,8 @@ final class DeepLinkRouter {
     var pending: DeepLink?
     /// Ride sheet ParkMapView should open once that ride is loaded.
     var pendingRideId: String?
-    var tab: AppTab = .home
-    var homePath: [AppRoute] = []
+    var tab: AppTab = .parks
+    var bucketPath: [AppRoute] = []
     var savingsPath: [AppRoute] = []
     var tripsPath: [AppRoute] = []
     /// ContentView presents Settings while true
@@ -124,7 +125,7 @@ final class DeepLinkRouter {
     /// Push a screen on the tab that's showing
     func push(_ route: AppRoute) {
         switch tab {
-        case .home:                   homePath.append(route)
+        case .bucketList:             bucketPath.append(route)
         case .trips:                  tripsPath.append(route)
         case .savings:                savingsPath.append(route)
         case .parks, .log:            show(route, in: .savings)
@@ -136,11 +137,20 @@ final class DeepLinkRouter {
         self.tab = tab
         let path = route.map { [$0] } ?? []
         switch tab {
-        case .home:        homePath = path
+        case .bucketList:  bucketPath = path
         case .savings:     savingsPath = path
         case .trips:       tripsPath = path
         case .parks, .log: break
         }
+    }
+
+    /// Goes to another resort's area. Screens open on a tab belong to the one you're leaving.
+    func enter(_ resort: ParkGroup, appState: AppState) {
+        guard appState.selectedResort != resort else { return }
+        bucketPath = []
+        savingsPath = []
+        tripsPath = []
+        appState.selectedResort = resort
     }
 
     @discardableResult

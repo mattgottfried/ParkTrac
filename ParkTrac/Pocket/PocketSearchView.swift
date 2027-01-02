@@ -73,24 +73,24 @@ private struct PocketSearchIndex {
         for tool in PocketTool.allCases where tool != .search { add(.tool, tool.rawValue, tool.title, tool.detail, "passholder ap", .tool(tool)) }
         let parkNames = Dictionary(parks.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         for ride in rides { add(.ride, ride.id, ride.name, parkNames[ride.parkId] ?? resort.shortName, "ride attraction wait", .ride(id: ride.id)) }
-        for restaurant in restaurants where ParkGroup(rawValue: restaurant.resort) != nil {
+        for restaurant in restaurants where restaurant.resort == resort.rawValue {
             add(.restaurant, restaurant.id.uuidString, restaurant.name,
                 [restaurant.park, restaurant.category, restaurant.isClosed ? "Closed for good" : ""].filter { !$0.isEmpty }.joined(separator: " · "),
                 "\(restaurant.resort) food dining restaurant", .restaurant(restaurant))
         }
-        for resort in ParkGroup.allCases {
+        do {
             for shop in PocketCatalog.places(resort) where shop.category == "Merchandise" {
                 add(.shop, "\(resort.rawValue)|\(shop.id)", shop.name, shop.park, "\(resort.rawValue) shop store gift merchandise", .place(shop, resort))
             }
         }
-        for hotel in hotels where ParkGroup(rawValue: hotel.resort) != nil {
+        for hotel in hotels where hotel.resort == resort.rawValue {
             add(.hotel, hotel.id.uuidString, hotel.hotelName, hotel.tier, "\(hotel.resort) hotel stay", .hotel(hotel))
         }
-        for benefit in PocketBenefits.current() {
+        for benefit in PocketBenefits.current() where benefit.resort == resort {
             add(.benefit, benefit.id, benefit.title, benefit.resort.shortName, "\(benefit.kind.title) \(benefit.detail) pass discount perk", .benefit(benefit))
         }
         for (index, reservation) in reservations.enumerated()
-        where ParkGroup(rawValue: reservation.resort) != nil && !UndoDeleteCenter.shared.isHidden(reservation) {
+        where reservation.resort == resort.rawValue && !UndoDeleteCenter.shared.isHidden(reservation) {
             add(.reservation, "\(index)", reservation.restaurantName,
                 PocketRecords.formatted(reservation.date, .dateTime.weekday(.abbreviated).month(.abbreviated).day().year().hour().minute()),
                 "reservation dining \(reservation.confirmationNumber)", .reservations)

@@ -184,25 +184,6 @@ struct DayPlannerView: View {
         }
     }
 
-    /// Which of a multi-resort trip's resorts looks least crowded today.
-    @ViewBuilder
-    private func bestParkTodayCard(_ trip: Trip) -> some View {
-        if let best = BestParkToday.pick(resorts: trip.resorts, level: { resort in
-            guard let data = crowdHistory.days(for: resort) else { return nil }
-            return CrowdHistory.level(for: .now, resort: resort, data: data)
-        }) {
-            Section {
-                Label("\(best.resort.shortName) looks \(best.level.rawValue.lowercased()) today — the quieter pick of your trip",
-                      systemImage: best.level.systemImage)
-                    .font(.subheadline)
-                    .foregroundStyle(best.level.color)
-            }
-            .task {
-                for resort in trip.resorts { await crowdHistory.refreshIfNeeded(resort: resort) }
-            }
-        }
-    }
-
     /// Navy hero: today's date, rides logged so far, the Smart Planner and the day at a glance.
     private func dayHero(rideCount: Int, plan: MyDayItems) -> some View {
         let partySize = 1 + appState.namedPartyMembers.count + appState.todayGuestNames.count
@@ -282,9 +263,6 @@ struct DayPlannerView: View {
                             .font(.caption)
                     }
                 }
-            }
-            if let trip = TripService.shared.trip, trip.resorts.count > 1 {
-                bestParkTodayCard(trip)
             }
             // Genie-style live plan (started from the Smart Planner)
             if let plan = ItineraryService.shared.active(for: appState.selectedResort) {

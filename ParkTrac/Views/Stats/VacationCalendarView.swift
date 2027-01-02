@@ -17,7 +17,7 @@ struct VacationCalendarView: View {
         List {
             ForEach(days, id: \.self) { day in
                 Section(day.formatted(.dateTime.weekday(.wide).month().day())) {
-                    ForEach(trip.resorts, id: \.self) { resort in
+                    ForEach([appState.selectedResort], id: \.self) { resort in
                         NavigationLink {
                             FutureDayView(day: day, resort: resort.rawValue)
                         } label: {

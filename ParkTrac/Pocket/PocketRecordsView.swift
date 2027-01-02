@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Personal bests, this year against last, and charts. Every number opens to the entries behind it.
 struct PocketRecordsView: View {
-    @AppStorage("pocketRecordsResort") private var resort = ""
+    @Environment(AppState.self) private var appState
+    private var resort: String { appState.selectedResort.rawValue }
     @AppStorage("pocketRecordsHolder") private var holder = ""
     @Query(filter: PocketRecords.ratedFilter) private var rated: [BucketRestaurant]
 
@@ -14,7 +15,7 @@ struct PocketRecordsView: View {
             let passes = book.passes.filter { (resort.isEmpty || $0.resort.rawValue == resort) && (holder.isEmpty || $0.holder == holder) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    PocketScopePicker(resort: $resort, holder: $holder, holders: book.holders)
+                    PocketScopePicker(holder: $holder, holders: book.holders)
                     if ledger.isEmpty {
                         EmptyStateCard(title: "No records yet", detail: "Log a visit, a purchase or a ride and your records start here.", symbol: "chart.bar.fill")
                     }

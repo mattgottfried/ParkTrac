@@ -7,7 +7,8 @@ struct HeightCheckerView: View {
     @AppStorage("heightCheckerCm") private var heightCm: Double = 48 * 2.54
     /// Inches until the user turns on centimetres.
     @AppStorage("heightCheckerMetric") private var metricChoice: String = ""
-    @State private var resort: ParkGroup = .disney
+    @Environment(WaitTimesViewModel.self) private var waitTimesVM
+    private var resort: ParkGroup { appState.selectedResort }
 
     private var useCm: Bool {
         metricChoice == "cm"
@@ -21,20 +22,12 @@ struct HeightCheckerView: View {
         })
     }
 
-    /// Disney World and Universal Orlando share one table, so they're one choice.
-    private static var choices: [ParkGroup] {
-        ParkGroup.allCases.filter { $0 != .universal }
-    }
-
-    private func label(for group: ParkGroup) -> String {
-        switch group {
-        case .disney: return "Disney & Universal"
-        default:      return group.shortName
-        }
-    }
-
     private var rides: [(name: String, info: RideInfo)] {
-        RideMetadata.catalog(for: resort)
+        // Disney and Universal share one table, so keep the rides this resort is listing
+        let roster = waitTimesVM.rideRoster()
+        let listed = Dictionary(roster.compactMap { name in RideMetadata.info(for: name, resort: resort).map { (name, $0) } },
+                                uniquingKeysWith: { first, _ in first })
+        return (listed.isEmpty ? RideMetadata.catalog(for: resort) : listed)
             .sorted { $0.key < $1.key }
             .map { ($0.key, $0.value) }
     }
@@ -50,9 +43,6 @@ struct HeightCheckerView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Resort", selection: $resort) {
-                    ForEach(Self.choices, id: \.self) { Text(label(for: $0)).tag($0) }
-                }
                 Toggle("Use centimetres", isOn: useCmBinding)
                 Stepper(HeightFormat.guest(cm: heightCm, metric: useCm),
                         value: $heightCm, in: 60...205, step: useCm ? 1 : 2.54)
@@ -95,9 +85,5 @@ struct HeightCheckerView: View {
             }
         }
         .navigationTitle("Height Checker")
-        .onAppear {
-            let current = appState.selectedResort
-            resort = current == .universal ? .disney : current
-        }
     }
 }

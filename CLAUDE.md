@@ -61,17 +61,21 @@ Every push to `claude/vigilant-lamport-6DitA` triggers an Xcode Cloud archive + 
 - When merging via the GitHub API, pass `commit_title: "Merge pull request #N … [ci skip]"`.
 
 ### Five tabs (`ContentView.swift`)
-1. **Home** — `HomeView` (`Passholder/Home/`) — pass savings, Quick Log, today, coming up, the park; sections can be reordered or hidden (`HomeLayout`)
-2. **Parks** — `ParksTab` → `ParkMapView` — full-screen MapKit map with live ride wait time pins + a bottom panel listing rides/shows
+1. **Map** — `ParkMapView` — the app opens here: full-screen MapKit map with live waits, and the ride list (`RideListPanel`) with the pass savings card and Log Visit on top
+2. **Bucket List** — `BucketListView` — restaurants, hotels, characters
 3. **Log** — not a screen: choosing it opens Quick Log (`LogCenter.request`) over the tab you were on
 4. **Savings** — `SavingsView` — what the passes saved, what they cost, charts, and a way into passes, spending and activity
-5. **My Trips** — `TripsView` — My Day, Trip Planner, dining, Bucket List, visit history, Stats, recaps
+5. **My Trips** — `TripsView` — My Day, Trip Planner, dining, visit history, Stats, recaps, and the cards that were on Home (`TripCards`; reordered or hidden with `HomeLayout`/`HomeSection`, whose names are saved)
 
-Settings is a sheet, opened by the profile button (`ProfileButton`) in the corner of each tab. `docs/navigation-map.md` lists every feature and where it lives. Tab paths are in `DeepLinkRouter` (`homePath`, `savingsPath`, `tripsPath`): push a screen with `router.push(.route)`, or `NavigationLink(value: AppRoute…)`. New pushed screens get a case in `AppRoute`, and a screen that also works on its own takes `embedded: Bool` and wraps itself in `StackUnlessEmbedded`. Never present Log or Settings by replacing a tab's stack.
+**Each resort is its own area** (the user's wish: resorts must not blend together). `ResortBar` (`Passholder/Resort/`) above every tab picks Disney, Universal or SeaWorld, and every list, total, picker and search shows only `appState.selectedResort`. Don't add a resort filter, an "All Resorts" choice or a card about another resort. Change resort with `DeepLinkRouter.shared.enter(_:appState:)`, which also closes screens opened for the old one. Heroes take the resort's colors from `\.heroPalette`. Only badges still count all three resorts.
+
+**The map** (`Passholder/Map/`): `MapPins.build` (pure) turns rides into `MapPin`s for the chosen `MapLens` (Wait Now, vs Usual, Walk); `MapPinLayout.sizes` (pure) decides large pin, chip or dot so numbers never overlap, worked out again only when zoom changes; `MapCamera` frames places in the part the controls and list leave clear. Plan stops and Must-Dos are large pins, the next stop is gold and the only one named. Lines between stops are straight on purpose: Apple Maps has no paths inside the parks, so never draw one that looks like a walking route. Under 30 min green, 30–59 yellow, 60+ red, and never white text on yellow.
+
+Settings is a sheet, opened by the profile button (`profileButton`) at the end of `ResortBar`. `docs/navigation-map.md` lists every feature and where it lives. Tab paths are in `DeepLinkRouter` (`bucketPath`, `savingsPath`, `tripsPath`): push a screen with `router.push(.route)`, or `NavigationLink(value: AppRoute…)`. New pushed screens get a case in `AppRoute`, and a screen that also works on its own takes `embedded: Bool` and wraps itself in `StackUnlessEmbedded`. Never present Log or Settings by replacing a tab's stack.
 
 A banner stack (storage warning, unsaved changes, blockout, return-time, wait-timer) sits above the tabs. `LaunchResortView` can ask for the resort at launch (Settings → "Choose Resort at Launch", `askResortOnLaunch`) but is **off by default** now (`LaunchResort.asksByDefault`): the app opens on the resort you're at (last known location within 10 km), else the last one. The app has **no third-party dependencies** — no SPM packages (GoogleMobileAds was removed).
 
-**`LiveUpdates`** (`Passholder/Navigation/`, one invisible view at the root) loads and refreshes waits while Home or Parks is showing, and runs everything that follows a refresh: recording waits, alerts, community history, rain and heat, parking reminder, morning briefing, rope-drop activity, Epic checks, Parky data, live plan. Older notes below say "`ParkMapView`'s refresh" — that list is in `LiveUpdates.afterRefresh()` now. Add to it there, not in a screen.
+**`LiveUpdates`** (`Passholder/Navigation/`, one invisible view at the root) loads and refreshes waits while Map or My Trips is showing, and runs everything that follows a refresh: recording waits, alerts, community history, rain and heat, parking reminder, morning briefing, rope-drop activity, Epic checks, Parky data, live plan. Older notes below say "`ParkMapView`'s refresh" — that list is in `LiveUpdates.afterRefresh()` now. Add to it there, not in a screen.
 
 ### Passholder: logging and savings (`ParkTrac/Passholder/`)
 

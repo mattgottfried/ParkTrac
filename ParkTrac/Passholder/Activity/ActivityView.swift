@@ -41,7 +41,14 @@ struct ActivityView: View {
     @State private var isLoaded = false
     @Environment(\.modelContext) private var context
 
-    init(filter: ActivityFilter = ActivityFilter()) { _filter = State(initialValue: filter) }
+    @Environment(AppState.self) private var appState
+
+    /// Only the resort you're in, whatever the link asked for: the switcher above picks the resort
+    init(filter: ActivityFilter = ActivityFilter()) {
+        var filter = filter
+        filter.resorts = []
+        _filter = State(initialValue: filter)
+    }
 
     private struct Inputs: Equatable {
         let items: [ActivityItem]
@@ -50,6 +57,7 @@ struct ActivityView: View {
     }
 
     var body: some View {
+        let items = items.filter { $0.resort == appState.selectedResort.rawValue }
         List {
             Section {
                 Picker("Group By", selection: $grouping) {
@@ -214,6 +222,7 @@ private struct ActivityFilterSheet: View {
     @Binding var filter: ActivityFilter
     let parks: [String]
     private let store = SavingsStore.shared
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -221,8 +230,8 @@ private struct ActivityFilterSheet: View {
             Form {
                 Section("Dates") {
                     dateButton("Any Time", from: nil, to: nil)
-                    if let trip = store.currentTrip() { dateButton("This Trip", from: trip.start, to: trip.end) }
-                    ForEach(store.book.passes.sorted { ($0.end ?? .distantFuture) > ($1.end ?? .distantFuture) }) { pass in
+                    if let trip = store.currentTrip(resort: appState.selectedResort) { dateButton("This Trip", from: trip.start, to: trip.end) }
+                    ForEach(store.book.only(appState.selectedResort).passes.sorted { ($0.end ?? .distantFuture) > ($1.end ?? .distantFuture) }) { pass in
                         // The first pass year has no start: everything before its end
                         if pass.start != nil || pass.end != nil { dateButton(passTitle(pass), from: pass.start, to: pass.end) }
                     }
@@ -232,9 +241,6 @@ private struct ActivityFilterSheet: View {
                         get: { filter.to.map { $0.addingTimeInterval(-1) } ?? .now },
                         set: { filter.to = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: $0)) }),
                                displayedComponents: .date)
-                }
-                Section("Resort") {
-                    ForEach(ParkGroup.allCases) { toggle($0.rawValue, \.resorts, title: $0.rawValue) }
                 }
                 if store.people.count > 1 {
                     Section("Passholder") { ForEach(store.people) { toggle($0.key, \.holders, title: $0.name) } }

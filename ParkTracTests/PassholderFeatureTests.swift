@@ -254,7 +254,7 @@ final class PassholderFeatureTests: XCTestCase {
         defer {
             router.show(nil, in: .savings)
             router.show(nil, in: .trips)
-            router.show(nil, in: .home)
+            router.show(nil, in: .bucketList)
         }
         router.show(nil, in: .savings)
         router.push(.passes)

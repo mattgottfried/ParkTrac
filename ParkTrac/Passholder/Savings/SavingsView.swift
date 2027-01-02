@@ -5,10 +5,16 @@ struct SavingsView: View {
     @Environment(AppState.self) private var appState
     private let store = SavingsStore.shared
 
-    @State private var selection = SavingsSelection()
+    @State private var filters = SavingsSelection()
     @State private var figures = SavingsFigures()
     @State private var showsDates = false
-    @State private var didStart = false
+
+    /// Always the resort you're in; the period and person are picked here
+    private var selection: SavingsSelection {
+        var value = filters
+        value.resort = appState.selectedResort
+        return value
+    }
 
     private struct Inputs: Equatable {
         let book: SavingsBook
@@ -21,7 +27,7 @@ struct SavingsView: View {
             let query = selection.query(trip: selection.period == .trip ? store.currentTrip(resort: selection.resort) : nil)
             ScrollView {
                 VStack(spacing: 16) {
-                    SavingsFilters(selection: $selection, showsDates: $showsDates)
+                    SavingsFilters(selection: $filters, resort: appState.selectedResort, showsDates: $showsDates)
                     content(query)
                 }
                 .padding(.horizontal, Theme.Space.gutter)
@@ -31,35 +37,30 @@ struct SavingsView: View {
             }
             .background(Theme.canvas.ignoresSafeArea())
             .navigationTitle("Savings")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink(value: AppRoute.passes) { Label("Passes", systemImage: "wallet.pass.fill") }
                         .accessibilityIdentifier("openPasses")
                 }
-                ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
             .appDestinations()
             .onChange(of: Inputs(book: store.book, query: query), initial: true) { _, new in
                 figures = SavingsFigures(book: new.book, query: new.query)
             }
         }
-        .sheet(isPresented: $showsDates) { CustomDatesSheet(selection: $selection) }
-        .onAppear {
-            guard !didStart else { return }
-            didStart = true
-            // One resort's passes: start there. Several: start with everything.
-            let resorts = Set(store.book.currentPasses().map(\.resort))
-            if resorts.count == 1 { selection.resort = resorts.first.flatMap(ParkGroup.init(rawValue:)) }
-        }
+        .sheet(isPresented: $showsDates) { CustomDatesSheet(selection: $filters) }
+        .onChange(of: appState.selectedResort) { _, _ in filters.pastPassId = nil }
     }
 
     @ViewBuilder
     private func content(_ query: SavingsQuery) -> some View {
         let summary = figures.summary
+        let here = store.book.only(appState.selectedResort)
         if !store.isLoaded {
             ThinkingOrb(size: 44).padding(.top, 60)
-        } else if store.book.passes.isEmpty && store.book.visits.isEmpty && store.book.purchases.isEmpty {
-            SavingsEmptyState()
+        } else if here.passes.isEmpty && here.visits.isEmpty && here.purchases.isEmpty {
+            SavingsEmptyState(resort: appState.selectedResort)
         } else {
             NavigationLink(value: AppRoute.valueLines(query, .total)) {
                 SavingsHero(eyebrow: eyebrow, summary: summary)
@@ -69,7 +70,7 @@ struct SavingsView: View {
             .accessibilityIdentifier("savingsHero")
 
             MissingPriceCard(passes: summary.passesMissingPrice)
-            if store.book.passes.isEmpty { addPassCard }
+            if here.passes.isEmpty { addPassCard }
 
             breakdown(summary, query)
             insights(summary)
@@ -84,11 +85,6 @@ struct SavingsView: View {
                 return AmountBars.Row(name: c.rawValue, amount: amount, route: .valueLines(query, .category(c)))
             }
             if categories.count >= 2 { AmountBars(title: "By Category", rows: categories) }
-            if summary.byResort.count >= 2 {
-                AmountBars(title: "By Resort", rows: ParkGroup.allCases.compactMap { r -> AmountBars.Row? in
-                    summary.byResort[r.rawValue].map { AmountBars.Row(name: r.shortName, amount: $0, route: .valueLines(query, .resort(r.rawValue))) }
-                })
-            }
             if figures.years.count >= 2 {
                 PassYearBars(years: figures.years, showsHolder: Set(figures.years.map(\.pass.holder)).count > 1)
             }
@@ -102,11 +98,11 @@ struct SavingsView: View {
         if selection.period == .custom {
             period = "\(selection.customStart.formatted(date: .abbreviated, time: .omitted)) – \(selection.customEnd.formatted(date: .abbreviated, time: .omitted))"
         }
-        return [who, selection.resort?.shortName ?? "All Resorts", period].compactMap { $0 }.joined(separator: " · ")
+        return [who, appState.selectedResort.shortName, period].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var addPassCard: some View {
-        EmptyStateCard(title: "Add your annual pass", detail: "Pick your pass and what it cost to see when it pays for itself.",
+        EmptyStateCard(title: "Add your \(appState.selectedResort.tabName) pass", detail: "Pick your pass and what it cost to see when it pays for itself.",
                        symbol: "wallet.pass.fill", action: (label: "Add Pass", run: { DeepLinkRouter.shared.savingsPath.append(.passes) }))
     }
 
@@ -237,10 +233,12 @@ struct LinkRow: View {
 }
 
 private struct SavingsEmptyState: View {
+    let resort: ParkGroup
+
     var body: some View {
         VStack(spacing: 16) {
-            SavingsHero(eyebrow: "Your pass savings", summary: SavingsSummary(), plainCaption: "Add a pass or log a visit to get started")
-            EmptyStateCard(title: "Add your annual pass", detail: "Its price is what everything is measured against.",
+            SavingsHero(eyebrow: "\(resort.shortName) pass savings", summary: SavingsSummary(), plainCaption: "Add a pass or log a visit to get started")
+            EmptyStateCard(title: "Add your \(resort.tabName) pass", detail: "Its price is what everything is measured against.",
                            symbol: "wallet.pass.fill", action: (label: "Add Pass", run: { DeepLinkRouter.shared.savingsPath.append(.passes) }))
             EmptyStateCard(title: "Log a visit", detail: "The ticket and parking you didn't pay for are filled in for you.",
                            symbol: LogAction.visit.symbol, action: (label: "Log a Visit", run: { LogCenter.shared.open(.visit) }))
@@ -252,6 +250,7 @@ private struct SavingsEmptyState: View {
 
 private struct SavingsFilters: View {
     @Binding var selection: SavingsSelection
+    let resort: ParkGroup
     @Binding var showsDates: Bool
     private let store = SavingsStore.shared
 
@@ -259,13 +258,7 @@ private struct SavingsFilters: View {
         VStack(alignment: .leading, spacing: 8) {
             ChipRow {
                 periodMenu
-                ChoiceChip(title: "All Resorts", isSelected: selection.resort == nil) { selection.resort = nil }
-                ForEach(ParkGroup.allCases) { resort in
-                    ChoiceChip(title: resort.shortName, symbol: resort.systemImage, isSelected: selection.resort == resort) { selection.resort = resort }
-                }
-            }
-            if store.people.count > 1 {
-                ChipRow {
+                if store.people.count > 1 {
                     ChoiceChip(title: "Household", symbol: "person.2.fill", isSelected: selection.holder == nil) { selection.holder = nil }
                     ForEach(store.people) { person in
                         ChoiceChip(title: person.name, symbol: "person.fill", isSelected: selection.holder == person.key) { selection.holder = person.key }
@@ -274,7 +267,6 @@ private struct SavingsFilters: View {
             }
         }
         .padding(.top, 4)
-        .onChange(of: selection.resort) { _, _ in selection.pastPassId = nil }
         .onChange(of: selection.holder) { _, _ in selection.pastPassId = nil }
     }
 
@@ -314,7 +306,7 @@ private struct SavingsFilters: View {
     }
 
     private var closed: [LedgerPass] {
-        store.book.closedPasses(SavingsQuery(resorts: selection.resort.map { [$0.rawValue] }, holders: selection.holder.map { [$0] }))
+        store.book.closedPasses(SavingsQuery(resorts: [resort.rawValue], holders: selection.holder.map { [$0] }))
     }
 }
 

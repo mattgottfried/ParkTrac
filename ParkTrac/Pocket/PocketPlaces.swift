@@ -168,30 +168,3 @@ enum PocketMapPins {
         return true
     }
 }
-
-/// Turns the discount pins on and off. Sits beside the map's other filters.
-struct PocketMapToggle: View {
-    let resort: ParkGroup
-    let parks: [ParkEntity]
-
-    var body: some View {
-        let places = PocketPlaces.shared
-        Button {
-            places.showsOnMap.toggle()
-        } label: {
-            Image(systemName: places.showsOnMap ? "tag.fill" : "tag")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(places.showsOnMap ? Theme.accent : Color.primary)
-                .padding(9)
-                .background(.regularMaterial, in: Circle())
-                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-        }
-        .accessibilityLabel("Pass discounts on the map")
-        .accessibilityValue(places.showsOnMap ? "On" : "Off")
-        .accessibilityAddTraits(places.showsOnMap ? .isSelected : [])
-        .sensoryFeedback(.selection, trigger: places.showsOnMap)
-        .task(id: "\(resort.rawValue)|\(places.showsOnMap)|\(parks.count)") {
-            if places.showsOnMap { await places.load(resort, parks: parks, near: LocationService.shared.userCoordinate) }
-        }
-    }
-}

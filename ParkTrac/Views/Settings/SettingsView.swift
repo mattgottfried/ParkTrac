@@ -87,9 +87,9 @@ struct SettingsView: View {
 
     /// A menu rather than the picker sheet: Settings is a sheet itself
     private func resortMenu(@ViewBuilder label: () -> some View) -> some View {
-        @Bindable var state = appState
-        return Menu {
-            Picker("Resort", selection: $state.selectedResort) {
+        Menu {
+            Picker("Resort", selection: Binding(get: { appState.selectedResort },
+                                                set: { DeepLinkRouter.shared.enter($0, appState: appState) })) {
                 ForEach(ParkGroup.allCases) { Label($0.rawValue, systemImage: $0.systemImage).tag($0) }
             }
         } label: { label() }
@@ -120,7 +120,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Resort")
                 } footer: {
-                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens on Home, at the resort you're at or else your last one.")
+                    Text("Shows the resort picker each time ThrillTrack opens (it suggests the one you're at). Off: opens on the map, at the resort you're at or else your last one.")
                 }
 
                 // MARK: Annual Passes
@@ -147,9 +147,9 @@ struct SettingsView: View {
                         Label("Appearance", systemImage: "circle.lefthalf.filled")
                     }
                     NavigationLink {
-                        CustomizeHomeView()
+                        CustomizeTripsView()
                     } label: {
-                        Label("Customize Home", systemImage: "square.stack.3d.up.fill")
+                        Label("Customize My Trips", systemImage: "square.stack.3d.up.fill")
                     }
                 } header: {
                     Text("Look")
