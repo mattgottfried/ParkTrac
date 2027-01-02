@@ -9,7 +9,8 @@ import UserNotifications
 ///
 /// URL forms: `thrilltrack://waittimes`, `thrilltrack://ride/<rideId>`,
 /// `thrilltrack://timer`, `thrilltrack://plan`, `thrilltrack://dining`, `thrilltrack://settings`,
-/// `thrilltrack://bucketlist`, `thrilltrack://parking`, `thrilltrack://planner`
+/// `thrilltrack://bucketlist`, `thrilltrack://parking`, `thrilltrack://planner`,
+/// `thrilltrack://tools`, `thrilltrack://tools/<PocketTool>` (e.g. `tools/calendar`)
 enum DeepLink: Equatable {
     case waitTimes
     case ride(id: String)
@@ -23,6 +24,8 @@ enum DeepLink: Equatable {
     case parking
     /// Smart Planner (My Day), optionally with `DeepLinkRouter.plannerRequest` from Siri
     case planner
+    /// Passholder Tools (sheet over whatever tab is showing); nil = its main screen
+    case tools(PocketTool?)
 
     static let scheme = "thrilltrack"
 
@@ -41,6 +44,7 @@ enum DeepLink: Equatable {
         case "bucketlist": self = .bucketList
         case "parking":   self = .parking
         case "planner":   self = .planner
+        case "tools":     self = .tools(parts.first.flatMap { PocketTool(rawValue: $0.lowercased()) })
         default:          return nil
         }
     }
@@ -58,6 +62,7 @@ enum DeepLink: Equatable {
         case .bucketList:      return URL(string: "\(Self.scheme)://bucketlist")!
         case .parking:         return URL(string: "\(Self.scheme)://parking")!
         case .planner:         return URL(string: "\(Self.scheme)://planner")!
+        case .tools(let tool): return URL(string: "\(Self.scheme)://tools\(tool.map { "/\($0.rawValue)" } ?? "")")!
         }
     }
 

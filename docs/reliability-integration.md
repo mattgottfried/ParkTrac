@@ -21,9 +21,16 @@ Don't write `try? context.save()`. Pick one:
 
 | Use | When | If it fails |
 |---|---|---|
-| `try context.insertAndSave(record)` (or an array) | A form adds something | Takes out only the records it added, then throws. Trying again can't add them twice. Other unsaved changes stay. |
+| `try context.insertAndSave(record)` (or an array) | A form adds something | Takes out the records it added, then throws. Trying again can't add them twice. Other unsaved changes stay. |
 | `context.saveOrReport("Your plan")` | A checkbox, swipe or list action: no form to keep open | Returns `false`. The change stays waiting, and the app-wide banner offers Try Again. |
 | `context.saveOrLog("…")` | Work the guest didn't ask for | Logged, and saved with the next save that works. |
+
+When the store itself refuses a save partway (a full disk), SwiftData keeps that save's new records inside the store and writes them with the next save that works, even if they've been deleted or rolled back since. Trying again then adds the record twice. Reading anything from the same context makes the store let go of them. So:
+
+- **`RecordSaving.save` reads before every save.** Every save goes through it or the functions above; never call `context.save()`.
+- **`insertAndSave` saves twice**: first whatever was already waiting, then the new records. If the second save is refused it's undone with `rollback()`, the only way to take the new records fully out, and there's nothing else left for that to undo.
+- **A change that belongs with the new record goes in the closure**, not before the call: `try context.insertAndSave(log) { item.isDone = true }`. Made before, it's saved on its own, and stays when the record is refused.
+- **Prefer `insertAndSave` to `context.insert(x)` and then `saveOrReport`.** Try Again saves the waiting record once, but an automatic save in between doesn't go through `RecordSaving.save` and could still add a second.
 
 A form that adds something:
 
@@ -51,7 +58,7 @@ Rules to keep when redesigning a form:
 
 Functions that now throw: `ReturnTimeLogger.log`, `logLightningLaneNow` (takes an optional `purchase:`, saved with the return), `logAccessPassNow`, `markAccessPassUsed`; `RenewPassSheet.onRenew`. `WaitStopwatchSection.onSave` returns whether it was saved.
 
-In tests, make saves fail with `RecordSaving.$simulatedFailure.withValue(error) { … }`.
+In tests, make saves fail with `RecordSaving.$simulatedFailure.withValue(error) { … }`. That stops before the store, so for what a refused save leaves behind use `withFullDisk` in `RecordSavingTests`, and don't read from the context before the retry: that clears it and hides the problem.
 
 ## Instant alerts (`Services/AlertSyncEngine.swift`, `InstantAlertsService`)
 

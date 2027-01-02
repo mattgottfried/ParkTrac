@@ -41,6 +41,7 @@ struct ContentView: View {
             if appState.activeTimerRideId != nil {
                 WaitTimerBanner(appState: appState)
             }
+            PassPocketBar(resort: appState.selectedResort)
             Divider()
 
             TabView(selection: tabSelection) {
@@ -95,6 +96,7 @@ struct ContentView: View {
         }
         // Onboarding already asked for the resort — don't show the launch picker right after it
         .onChange(of: appState.hasCompletedOnboarding) { _, done in if done { showLaunchPicker = false } }
+        .pocketHost(appState: appState, viewModel: waitTimesVM)
         .onOpenURL { url in router.open(url: url) }
         // `initial: true` catches a link that arrived before this view existed (cold launch)
         .onChange(of: router.pending, initial: true) { _, link in
@@ -132,6 +134,8 @@ struct ContentView: View {
     private func handle(_ link: DeepLink) {
         // Opened from a notification, Siri, a Home Screen shortcut or a link — go straight there
         showLaunchPicker = false
+        // The tools cover everything, so they close first and then this link opens
+        if PocketRouter.shared.covers(link) { PocketRouter.shared.leave(for: link); return }
         switch link {
         case .waitTimes:
             selectedTab = .waitTimes
@@ -155,6 +159,8 @@ struct ContentView: View {
         case .planner:
             selectedTab = .myDay
             router.showSmartPlanner = true
+        case .tools(let tool):
+            PocketRouter.shared.open(tool)
         }
     }
 }

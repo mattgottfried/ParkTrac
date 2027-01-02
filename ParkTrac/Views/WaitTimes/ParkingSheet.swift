@@ -217,6 +217,10 @@ struct ParkingSheet: View {
 
         noteAndPhotoSections
 
+        if let draft = PocketVisitDraft.parked(spot) {
+            Section { PocketLogButton("Log Today's Visit and Parking", draft: .visit(draft)) }
+        }
+
         Section {
             Button {
                 Task { await saveHere() }

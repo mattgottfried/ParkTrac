@@ -232,6 +232,8 @@ struct StyledMapUIView: UIViewRepresentable {
     /// Today's car spot at this resort, shown as a car pin
     var parkingSpot: ParkingSpot? = nil
     var onSelectParking: () -> Void = {}
+    /// Pass discounts, when that filter is on
+    var discounts: [PocketPin] = []
     /// Bumped by the "my location" button: center on the blue dot (MapKit's precise fix)
     var recenterRequest: Int = 0
     /// Called when the map has no fix yet, so the caller can fall back to its own location
@@ -333,6 +335,8 @@ struct StyledMapUIView: UIViewRepresentable {
                 map.addAnnotation(car)
             }
         }
+
+        PocketMapPins.sync(map, annotations, to: discounts)
     }
 
     // MARK: Coordinator
@@ -357,7 +361,7 @@ struct StyledMapUIView: UIViewRepresentable {
                 view.accessibilityLabel = "Your car"
                 return view
             }
-            guard let ra = annotation as? RidePointAnnotation else { return nil }
+            guard let ra = annotation as? RidePointAnnotation else { return PocketMapPins.view(for: annotation, on: map) }
             let view = map.dequeueReusableAnnotationView(withIdentifier: RideAnnotationView.reuseID, for: annotation) as! RideAnnotationView
             view.configure(ride: ra.ride)
             view.onTap = { [weak self, weak ra] in
@@ -368,6 +372,7 @@ struct StyledMapUIView: UIViewRepresentable {
         }
 
         func mapView(_ map: MKMapView, didSelect annotation: MKAnnotation) {
+            if PocketMapPins.open(annotation, on: map) { return }
             guard annotation is ParkingPointAnnotation else { return }
             map.deselectAnnotation(annotation, animated: false)
             parent.onSelectParking()
@@ -419,7 +424,51 @@ struct ParkMapView: View {
     /// prevents the 60s auto-refresh from restarting it every cycle.
     @State private var lastRopeDropKey: String? = nil
 
+    // In three parts: as one expression it takes the compiler too long
     var body: some View {
+        trackedMap
+            .alert("Location Is Off", isPresented: $showLocationDenied) {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Allow ThrillTrack to use your location in Settings to see where you are on the map.")
+            }
+            .sheet(isPresented: $showTipBoard) {
+                TipBoardView()
+            }
+            .sheet(isPresented: $screen.showWrapUp) {
+                ParkWrapUpSheet(screen: screen, resort: viewModel.selectedGroup)
+            }
+            .sheet(isPresented: $screen.showParkBingo) {
+                ParkBingoScreen(resort: viewModel.selectedGroup)
+            }
+            .alert("Need a Break?", isPresented: $showRestStop) {
+                Button("OK") {}
+            } message: {
+                Text(restStopText)
+            }
+            .sheet(item: $screen.rideAction) { action in
+                switch action {
+                case .addToPlan(let ride):
+                    AddPlanItemView(resort: viewModel.selectedGroup.rawValue, prefillRide: ride,
+                                    prefillPark: parkName(for: ride))
+                case .alert(let ride):
+                    SetAlertSheet(ride: ride)
+                }
+            }
+            .sensoryFeedback(.selection, trigger: viewModel.filterPark?.id)
+            .sensoryFeedback(.selection, trigger: screen.mustDoOnly)
+            .sensoryFeedback(.success, trigger: screen.userRefreshCount)
+            .sensoryFeedback(.warning, trigger: mustDoDownCount)
+            .sheet(item: $screen.selectedRide) { ride in
+                RideDetailSheet(ride: ride, theme: viewModel.selectedGroup.theme, parkGroup: viewModel.selectedGroup,
+                                parkName: parkName(for: ride))
+            }
+    }
+
+    private var map: some View {
         ZStack(alignment: .top) {
             StyledMapUIView(
                 region: $region,
@@ -429,6 +478,7 @@ struct ParkMapView: View {
                 makeMenu: { pinMenu(for: $0) },
                 parkingSpot: ParkingService.shared.spot(for: appState.selectedResort),
                 onSelectParking: { DeepLinkRouter.shared.open(.parking) },
+                discounts: PocketPlaces.shared.mapPins(appState.selectedResort),
                 recenterRequest: recenterRequest,
                 onRecenterWithoutFix: recenterFromLocationService
             )
@@ -553,6 +603,8 @@ struct ParkMapView: View {
                         .accessibilityLabel(screen.mustDoOnly ? "Showing Must-Dos only" : "Show Must-Dos only")
                         .accessibilityAddTraits(screen.mustDoOnly ? .isSelected : [])
 
+                        PocketMapToggle(resort: appState.selectedResort, parks: viewModel.currentParks)
+
                         Spacer()
                     }
                     .padding(.horizontal)
@@ -564,6 +616,11 @@ struct ParkMapView: View {
         .overlay(alignment: .bottom) {
             RideListPanel(screen: screen, location: locationService)
         }
+    }
+
+    /// Follows the resort, the settings, where you are, and links to a ride
+    private var trackedMap: some View {
+        map
         .task {
             mapStyleIsHybrid = appState.defaultMapIsSatellite
             if appState.sortRidesAlphabetically != (rideSort == .name) {
@@ -685,45 +742,6 @@ struct ParkMapView: View {
             // Schedules may have just loaded — (re)arm the "parks close soon" car reminder
             ParkingReminder.refresh(resort: viewModel.selectedGroup,
                                     schedule: viewModel.todaySchedule(forResort: viewModel.selectedGroup))
-        }
-        .alert("Location Is Off", isPresented: $showLocationDenied) {
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Allow ThrillTrack to use your location in Settings to see where you are on the map.")
-        }
-        .sheet(isPresented: $showTipBoard) {
-            TipBoardView()
-        }
-        .sheet(isPresented: $screen.showWrapUp) {
-            ParkWrapUpSheet(screen: screen, resort: viewModel.selectedGroup)
-        }
-        .sheet(isPresented: $screen.showParkBingo) {
-            ParkBingoScreen(resort: viewModel.selectedGroup)
-        }
-        .alert("Need a Break?", isPresented: $showRestStop) {
-            Button("OK") {}
-        } message: {
-            Text(restStopText)
-        }
-        .sheet(item: $screen.rideAction) { action in
-            switch action {
-            case .addToPlan(let ride):
-                AddPlanItemView(resort: viewModel.selectedGroup.rawValue, prefillRide: ride,
-                                prefillPark: parkName(for: ride))
-            case .alert(let ride):
-                SetAlertSheet(ride: ride)
-            }
-        }
-        .sensoryFeedback(.selection, trigger: viewModel.filterPark?.id)
-        .sensoryFeedback(.selection, trigger: screen.mustDoOnly)
-        .sensoryFeedback(.success, trigger: screen.userRefreshCount)
-        .sensoryFeedback(.warning, trigger: mustDoDownCount)
-        .sheet(item: $screen.selectedRide) { ride in
-            RideDetailSheet(ride: ride, theme: viewModel.selectedGroup.theme, parkGroup: viewModel.selectedGroup,
-                            parkName: parkName(for: ride))
         }
     }
 

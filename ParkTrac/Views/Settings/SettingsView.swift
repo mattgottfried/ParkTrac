@@ -125,6 +125,11 @@ struct SettingsView: View {
                     } label: {
                         Label("Annual Passes", systemImage: "creditcard.fill")
                     }
+                    NavigationLink {
+                        PocketToolsView()
+                    } label: {
+                        Label("Passholder Tools", systemImage: "wallet.pass.fill")
+                    }
                 } header: {
                     Text("Passes")
                 }

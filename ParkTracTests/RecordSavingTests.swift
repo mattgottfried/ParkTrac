@@ -66,6 +66,120 @@ final class RecordSavingTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlanItem>()), 0)
     }
 
+    // MARK: Really refused
+
+    /// An app's store on disk, as the phone has it
+    private func makeDiskContainer() throws -> ModelContainer {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let schema = Schema([PlanItem.self, RideLog.self])
+        return try ModelContainer(for: schema, configurations: [
+            ModelConfiguration(schema: schema, url: folder.appending(path: "app.store"), cloudKitDatabase: .none)])
+    }
+
+    /// No file can grow while `work` runs, so the store itself refuses the save, as on a full disk.
+    /// A simulated failure stops before the store, and so misses what the store does with it.
+    private func withFullDisk(_ work: () throws -> Void) rethrows {
+        signal(SIGXFSZ, SIG_IGN)
+        var usual = rlimit()
+        getrlimit(RLIMIT_FSIZE, &usual)
+        var full = usual
+        full.rlim_cur = 1
+        setrlimit(RLIMIT_FSIZE, &full)
+        defer { setrlimit(RLIMIT_FSIZE, &usual) }
+        try work()
+    }
+
+    private func saved(_ container: ModelContainer) throws -> [String] {
+        try ModelContext(container).fetch(FetchDescriptor<PlanItem>()).map { $0.title + ($0.isDone ? " (done)" : "") }.sorted()
+    }
+
+    func testARetryAfterAFullDiskAddsTheRecordOnce() throws {
+        let container = try makeDiskContainer()
+        let context = container.mainContext
+        context.autosaveEnabled = false
+        try context.insertAndSave(plan("Soarin'"))
+
+        try withFullDisk {
+            XCTAssertThrowsError(try context.insertAndSave(plan("Test Track")))
+            XCTAssertThrowsError(try context.insertAndSave(plan("Test Track")))
+        }
+        XCTAssertEqual(try saved(container), ["Soarin'"])
+
+        // Nothing is read from `context` before this: reading it clears what the refused save left
+        // behind, and would hide a second copy
+        try context.insertAndSave(plan("Test Track"))
+        XCTAssertEqual(try saved(container), ["Soarin'", "Test Track"])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlanItem>()), 2)
+    }
+
+    func testARefusedRecordIsNotSavedWithTheNextChange() throws {
+        let container = try makeDiskContainer()
+        let context = container.mainContext
+        context.autosaveEnabled = false
+        let existing = plan("Soarin'")
+        try context.insertAndSave(existing)
+
+        try withFullDisk { XCTAssertThrowsError(try context.insertAndSave(plan("Test Track"))) }
+        existing.isDone = true
+        try context.save()   // as an automatic save does
+        XCTAssertEqual(try saved(container), ["Soarin' (done)"])
+    }
+
+    /// The banner's Try Again saves what is still waiting, new records included
+    func testTryingAgainAfterAFullDiskSavesAWaitingRecordOnce() throws {
+        let container = try makeDiskContainer()
+        let context = container.mainContext
+        context.autosaveEnabled = false
+        defer { SaveFailureCenter.shared.dismiss() }
+
+        context.insert(plan("Soarin'"))
+        withFullDisk {
+            XCTAssertFalse(context.saveOrReport("Your plan"))
+            XCTAssertFalse(context.saveOrReport("Your plan"))
+        }
+        XCTAssertTrue(context.saveOrReport("Your plan"))
+        XCTAssertEqual(try saved(container), ["Soarin'"])
+    }
+
+    func testChangesThatWereWaitingSurviveAFullDiskAndTheRetry() throws {
+        let container = try makeDiskContainer()
+        let context = container.mainContext
+        context.autosaveEnabled = false
+        let changed = plan("Soarin'"), removed = plan("Living with the Land")
+        try context.insertAndSave([changed, removed])
+
+        changed.isDone = true
+        context.delete(removed)
+        try withFullDisk { XCTAssertThrowsError(try context.insertAndSave(plan("Test Track"))) }
+        XCTAssertTrue(changed.isDone)
+        XCTAssertEqual(try saved(container), ["Living with the Land", "Soarin'"], "nothing may be saved by a refused save")
+
+        try context.insertAndSave(plan("Test Track"))
+        XCTAssertEqual(try saved(container), ["Soarin' (done)", "Test Track"])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlanItem>()), 2)
+    }
+
+    /// The tick and the ride it logs are one save: never one without the other.
+    func testAUsedReturnAndItsRideAreSavedTogether() throws {
+        let container = try makeDiskContainer()
+        let context = container.mainContext
+        context.autosaveEnabled = false
+        let item = PlanItem(title: "TRON", kind: "aap", rideId: "test-tron", parkName: "Magic Kingdom",
+                            resort: ParkGroup.disney.rawValue)
+        try context.insertAndSave(item)
+
+        try withFullDisk { XCTAssertThrowsError(try ReturnTimeLogger.markAccessPassUsed(item, context: context)) }
+        XCTAssertFalse(item.isDone)
+        XCTAssertEqual(try saved(container), ["TRON"])
+        XCTAssertEqual(try count(RideLog.self, container), 0)
+
+        try ReturnTimeLogger.markAccessPassUsed(item, context: context)
+        XCTAssertEqual(try saved(container), ["TRON (done)"])
+        XCTAssertEqual(try count(RideLog.self, container), 1)
+    }
+
     // MARK: Changing
 
     func testAFailedChangeStaysWaitingAndTheBannerCanRetry() throws {

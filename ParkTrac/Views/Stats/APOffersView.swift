@@ -67,6 +67,9 @@ private struct OfferRow: View {
                     .strikethrough(used)
                     .foregroundStyle(used ? .secondary : .primary)
                 Text(offer.detail).font(.caption).foregroundStyle(.secondary)
+                if used, let draft = PocketPurchaseDraft.redeemed(offer) {
+                    PocketLogButton("Log the Purchase", draft: .purchase(draft), compact: true).padding(.top, 2)
+                }
             }
             Spacer()
             Button {

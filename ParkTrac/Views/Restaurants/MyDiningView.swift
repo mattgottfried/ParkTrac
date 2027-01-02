@@ -232,6 +232,10 @@ private struct ReservationRow: View {
                         .foregroundStyle(.secondary)
                 }
 
+                if reservation.date <= .now, let resort = ParkGroup(rawValue: reservation.resort) {
+                    PocketLogButton("Log Cost", draft: .purchase(.at(reservation, resort: resort)), compact: true)
+                }
+
                 // Confirmation number
                 if !reservation.confirmationNumber.isEmpty {
                     Button {

@@ -227,16 +227,16 @@ enum ReturnTimeLogger {
     /// If it can't be saved, the return is open again and no ride is logged.
     @MainActor
     static func markAccessPassUsed(_ item: PlanItem, context: ModelContext) throws {
-        let wasDone = item.isDone
-        item.isDone = true
         let rideId = item.kind == "aap" ? item.rideId : nil
         let logs = rideId.map {
             [RideLog(rideId: $0, rideName: item.title, parkId: "", parkName: item.parkName,
                      resort: item.resort, riddenAt: .now)]
         } ?? []
+        let wasDone = item.isDone
         do {
-            try context.insertAndSave(logs)
+            try context.insertAndSave(logs) { item.isDone = true }   // one save: both or neither
         } catch {
+            // Older iOS versions take the new ride out in a rollback but leave the return ticked
             item.isDone = wasDone
             throw error
         }

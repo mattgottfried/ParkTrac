@@ -1159,6 +1159,58 @@ struct AddVisitSavingSheet: View {
     @State private var seaworldPark: SeaWorldPark = .seaworld
     @State private var parking: ParkingChoice = .none
     @State private var parkingValueText = ""
+
+    // Opened with details already filled in, or to change a saved visit (`PocketDrafts.swift`)
+    private let draft: PocketVisitDraft?
+    private let editing: VisitSaving?
+    /// The price was saved with the visit, or has to be typed. Cleared by picking another date, park or resort.
+    @State private var keepsPrice = false
+    @State private var showDuplicate = false
+
+    init() { draft = nil; editing = nil }
+
+    /// Prefilled for review: nothing is saved until Save
+    init(draft: PocketVisitDraft) {
+        self.draft = draft
+        editing = nil
+        _selectedResort = State(initialValue: draft.resort)
+        _date = State(initialValue: draft.date ?? .now)
+        pickPark(draft.park)
+        if let type = draft.parkingType.flatMap(ParkingChoice.init(rawValue:)), ParkingChoice.options(for: draft.resort).contains(type) {
+            _parking = State(initialValue: type)
+            _parkingValueText = State(initialValue: String(format: "%.0f", type.typicalPrice(at: draft.resort)))
+        }
+    }
+
+    init(editing saving: VisitSaving) {
+        draft = nil
+        editing = saving
+        _selectedResort = State(initialValue: ParkGroup(rawValue: saving.resort) ?? .disney)
+        _date = State(initialValue: saving.date)
+        pickPark(saving.note)
+        if saving.note != parkName { _note = State(initialValue: saving.note) }
+        _keepsPrice = State(initialValue: true)
+        _gateValueText = State(initialValue: saving.gateValue > 0 ? PocketMath.typed(saving.gateValue) : "")
+        _parking = State(initialValue: ParkingChoice(rawValue: saving.parkingType) ?? (saving.parkingValue > 0 ? .standard : .none))
+        _parkingValueText = State(initialValue: saving.parkingValue > 0 ? PocketMath.typed(saving.parkingValue) : "")
+        _selectedHolders = State(initialValue: Set(saving.holders))
+        _parkingHolder = State(initialValue: PassHolders.key(saving.parkingHolder))
+    }
+
+    /// Selects the park in the form's own list. Anything else (a water park, a typed note) stays as
+    /// the note, with the price left to type.
+    private mutating func pickPark(_ name: String?) {
+        guard let name, !name.isEmpty else { return }
+        switch PocketGatePark.match(name, resort: _selectedResort.wrappedValue) {
+        case .disney(let park):    _disneyPark = State(initialValue: park)
+        case .universal(let park): _universalPark = State(initialValue: park)
+        case .seaworld(let park):  _seaworldPark = State(initialValue: park)
+        case nil:
+            _note = State(initialValue: name)
+            _keepsPrice = State(initialValue: true)
+        }
+    }
+
     /// Today's real gate prices for the chosen date (Parky via the alerts server)
     @State private var parkyPrices: TicketPrices?
 
@@ -1179,7 +1231,7 @@ struct AddVisitSavingSheet: View {
         if parkyPrice != nil { applyPrice() }
     }
 
-    private var parkingValue: Double { parking == .none ? 0 : (Double(parkingValueText) ?? 0) }
+    private var parkingValue: Double { parking == .none ? 0 : (PocketMath.value(parkingValueText) ?? 0) }
 
     private var lookupPrice: Double? {
         switch selectedResort {
@@ -1198,6 +1250,7 @@ struct AddVisitSavingSheet: View {
     }
 
     private var priceFooter: String {
+        if keepsPrice { return editing == nil ? "No price on file for this park. Enter one person's ticket." : "The ticket value saved with this visit." }
         if parkyPrice != nil { return "Disney's / Universal's current gate price for this date. Edit if needed." }
         switch selectedResort {
         case .seaworld:
@@ -1219,7 +1272,12 @@ struct AddVisitSavingSheet: View {
         }
     }
 
-    private var gateValue: Double { Double(gateValueText) ?? 0 }
+    private var gateValue: Double { PocketMath.value(gateValueText) ?? 0 }
+    /// Something was typed that isn't an amount: saving would quietly count it as zero
+    private var hasUnclearAmount: Bool {
+        (!gateValueText.isEmpty && PocketMath.value(gateValueText) == nil)
+            || (parking != .none && !parkingValueText.isEmpty && PocketMath.value(parkingValueText) == nil)
+    }
 
     private var officialURL: URL {
         switch selectedResort {
@@ -1240,7 +1298,7 @@ struct AddVisitSavingSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Resort") {
+                Section {
                     Picker("Resort", selection: $selectedResort) {
                         ForEach(ParkGroup.allCases) { group in
                             Text(group.shortName).tag(group)
@@ -1249,11 +1307,16 @@ struct AddVisitSavingSheet: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .onChange(of: selectedResort) { _, _ in
+                        keepsPrice = false
                         applyPrice()
                         if !ParkingChoice.options(for: selectedResort).contains(parking) { parking = .none }
                         applyParkingPrice()
                         selectedHolders = Set(eligibleHolders.map(\.key))
                     }
+                } header: {
+                    Text("Resort")
+                } footer: {
+                    if let hint = draft?.hint { Text(hint) }
                 }
 
                 if eligibleHolders.count > 1 {
@@ -1269,7 +1332,8 @@ struct AddVisitSavingSheet: View {
 
                 Section("Visit Date") {
                     DatePicker("Date", selection: $date, displayedComponents: .date)
-                        .onChange(of: date) { _, _ in applyPrice() }
+                        .environment(\.timeZone, PocketMath.calendar.timeZone)
+                        .onChange(of: date) { _, _ in keepsPrice = false; applyPrice() }
                 }
 
                 if selectedResort == .disney {
@@ -1279,7 +1343,7 @@ struct AddVisitSavingSheet: View {
                                 Text(park.rawValue).tag(park)
                             }
                         }
-                        .onChange(of: disneyPark) { _, _ in applyPrice() }
+                        .onChange(of: disneyPark) { _, _ in keepsPrice = false; applyPrice() }
                     }
                 } else if selectedResort == .seaworld {
                     Section("Park") {
@@ -1288,7 +1352,7 @@ struct AddVisitSavingSheet: View {
                                 Text(park.rawValue).tag(park)
                             }
                         }
-                        .onChange(of: seaworldPark) { _, _ in applyPrice() }
+                        .onChange(of: seaworldPark) { _, _ in keepsPrice = false; applyPrice() }
                     }
                 } else {
                     Section("Park") {
@@ -1297,7 +1361,7 @@ struct AddVisitSavingSheet: View {
                                 Text(park.rawValue).tag(park)
                             }
                         }
-                        .onChange(of: universalPark) { _, _ in applyPrice() }
+                        .onChange(of: universalPark) { _, _ in keepsPrice = false; applyPrice() }
                     }
                 }
 
@@ -1322,7 +1386,7 @@ struct AddVisitSavingSheet: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(priceFooter).font(.caption)
-                        if parkyPrice != nil {
+                        if parkyPrice != nil && !keepsPrice {
                             Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption2)
                         }
                     }
@@ -1361,45 +1425,78 @@ struct AddVisitSavingSheet: View {
                     TextField("e.g. Magic Kingdom day", text: $note)
                 }
             }
-            .navigationTitle("Log Visit Savings")
+            .navigationTitle(editing == nil ? "Log Visit Savings" : "Edit Visit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
-                        .disabled((gateValue <= 0 && parkingValue <= 0) || selectedHolders.isEmpty)
+                        .disabled((gateValue <= 0 && parkingValue <= 0) || selectedHolders.isEmpty || hasUnclearAmount)
                 }
             }
             .saveFailureAlert($saveFailure)
+            .alert("Already saved?", isPresented: $showDuplicate) {
+                Button("Save Anyway") { save(allowDuplicate: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This day already has a visit for the same pass, and its ticket would count twice. For a second park, edit that visit and pick a two-park ticket.")
+            }
             .onAppear {
-                selectedResort = appState.selectedResort
+                guard editing == nil else { return }
+                if draft == nil { selectedResort = appState.selectedResort }
                 applyPrice()
-                selectedHolders = Set(eligibleHolders.map(\.key))
+                let everyone = Set(eligibleHolders.map(\.key))
+                let asked = Set(draft?.holders ?? []).intersection(everyone)
+                selectedHolders = asked.isEmpty ? everyone : asked
             }
         }
     }
 
-    private func save() {
+    private func save(allowDuplicate: Bool = false) {
+        // Someone who has left the party keeps the credit they were given
+        let past = (editing?.holders ?? []).filter { key in selectedHolders.contains(key) && !eligibleHolders.contains { $0.key == key } }
+        let holders = eligibleHolders.map(\.key).filter { selectedHolders.contains($0) } + past
+        let place = note.isEmpty ? parkName : note
+        let parkingType = parking == .none ? "" : parking.rawValue
+        if !allowDuplicate, PocketSaving.duplicateVisit(resort: selectedResort.rawValue, date: date, holders: holders,
+                                                        excluding: editing, in: modelContext) {
+            showDuplicate = true
+            return
+        }
         do {
-            try modelContext.insertAndSave(VisitSaving(
-                date: date,
-                resort: selectedResort.rawValue,
-                gateValue: gateValue,
-                note: note.isEmpty
-                    ? parkName
-                    : note,
-                parkingValue: parkingValue,
-                parkingType: parking == .none ? "" : parking.rawValue,
-                holderKeys: eligibleHolders.map(\.key).filter { selectedHolders.contains($0) },
-                parkingHolder: parkingHolder
-            ))
+            if let editing {
+                let old = (editing.date, editing.resort, editing.gateValue, editing.note)
+                let oldCredit = (editing.parkingValue, editing.parkingType, editing.holderKeys, editing.parkingHolder)
+                try PocketSaving.update(editing, in: modelContext, message: "Visit updated") {
+                    (editing.date, editing.resort, editing.gateValue, editing.note) = (date, selectedResort.rawValue, gateValue, place)
+                    (editing.parkingValue, editing.parkingType) = (parkingValue, parkingType)
+                    (editing.holderKeys, editing.parkingHolder) = (PassHolders.encode(holders), PassHolders.store(parkingHolder))
+                } restore: {
+                    (editing.date, editing.resort, editing.gateValue, editing.note) = old
+                    (editing.parkingValue, editing.parkingType, editing.holderKeys, editing.parkingHolder) = oldCredit
+                }
+            } else {
+                let saving = VisitSaving(
+                    date: date,
+                    resort: selectedResort.rawValue,
+                    gateValue: gateValue,
+                    note: place,
+                    parkingValue: parkingValue,
+                    parkingType: parkingType,
+                    holderKeys: holders,
+                    parkingHolder: parkingHolder
+                )
+                try PocketSaving.insert([saving], in: modelContext,
+                                        message: "Visit saved, worth about \(pocketMoney(saving.totalValue, whole: true))")
+            }
             dismiss()
         } catch {
-            saveFailure = SaveFailure("Your visit", error) { save() }
+            saveFailure = SaveFailure("Your visit", error) { save(allowDuplicate: true) }
         }
     }
 
     private func applyPrice() {
+        if keepsPrice { return }
         if let p = parkyPrice ?? lookupPrice {
             gateValueText = String(format: "%.0f", p)
         } else {

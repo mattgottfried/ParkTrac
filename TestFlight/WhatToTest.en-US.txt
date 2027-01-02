@@ -41,3 +41,11 @@ Please check:
 • Turn Instant Alerts off and on, including once in Airplane Mode. It should settle by itself when you're back online.
 • Save a parking spot with Help Map This Lot off: the row guess and everything else should still work.
 • Settings > About says iCloud Sync is on.
+
+
+PASSHOLDER TOOLS — also new, in Stats and in Settings.
+• A bar at the top on park days: today's value, spending and rides. Tap it to open; End Visit puts it away.
+• Discount Calculator: type 79.99 at 20%. It should say you save $16.00. Log Purchase opens the form filled in.
+• Activity Calendar: tap any day to see and fix what you logged.
+• Pass Wallet, Benefits, Discounts Near Me, Search and Records. Do the totals match Pass Savings?
+• Display & Setup: layouts, Hide Amounts, Outdoor Contrast.

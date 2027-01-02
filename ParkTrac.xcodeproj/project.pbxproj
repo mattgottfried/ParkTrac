@@ -124,6 +124,31 @@
 		AA00000000000000000001C5 /* RopeDropPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001C6 /* RopeDropPlanView.swift */; };
 		AA000000000000000000017B /* TicketPriceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000017C /* TicketPriceService.swift */; };
 		AA000000000000000000017D /* PassSavingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000017E /* PassSavingsView.swift */; };
+		CE000000000000000000002B /* PassPocketBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000002C /* PassPocketBar.swift */; };
+		CE000000000000000000002D /* PocketBenefits.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000002E /* PocketBenefits.swift */; };
+		CE000000000000000000002F /* PocketBenefitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000030 /* PocketBenefitsView.swift */; };
+		CE0000000000000000000031 /* PocketBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000032 /* PocketBook.swift */; };
+		CE0000000000000000000033 /* PocketCalculatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000034 /* PocketCalculatorView.swift */; };
+		CE000000000000000000001F /* PocketCalendarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000020 /* PocketCalendarModel.swift */; };
+		CE0000000000000000000035 /* PocketCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000036 /* PocketCalendarView.swift */; };
+		CE0000000000000000000021 /* PocketCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000022 /* PocketCatalog.swift */; };
+		CE0000000000000000000023 /* PocketDraftModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000024 /* PocketDraftModels.swift */; };
+		CE0000000000000000000037 /* PocketDrafts.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000038 /* PocketDrafts.swift */; };
+		CE0000000000000000000039 /* PocketEntriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000003A /* PocketEntriesView.swift */; };
+		CE000000000000000000004B /* PocketForms.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000004C /* PocketForms.swift */; };
+		CE000000000000000000001D /* PocketLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000001E /* PocketLedger.swift */; };
+		CE000000000000000000003B /* PocketNearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000003C /* PocketNearbyView.swift */; };
+		CE000000000000000000003D /* PocketPlaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000003E /* PocketPlaces.swift */; };
+		CE0000000000000000000025 /* PocketPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000026 /* PocketPreferences.swift */; };
+		CE0000000000000000000027 /* PocketRecordsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000028 /* PocketRecordsModel.swift */; };
+		CE000000000000000000003F /* PocketRecordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000040 /* PocketRecordsView.swift */; };
+		CE000000000000000000004D /* PocketRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000004E /* PocketRows.swift */; };
+		CE0000000000000000000029 /* PocketSearchModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000002A /* PocketSearchModel.swift */; };
+		CE0000000000000000000041 /* PocketSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000042 /* PocketSearchView.swift */; };
+		CE0000000000000000000043 /* PocketSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000044 /* PocketSetupView.swift */; };
+		CE0000000000000000000045 /* PocketStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000046 /* PocketStyle.swift */; };
+		CE0000000000000000000047 /* PocketToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000000048 /* PocketToolsView.swift */; };
+		CE0000000000000000000049 /* PocketWalletView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE000000000000000000004A /* PocketWalletView.swift */; };
 		AA00000000000000000001CF /* RenewPassSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001D0 /* RenewPassSheet.swift */; };
 		AA000000000000000000017F /* LocationPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000180 /* LocationPickerView.swift */; };
 		AA0000000000000000000182 /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000181 /* PersistenceController.swift */; };
@@ -292,6 +317,31 @@
 		AA00000000000000000001C6 /* RopeDropPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RopeDropPlanView.swift; sourceTree = "<group>"; };
 		AA000000000000000000017C /* TicketPriceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketPriceService.swift; sourceTree = "<group>"; };
 		AA000000000000000000017E /* PassSavingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassSavingsView.swift; sourceTree = "<group>"; };
+		CE000000000000000000002C /* PassPocketBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassPocketBar.swift; sourceTree = "<group>"; };
+		CE000000000000000000002E /* PocketBenefits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketBenefits.swift; sourceTree = "<group>"; };
+		CE0000000000000000000030 /* PocketBenefitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketBenefitsView.swift; sourceTree = "<group>"; };
+		CE0000000000000000000032 /* PocketBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketBook.swift; sourceTree = "<group>"; };
+		CE0000000000000000000034 /* PocketCalculatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketCalculatorView.swift; sourceTree = "<group>"; };
+		CE0000000000000000000020 /* PocketCalendarModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketCalendarModel.swift; sourceTree = "<group>"; };
+		CE0000000000000000000036 /* PocketCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketCalendarView.swift; sourceTree = "<group>"; };
+		CE0000000000000000000022 /* PocketCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketCatalog.swift; sourceTree = "<group>"; };
+		CE0000000000000000000024 /* PocketDraftModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketDraftModels.swift; sourceTree = "<group>"; };
+		CE0000000000000000000038 /* PocketDrafts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketDrafts.swift; sourceTree = "<group>"; };
+		CE000000000000000000003A /* PocketEntriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketEntriesView.swift; sourceTree = "<group>"; };
+		CE000000000000000000004C /* PocketForms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketForms.swift; sourceTree = "<group>"; };
+		CE000000000000000000001E /* PocketLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketLedger.swift; sourceTree = "<group>"; };
+		CE000000000000000000003C /* PocketNearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketNearbyView.swift; sourceTree = "<group>"; };
+		CE000000000000000000003E /* PocketPlaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketPlaces.swift; sourceTree = "<group>"; };
+		CE0000000000000000000026 /* PocketPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketPreferences.swift; sourceTree = "<group>"; };
+		CE0000000000000000000028 /* PocketRecordsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketRecordsModel.swift; sourceTree = "<group>"; };
+		CE0000000000000000000040 /* PocketRecordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketRecordsView.swift; sourceTree = "<group>"; };
+		CE000000000000000000004E /* PocketRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketRows.swift; sourceTree = "<group>"; };
+		CE000000000000000000002A /* PocketSearchModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketSearchModel.swift; sourceTree = "<group>"; };
+		CE0000000000000000000042 /* PocketSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketSearchView.swift; sourceTree = "<group>"; };
+		CE0000000000000000000044 /* PocketSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketSetupView.swift; sourceTree = "<group>"; };
+		CE0000000000000000000046 /* PocketStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketStyle.swift; sourceTree = "<group>"; };
+		CE0000000000000000000048 /* PocketToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketToolsView.swift; sourceTree = "<group>"; };
+		CE000000000000000000004A /* PocketWalletView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketWalletView.swift; sourceTree = "<group>"; };
 		AA00000000000000000001D0 /* RenewPassSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenewPassSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000180 /* LocationPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPickerView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000181 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
@@ -348,9 +398,42 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		CE0000000000000000000001 /* Pocket */ = {
+			isa = PBXGroup;
+			children = (
+				CE000000000000000000002C /* PassPocketBar.swift */,
+				CE000000000000000000002E /* PocketBenefits.swift */,
+				CE0000000000000000000030 /* PocketBenefitsView.swift */,
+				CE0000000000000000000032 /* PocketBook.swift */,
+				CE0000000000000000000034 /* PocketCalculatorView.swift */,
+				CE0000000000000000000020 /* PocketCalendarModel.swift */,
+				CE0000000000000000000036 /* PocketCalendarView.swift */,
+				CE0000000000000000000022 /* PocketCatalog.swift */,
+				CE0000000000000000000024 /* PocketDraftModels.swift */,
+				CE0000000000000000000038 /* PocketDrafts.swift */,
+				CE000000000000000000003A /* PocketEntriesView.swift */,
+				CE000000000000000000004C /* PocketForms.swift */,
+				CE000000000000000000001E /* PocketLedger.swift */,
+				CE000000000000000000003C /* PocketNearbyView.swift */,
+				CE000000000000000000003E /* PocketPlaces.swift */,
+				CE0000000000000000000026 /* PocketPreferences.swift */,
+				CE0000000000000000000028 /* PocketRecordsModel.swift */,
+				CE0000000000000000000040 /* PocketRecordsView.swift */,
+				CE000000000000000000004E /* PocketRows.swift */,
+				CE000000000000000000002A /* PocketSearchModel.swift */,
+				CE0000000000000000000042 /* PocketSearchView.swift */,
+				CE0000000000000000000044 /* PocketSetupView.swift */,
+				CE0000000000000000000046 /* PocketStyle.swift */,
+				CE0000000000000000000048 /* PocketToolsView.swift */,
+				CE000000000000000000004A /* PocketWalletView.swift */,
+			);
+			path = Pocket;
+			sourceTree = "<group>";
+		};
 		AA000000000000000000000B /* ParkTrac */ = {
 			isa = PBXGroup;
 			children = (
+				CE0000000000000000000001 /* Pocket */,
 				AA0000000000000000000020 /* ParkTracApp.swift */,
 				AA0000000000000000000022 /* ContentView.swift */,
 				AA0000000000000000000141 /* ParkTrac.entitlements */,
@@ -880,6 +963,31 @@
 				AA00000000000000000001C5 /* RopeDropPlanView.swift in Sources */,
 				AA000000000000000000017B /* TicketPriceService.swift in Sources */,
 				AA000000000000000000017D /* PassSavingsView.swift in Sources */,
+				CE000000000000000000002B /* PassPocketBar.swift in Sources */,
+				CE000000000000000000002D /* PocketBenefits.swift in Sources */,
+				CE000000000000000000002F /* PocketBenefitsView.swift in Sources */,
+				CE0000000000000000000031 /* PocketBook.swift in Sources */,
+				CE0000000000000000000033 /* PocketCalculatorView.swift in Sources */,
+				CE000000000000000000001F /* PocketCalendarModel.swift in Sources */,
+				CE0000000000000000000035 /* PocketCalendarView.swift in Sources */,
+				CE0000000000000000000021 /* PocketCatalog.swift in Sources */,
+				CE0000000000000000000023 /* PocketDraftModels.swift in Sources */,
+				CE0000000000000000000037 /* PocketDrafts.swift in Sources */,
+				CE0000000000000000000039 /* PocketEntriesView.swift in Sources */,
+				CE000000000000000000004B /* PocketForms.swift in Sources */,
+				CE000000000000000000001D /* PocketLedger.swift in Sources */,
+				CE000000000000000000003B /* PocketNearbyView.swift in Sources */,
+				CE000000000000000000003D /* PocketPlaces.swift in Sources */,
+				CE0000000000000000000025 /* PocketPreferences.swift in Sources */,
+				CE0000000000000000000027 /* PocketRecordsModel.swift in Sources */,
+				CE000000000000000000003F /* PocketRecordsView.swift in Sources */,
+				CE000000000000000000004D /* PocketRows.swift in Sources */,
+				CE0000000000000000000029 /* PocketSearchModel.swift in Sources */,
+				CE0000000000000000000041 /* PocketSearchView.swift in Sources */,
+				CE0000000000000000000043 /* PocketSetupView.swift in Sources */,
+				CE0000000000000000000045 /* PocketStyle.swift in Sources */,
+				CE0000000000000000000047 /* PocketToolsView.swift in Sources */,
+				CE0000000000000000000049 /* PocketWalletView.swift in Sources */,
 				AA00000000000000000001CF /* RenewPassSheet.swift in Sources */,
 				AA000000000000000000017F /* LocationPickerView.swift in Sources */,
 				AA0000000000000000000182 /* PersistenceController.swift in Sources */,

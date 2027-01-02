@@ -1,0 +1,42 @@
+NEW LOOK, BUILT AROUND YOUR PASSES — ThrillTrack opens on a Home screen that shows what your passes have saved you. Nothing was removed; some things moved. Your saved visits, purchases, rides and lists are all still there.
+
+Where things went:
+• Wait Times is now Parks.
+• My Day, Bucket List and Stats are in My Trips.
+• Settings is the person button in the top corner.
+• Pass Savings is its own tab, Savings.
+• The + button in the middle (Log) opens over whatever you're looking at.
+
+Please try:
+• Log a visit. Is the suggested park right? Is the ticket value what you'd expect?
+• Visit a second park the same day. It should add no second ticket.
+• Log lunch and pick the restaurant from the Place list. Was the discount right on your receipt?
+• Undo, right after saving.
+• Savings: do the totals look right for each pass? Tap any total to see what's in it.
+• My Trips > Activity: find an old purchase, fix it, and check the totals change.
+• Savings > Passes: check price, tier and expiry for each of you.
+• Scan a receipt from the purchase form.
+• Add the Quick Log widget, or say "Log my visit to EPCOT in ThrillTrack".
+
+Works differently now:
+• Savings are split into confirmed (on your receipt) and estimated. Older purchases count as estimated until you confirm them.
+• Changing your pass later no longer changes old savings.
+• The suggested discount depends on the restaurant or shop, from Disney's and Universal's own lists (read January 1, 2027). If a place isn't on them, the form says so.
+• Carts, trucks, kiosks, stands and Starbucks no longer count on the Bucket List. You can still pick them for a purchase, and anything saved on one is kept.
+• The pass perks list was checked too: every Disney pass includes parking, PhotoPass is a paid add-on, and Early Entry is only for hotel guests.
+• Spending's "This Trip" now counts only the current trip.
+• The app opens on the resort you're at instead of asking.
+• Light or dark follows your iPhone. Settings > Look can put back the old way.
+
+PASSHOLDER TOOLS — at the bottom of Savings, and in Settings.
+• A bar at the top on park days: today's value, spending and rides. End Visit puts it away.
+• Discount Calculator: 79.99 at 20% should save $16.00. Log Purchase opens the form filled in.
+• Activity Calendar: tap any day to see and fix what you logged.
+• Pass Wallet, Benefits, Discounts Near Me, Search and Records. Totals should match Savings, and a place's discount should match the purchase form.
+• Display & Setup: layouts (they arrange Home too), Hide Amounts, Outdoor Contrast.
+
+WITH THE LAST BUILD'S CHANGES — saving, alerts and storage work as in the build before this one, now with the new screens:
+• If something can't be saved (for example, your iPhone is full), you're told, what you typed stays, and you can try again. That now covers visits, purchases and passes too.
+• Settings > Instant Alerts and Settings > About should look right, with iCloud Sync on.
+
+If something looks wrong, tell me the screen, what you tapped, and what you expected. For a wrong total, the number you got and the one you expected help most.

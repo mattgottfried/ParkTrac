@@ -130,6 +130,7 @@ struct SpendingView: View {
                                         .font(.subheadline.weight(.semibold))
                                 }
                             }
+                            .pocketPurchaseActions(p)
                         }
                         .onDelete { indexSet in
                             let doomed = indexSet.map { resortPurchases[$0] }
@@ -284,12 +285,22 @@ struct AddPurchaseView: View {
     private var passHolders: [(key: String, name: String)] {
         let group = ParkGroup(rawValue: resort) ?? .disney
         return [(PassHolders.me, appState.raterOneLabel)] + guests.filter { g in
-            !g.name.trimmingCharacters(in: .whitespaces).isEmpty && g.hasPass(at: group)
+            !g.name.trimmingCharacters(in: .whitespaces).isEmpty
+                && (g.hasPass(at: group) || PassHolders.guestKey(g.name) == passHolder)
         }.map { (PassHolders.guestKey($0.name), $0.name) }
     }
+
+    // Opened with details already filled in, or to change a saved purchase (`PocketDrafts.swift`)
+    private var draft: PocketPurchaseDraft? = nil
+    private var editing: PurchaseLog? = nil
+    @State private var date = Date()
+    /// Save tax, tip and full-price items as their own purchase
+    @State private var savesExtras = true
+    @State private var showDuplicate = false
     private var categories: [String] {
         let returnPass = ParkGroup(rawValue: resort)?.returnPassNames.section ?? "Lightning Lane"
-        return ["Food", "Merchandise", "Tickets", returnPass, "Other"]
+        let all = ["Food", "Merchandise", "Tickets", returnPass, "Other"]
+        return all.contains(category) ? all : all + [category]
     }
 
     @State private var saveFailure: SaveFailure?
@@ -300,19 +311,52 @@ struct AddPurchaseView: View {
         _note = State(initialValue: prefillNote ?? "")
     }
 
+    /// Prefilled for review: nothing is saved until Save
+    init(draft: PocketPurchaseDraft) {
+        self.init(resort: draft.resort.rawValue, prefillNote: draft.place)
+        self.draft = draft
+        _amount = State(initialValue: draft.amount.map { PocketMath.typed($0) } ?? "")
+        _category = State(initialValue: draft.category)
+        _isAPEligible = State(initialValue: draft.eligible)
+        _passHolder = State(initialValue: draft.holder)
+        _date = State(initialValue: draft.date ?? .now)
+    }
+
+    init(editing log: PurchaseLog) {
+        self.init(resort: log.resort, prefillNote: log.note)
+        editing = log
+        _amount = State(initialValue: PocketMath.typed(log.amount))
+        _category = State(initialValue: log.category)
+        _isAPEligible = State(initialValue: log.isAPEligible)
+        _passHolder = State(initialValue: PassHolders.key(log.passHolder))
+        _date = State(initialValue: log.date)
+    }
+
+    /// nil while it isn't a clear amount
+    private var value: Double? { PocketMath.value(amount).flatMap { $0 > 0 ? $0 : nil } }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("Amount") {
+                Section {
                     HStack {
                         Text("$")
                         TextField("0.00", text: $amount).keyboardType(.decimalPad)
                     }
+                    if let extras = draft?.extras, extras > 0 {
+                        Toggle("Also save \(PocketMath.money(extras)) tax, tip and full-price items", isOn: $savesExtras)
+                    }
+                } header: {
+                    Text("Amount")
+                } footer: {
+                    if let hint = draft?.hint { Text(hint) }
                 }
                 Section("Category") {
                     Picker("Category", selection: $category) {
                         ForEach(categories, id: \.self) { Text($0).tag($0) }
                     }
+                    DatePicker("Date", selection: $date, in: ...max(date, .now))
+                        .environment(\.timeZone, PocketMath.calendar.timeZone)
                 }
                 if category == "Food" || category == "Merchandise" {
                     Section {
@@ -345,18 +389,24 @@ struct AddPurchaseView: View {
                     }
                 }
             }
-            .navigationTitle("Add Purchase")
+            .navigationTitle(editing == nil ? "Add Purchase" : "Edit Purchase")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
-                        .disabled(Double(amount) == nil || (Double(amount) ?? 0) <= 0)
+                        .disabled(value == nil)
                 }
             }
             .saveFailureAlert($saveFailure)
+            .alert("Already saved?", isPresented: $showDuplicate) {
+                Button("Save Anyway") { save(allowDuplicate: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The same amount at the same place was saved a few minutes ago.")
+            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .sheet(isPresented: $showLocationPicker) {
             LocationPickerView(
                 resort: resort,
@@ -369,14 +419,39 @@ struct AddPurchaseView: View {
         }
     }
 
-    private func save() {
-        guard let value = Double(amount), value > 0 else { return }
+    private func save(allowDuplicate: Bool = false) {
+        guard let value else { return }
+        // A pass discount only means something for food and merchandise
+        let eligible = isAPEligible && (category == "Food" || category == "Merchandise")
         do {
-            try context.insertAndSave(PurchaseLog(amount: value, category: category, resort: resort, note: note,
-                                                  isAPEligible: isAPEligible, passHolder: passHolder))
+            if let editing {
+                let old = (editing.amount, editing.category, editing.date, editing.note, editing.isAPEligible, editing.passHolder)
+                try PocketSaving.update(editing, in: context, message: "Purchase updated") {
+                    (editing.amount, editing.category, editing.date, editing.note) = (value, category, date, note)
+                    (editing.isAPEligible, editing.passHolder) = (eligible, PassHolders.store(passHolder))
+                } restore: {
+                    (editing.amount, editing.category, editing.date, editing.note, editing.isAPEligible, editing.passHolder) = old
+                }
+            } else {
+                if !allowDuplicate, PocketSaving.duplicatePurchase(resort: resort, category: category, place: note,
+                                                                   amount: value, date: date, in: context) {
+                    showDuplicate = true
+                    return
+                }
+                var logs = [PurchaseLog(amount: value, category: category, resort: resort, note: note,
+                                        isAPEligible: eligible, passHolder: passHolder)]
+                if savesExtras, let extras = draft?.extras, extras > 0 {
+                    logs.append(PurchaseLog(amount: NSDecimalNumber(decimal: extras).doubleValue, category: category, resort: resort,
+                                            note: [note, PocketPurchaseDraft.extrasNote].filter { !$0.isEmpty }.joined(separator: " · "),
+                                            isAPEligible: false, passHolder: passHolder))
+                }
+                for log in logs { log.date = date }
+                try PocketSaving.insert(logs, in: context,
+                                        message: "Saved \(pocketMoney(value))\(note.isEmpty ? "" : " at \(note)")")
+            }
             dismiss()
         } catch {
-            saveFailure = SaveFailure("Your purchase", error) { save() }
+            saveFailure = SaveFailure("Your purchase", error) { save(allowDuplicate: true) }
         }
     }
 }
