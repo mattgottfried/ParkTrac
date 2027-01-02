@@ -131,7 +131,14 @@ struct PassEditor {
             if let epic { setEpic(epic) }
         }
         // A guest's pass is a saved record, so it goes in the same save. Yours is a setting.
-        try ActivityLogger.insert([period], in: context, saver: saver) { if !isMine { moveOn() } }
+        let before = guest.map(GuestPassSnapshot.init)
+        do {
+            try ActivityLogger.insert([period], in: context, saver: saver) { if !isMine { moveOn() } }
+        } catch {
+            // Older iOS versions take the new record out in a rollback but leave this one changed
+            if let guest { before?.restore(guest) }
+            throw error
+        }
         if isMine { moveOn() }
         scheduleReminder(expiry: expiry, tierRaw: tierRaw, name: name)
     }
@@ -168,5 +175,27 @@ struct PassEditor {
         case .universal: return UniversalPassTier(rawValue: raw).flatMap(PassUpgradeAdvisor.nextTier)?.rawValue
         case .seaworld:  return SeaWorldPassTier(rawValue: raw).flatMap(PassUpgradeAdvisor.nextTier)?.rawValue
         }
+    }
+}
+
+/// A guest's passes before a change, to put back if it can't be saved.
+private struct GuestPassSnapshot {
+    private let disney: (on: Bool, tier: String, cost: Double, expiry: Date?)
+    private let universal: (on: Bool, tier: String, cost: Double, expiry: Date?)
+    private let seaworld: (on: Bool, tier: String, cost: Double, expiry: Date?)
+    private let epic: Bool
+
+    init(_ g: Guest) {
+        disney = (g.hasDisneyPass, g.disneyPassTier, g.disneyPassCost, g.disneyPassExpiry)
+        universal = (g.hasUniversalPass, g.universalPassTier, g.universalPassCost, g.universalPassExpiry)
+        seaworld = (g.hasSeaWorldPass, g.seaworldPassTier, g.seaworldPassCost, g.seaworldPassExpiry)
+        epic = g.hasEpicUniverse
+    }
+
+    func restore(_ g: Guest) {
+        (g.hasDisneyPass, g.disneyPassTier, g.disneyPassCost, g.disneyPassExpiry) = disney
+        (g.hasUniversalPass, g.universalPassTier, g.universalPassCost, g.universalPassExpiry) = universal
+        (g.hasSeaWorldPass, g.seaworldPassTier, g.seaworldPassCost, g.seaworldPassExpiry) = seaworld
+        g.hasEpicUniverse = epic
     }
 }
