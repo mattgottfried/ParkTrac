@@ -70,7 +70,7 @@ final class ExportTests: XCTestCase {
                     .init(name: "Haunted Mansion", postedWait: nil, actualWait: nil)],
             planDone: 3, planTotal: 5, spent: 42.5)
         XCTAssertTrue(text.contains("Rides (2):"))
-        XCTAssertTrue(text.contains("• Space Mountain — posted 45 min, waited 38"))
+        XCTAssertTrue(text.contains("• Space Mountain, posted 45 min, waited 38"))
         XCTAssertTrue(text.contains("• Haunted Mansion"))
         XCTAssertTrue(text.contains("Beat the posted waits by 7 min total."))
         XCTAssertTrue(text.contains("Plan: 3 of 5 done"))

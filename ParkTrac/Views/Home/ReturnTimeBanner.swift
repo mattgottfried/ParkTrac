@@ -23,51 +23,31 @@ struct ReturnTimeBanner: View {
     }
 
     var body: some View {
-        ForEach(urgentPasses) { pass in
-            if let end = pass.llReturnEnd {
-                let minsLeft = Int(end.timeIntervalSince(now) / 60)
-                HStack(spacing: 10) {
-                    Image(systemName: "bolt.fill")
-                        .foregroundStyle(.yellow)
-                        .font(.subheadline.weight(.semibold))
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(pass.title)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                        Text("Return window closes in \(minsLeft) min")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint("Opens My Day")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { DeepLinkRouter.shared.open(.plan) }
-
-                    Spacer()
-
-                    Button {
-                        withAnimation { pass.isDone = true }
-                        context.saveOrReport("Your return time")
-                    } label: {
-                        Text("Done")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(minsLeft <= 5 ? Color.red : Color.orange, in: Capsule())
-                            .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(minsLeft <= 5 ? Color.red.opacity(0.12) : Color.orange.opacity(0.1))
-                .contentShape(Rectangle())
-                .onTapGesture { DeepLinkRouter.shared.open(.plan) }
-                .transition(.move(edge: .top).combined(with: .opacity))
+        let passes = urgentPasses
+        // In a stack of its own, so the clock keeps ticking while there's nothing to show
+        VStack(spacing: 0) {
+            ForEach(passes) { pass in
+                if let end = pass.llReturnEnd { notice(pass, end: end) }
             }
         }
         .onReceive(ticker) { now = $0 }
-        .animation(.spring(response: 0.35), value: urgentPasses.map(\.id))
+        .animation(.spring(response: 0.35), value: passes.map(\.id))
+    }
+
+    /// Red in the last five minutes
+    private func notice(_ pass: PlanItem, end: Date) -> some View {
+        let minsLeft = Int(end.timeIntervalSince(now) / 60)
+        let isUrgent = minsLeft <= 5
+        return NoticeRow(symbol: "bolt.fill", tint: isUrgent ? Theme.loss : Theme.accentText, title: pass.title,
+                         detail: "Return window closes in \(minsLeft) min", isUrgent: isUrgent,
+                         hint: "Opens My Day", open: { DeepLinkRouter.shared.open(.plan) }) {
+            Button("Done") {
+                withAnimation { pass.isDone = true }
+                context.saveOrReport("Your return time")
+            }
+            .buttonStyle(.smallGold)
+        }
+        .accessibilityElement(children: .contain)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

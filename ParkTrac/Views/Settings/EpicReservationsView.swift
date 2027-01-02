@@ -1,9 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// Settings → Annual Passes → Epic Universe Reservations: who's holding how many reservations,
-/// upcoming visits, each pass's Epic blockout dates, and the household's pass members.
-/// Booking happens in the Universal app; this just keeps track (shared with the other phone).
+/// Epic Universe on a pass: visits booked and how many each person holds, dates being watched,
+/// then everyone's pass and blocked dates. Booking happens in the Universal app; this just keeps
+/// track (shared with the other phone).
 struct EpicReservationsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var context
@@ -16,8 +16,6 @@ struct EpicReservationsView: View {
     @State private var newMemberName = ""
     @State private var saveFailure: SaveFailure?
 
-    private var today: String { EpicDay.key(.now) }
-
     /// The pass in Settings first, then party members with a Universal pass.
     private var members: [EpicPassMember] {
         EpicPassMembers.build(selfName: appState.raterOneLabel, selfTier: appState.universalPassTier,
@@ -27,24 +25,20 @@ struct EpicReservationsView: View {
     }
 
     var body: some View {
+        let members = self.members
+        let epicMembers = members.filter(\.hasEpic)
+        let today = EpicDay.key(.now)
         List {
-            heldSection
-            upcomingSection
-            watchSection
-            blockoutSection
-            membersSection
-        }
-        .navigationTitle("Epic Universe")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button { showAdd = true } label: { Label("Log a Reservation", systemImage: "ticket") }
-                    Button { showWatch = true } label: { Label("Watch for a Date", systemImage: "binoculars") }
-                } label: { Label("Add", systemImage: "plus") }
-                    .disabled(members.filter(\.hasEpic).isEmpty)
+            visitsSection(epicMembers, today: today)
+            watchSection(canAdd: !epicMembers.isEmpty)
+            myPassSection(today: today)
+            ForEach(guests.filter(\.hasUniversalPass)) { guest in
+                Section { GuestPassRows(guest: guest, today: today) }.listRowBackground(Theme.card)
             }
+            addMemberSection
         }
+        .cardList()
+        .pageTitle("Epic Universe")
         .sheet(isPresented: $showAdd) {
             EpicReservationSheet(members: members, existing: nil) { service.save($0) }
         }
@@ -54,161 +48,162 @@ struct EpicReservationsView: View {
                 Task { await availability.checkIfDue(force: true) }
             }
         }
-        .task { await availability.checkIfDue(force: true) }
-        .refreshable { await availability.checkIfDue(force: true) }
         .sheet(item: $editing) { r in
             EpicReservationSheet(members: members, existing: r) { service.save($0) }
         }
+        .task { await availability.checkIfDue(force: true) }
+        .refreshable { await availability.checkIfDue(force: true) }
+        .saveFailureAlert($saveFailure)
     }
 
-    // MARK: Sections
+    // MARK: Visits
 
-    private var heldSection: some View {
-        Section {
-            let epicMembers = members.filter(\.hasEpic)
-            if epicMembers.isEmpty {
-                Text("Turn on \"Includes Epic Universe\" for a pass below or in Annual Passes to track reservations.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+    private func visitsSection(_ epicMembers: [EpicPassMember], today: String) -> some View {
+        let upcoming = service.upcoming
+        return Section {
+            CardTitle(title: "Your visits") {
+                Button("Log a Visit") { showAdd = true }
+                    .disabled(epicMembers.isEmpty)
+                    .opacity(epicMembers.isEmpty ? 0.45 : 1)
             }
-            ForEach(epicMembers) { m in
-                let held = EpicReservationRules.held(by: m.key, in: service.reservations, today: today)
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m.name).font(.subheadline.weight(.semibold))
-                        Text(m.tier.displayName).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text("\(held) of \(EpicReservationRules.maxHeld) held")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background((held >= EpicReservationRules.maxHeld ? Color.orange : Color.green).opacity(0.15),
-                                    in: Capsule())
-                        .foregroundStyle(held >= EpicReservationRules.maxHeld ? .orange : .green)
-                }
+            .listRowSeparator(.hidden)
+            if upcoming.isEmpty {
+                Text("No visits booked yet.").type(16).foregroundStyle(.secondary)
             }
-        } header: {
-            Text("Reservations Held")
-        } footer: {
-            Text("Each Pass Member can hold up to \(EpicReservationRules.maxHeld) Epic Universe reservations at a time, for visits from January 4, 2027. A visit stops counting once its day has passed. Book in the Universal app, then add it here.")
-        }
-    }
-
-    private var upcomingSection: some View {
-        Section("Upcoming Visits") {
-            if service.upcoming.isEmpty {
-                Text("No upcoming Epic Universe reservations.").font(.subheadline).foregroundStyle(.secondary)
-            }
-            ForEach(service.upcoming) { r in
+            ForEach(upcoming) { r in
                 Button { editing = r } label: {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let d = EpicDay.date(r.day) {
-                                Text(d.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                            Text(NameList.format(r.memberNames)).font(.caption).foregroundStyle(.secondary)
-                            if !r.note.isEmpty { Text(r.note).font(.caption2).foregroundStyle(.secondary) }
-                        }
-                        Spacer()
-                        if r.day == today {
-                            Text("Today").font(.caption.weight(.bold)).foregroundStyle(.green)
+                    CardRow(symbol: "calendar", title: EpicDay.spoken(r.day), detail: Self.detail(r)) {
+                        HStack(spacing: 8) {
+                            if r.day == today { Text("Today").type(14, .bold).foregroundStyle(Theme.gain) }
+                            RowChevron()
                         }
                     }
                 }
-                .foregroundStyle(.primary)
+                .buttonStyle(.plain)
                 .swipeActions {
                     Button(role: .destructive) { service.remove(r.id) } label: { Label("Cancelled", systemImage: "xmark") }
                 }
             }
-        }
-    }
-
-    private var watchSection: some View {
-        Section {
-            ForEach(service.activeWishes) { w in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let d = EpicDay.date(w.day) {
-                            Text(d.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                                .font(.subheadline.weight(.semibold))
+            if epicMembers.isEmpty {
+                SmallPrint("Turn on Includes Epic Universe for a pass below, or in Annual Passes, to keep track of visits.")
+            } else {
+                VStack(spacing: 12) {
+                    ForEach(epicMembers) { m in
+                        let held = EpicReservationRules.held(by: m.key, in: service.reservations, today: today)
+                        HStack {
+                            Text(m.name).type(16)
+                            Spacer(minLength: 8)
+                            Text("\(held) of \(EpicReservationRules.maxHeld) held").type(16, .bold, .rounded).monospacedDigit()
                         }
-                        Text(NameList.format(w.memberNames)).font(.caption).foregroundStyle(.secondary)
-                        let status = availability.status(for: w)
-                        Text(status.label)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(status == .open ? .green : status == .unknown ? .secondary : .orange)
+                        .accessibilityElement(children: .combine)
                     }
-                    Spacer()
-                    Button("Got It") { service.book(w) }
-                        .buttonStyle(.borderedProminent).controlSize(.small)
+                    SmallPrint("Each person can hold \(EpicReservationRules.maxHeld) reservations at a time. Pass visits start January 4, 2027.")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .swipeActions {
-                    Button(role: .destructive) { service.removeWish(w.id) } label: { Label("Stop Watching", systemImage: "xmark") }
-                }
+                .padding(.vertical, 4)
             }
-            Link(destination: EpicUniverseAccess.availabilityURL) {
-                Label("Check Pass Member Availability", systemImage: "safari")
-            }
-            if !service.activeWishes.isEmpty {
-                // Required by Parky's API terms on any screen showing its data
-                Link(EpicAvailability.attributionText, destination: EpicAvailability.attributionURL)
-                    .font(.caption)
-            }
-        } header: {
-            Text("Watching for a Spot")
-        } footer: {
-            Text("Dates you want but couldn't get yet. ThrillTrack checks each one against Universal's Pass Member calendar for everyone going and notifies you when it opens — when the app is open and during background refresh, so it's not instant. The calendar reaches about ten weeks out. Tap Got It once you've booked.")
         }
+        .listRowBackground(Theme.card)
     }
 
-    private var blockoutSection: some View {
-        Section {
-            ForEach(members.filter(\.hasEpic)) { m in
-                let ranges = EpicBlockouts.upcoming(for: m.tier, from: today)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(m.name) · \(m.tier.displayName)").font(.subheadline.weight(.semibold))
-                    if ranges.isEmpty {
-                        Text("No Epic Universe blockout dates").font(.caption).foregroundStyle(.green)
-                    } else {
-                        ForEach(ranges, id: \.start) { r in
-                            Label(EpicBlockouts.text(r, today: today), systemImage: "calendar.badge.exclamationmark")
-                                .font(.caption).foregroundStyle(.red)
-                        }
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        } header: {
-            Text("Epic Universe Blockout Dates")
-        } footer: {
-            Text("Silver and Bronze dates are from Universal's blockout calendar (checked December 2026, through December 2027). Universal can change dates without notice — check its calendar before booking.")
-        }
+    /// "Matt and Heather, meet at 9 by the gate"
+    private static func detail(_ r: EpicReservation) -> String {
+        let names = r.memberNames.formatted(.list(type: .and))
+        return r.note.isEmpty ? names : names.isEmpty ? r.note : "\(names), \(r.note)"
     }
 
-    private var membersSection: some View {
-        Section {
-            if appState.universalPassTier != .none {
+    // MARK: Watching
+
+    private func watchSection(canAdd: Bool) -> some View {
+        let wishes = service.activeWishes
+        return Section {
+            CardTitle(title: "Watching for a spot") {
+                Button("Watch a Date") { showWatch = true }
+                    .disabled(!canAdd)
+                    .opacity(canAdd ? 1 : 0.45)
+            }
+            .listRowSeparator(.hidden)
+            if wishes.isEmpty {
+                Text("No dates watched yet.").type(16).foregroundStyle(.secondary)
+            }
+            ForEach(wishes) { w in
+                watchRow(w, status: availability.status(for: w))
+                    .swipeActions {
+                        Button(role: .destructive) { service.removeWish(w.id) } label: { Label("Stop Watching", systemImage: "xmark") }
+                    }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                SmallPrint("You get an alert when a date opens for everyone going. Book it in the Universal app, then tap I Booked It.")
                 HStack {
-                    Text(appState.raterOneLabel)
-                    Spacer()
-                    Text(appState.universalPassTier.displayName + (appState.universalPassEpic ? " + Epic" : ""))
-                        .foregroundStyle(.secondary)
+                    Link("Universal's Calendar", destination: EpicUniverseAccess.availabilityURL)
+                        .type(16, .semibold).buttonStyle(TextButtonStyle(grow: 10)).padding(-10)
+                    Spacer(minLength: 8)
+                    if !wishes.isEmpty {
+                        // Required by Parky's API terms on any screen showing its data
+                        Link(EpicAvailability.attributionText, destination: EpicAvailability.attributionURL)
+                            .type(13.5, .semibold).buttonStyle(TextButtonStyle(grow: 10)).padding(-10)
+                    }
                 }
-                .font(.subheadline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             }
-            ForEach(guests.filter(\.hasUniversalPass)) { guest in
-                GuestPassRow(guest: guest)
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    private func watchRow(_ w: EpicWish, status: EpicAvailability.Status) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(EpicDay.spoken(w.day)).type(17, .semibold)
+                Text(w.memberNames.formatted(.list(type: .and))).type(14).foregroundStyle(.secondary)
+                Text(status.label).type(14, .semibold).foregroundStyle(status == .open ? Theme.gain : .secondary)
             }
-            HStack {
-                TextField("Add a pass member (e.g. \(appState.raterTwoLabel))", text: $newMemberName)
-                Button("Add") { addMember() }
-                    .disabled(newMemberName.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            Button("I Booked It") { service.book(w) }
+                .buttonStyle(SmallButtonStyle(isGold: status == .open))
+        }
+    }
+
+    // MARK: Passes and blocked dates
+
+    private func myPassSection(today: String) -> some View {
+        let tier = appState.universalPassTier
+        let hasEpic = appState.universalPassEpic
+        return Section {
+            NavigationLink(value: AppRoute.pass(.universal, holder: PassHolders.me)) {
+                CardRow(title: appState.raterOneLabel,
+                        detail: tier == .none ? "No Universal pass set" : "\(tier.displayName) \(hasEpic ? "with" : "without") Epic Universe") {
+                    Text("Your Pass").type(16, .semibold).foregroundStyle(Theme.accentText)
+                }
             }
-            .saveFailureAlert($saveFailure)
+            if hasEpic && tier != .none { BlockedDates(tier: tier, today: today) }
         } header: {
-            Text("Pass Members")
-        } footer: {
-            Text("\(appState.raterOneLabel)'s pass is set in Annual Passes. Other members are party guests with a Universal pass.")
+            PageSection("Passes and blocked dates").foregroundStyle(.primary).textCase(nil)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    private var addMemberSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    TextField("Add a pass member", text: $newMemberName)
+                        .textInputAutocapitalization(.words)
+                        .submitLabel(.done)
+                        .onSubmit { addMember() }
+                        .fieldBox()
+                    Button("Add") { addMember() }
+                        .buttonStyle(.smallGold)
+                        .disabled(newMemberName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                SmallPrint("Blocked dates are from Universal's calendar, checked December 2026, through December 2027. Universal can change them, so check its calendar before you book.")
+                Link("Universal's Calendar", destination: EpicUniverseAccess.availabilityURL)
+                    .type(16, .semibold).buttonStyle(TextButtonStyle(grow: 10)).padding(-10)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6).onPage()
         }
     }
 
@@ -230,28 +225,87 @@ struct EpicReservationsView: View {
     }
 }
 
-/// A party guest's Universal tier and Epic add-on, edited in place.
-private struct GuestPassRow: View {
+/// A party guest's Universal tier and Epic add-on, edited in place, and the dates it's blocked.
+private struct GuestPassRows: View {
     @Bindable var guest: Guest
+    let today: String
+    @Environment(\.modelContext) private var context
+
+    private var tier: UniversalPassTier { UniversalPassTier(rawValue: guest.universalPassTier) ?? .none }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker(guest.name, selection: Binding(
-                get: { UniversalPassTier(rawValue: guest.universalPassTier) ?? .none },
-                set: { guest.universalPassTier = $0.rawValue }
-            )) {
-                ForEach(UniversalPassTier.pickerOptions(current: UniversalPassTier(rawValue: guest.universalPassTier) ?? .none),
-                        id: \.self) { tier in
-                    Text(tier.displayName).tag(tier)
+        HStack {
+            Text(guest.name).type(17, .semibold)
+            Spacer(minLength: 8)
+            Menu {
+                Picker("\(guest.name)'s pass", selection: Binding(get: { tier }, set: { new in
+                    guest.universalPassTier = new.rawValue
+                    save()
+                })) {
+                    ForEach(UniversalPassTier.pickerOptions(current: tier), id: \.self) { Text($0.displayName).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(tier.displayName).type(16, .semibold)
+                    Image(systemName: "chevron.down").type(12, .bold)
+                }
+                .foregroundStyle(Theme.accentText)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("\(guest.name)'s pass")
+            .accessibilityValue(tier.displayName)
+        }
+        Toggle("Includes Epic Universe", isOn: Binding(get: { guest.hasEpicUniverse }, set: { new in
+            guest.hasEpicUniverse = new
+            save()
+        }))
+        .type(17)
+        .tint(Theme.gain)
+        .frame(minHeight: 44)
+        if guest.hasEpicUniverse && tier != .none { BlockedDates(tier: tier, today: today) }
+    }
+
+    private func save() { context.saveOrReport("\(guest.name)'s pass") }
+}
+
+private struct BlockedDates: View {
+    let tier: UniversalPassTier
+    let today: String
+
+    var body: some View {
+        let ranges = EpicBlockouts.upcoming(for: tier, from: today)
+        HStack(alignment: .top, spacing: 8) {
+            if ranges.isEmpty {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.gain)
+                Text("No blocked dates")
+            } else {
+                Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(Theme.loss)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Blocked")
+                    ForEach(ranges, id: \.start) { Text(text($0)) }
                 }
             }
-            Toggle("Includes Epic Universe", isOn: $guest.hasEpicUniverse)
-                .font(.subheadline)
         }
+        .type(16)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "March 15 to 27", "March 15 to April 3", with the year when it isn't this one
+    private func text(_ range: EpicBlockouts.Range) -> String {
+        guard let start = EpicDay.date(range.start), let end = EpicDay.date(range.end) else { return "" }
+        var style = Date.FormatStyle.dateTime.month(.wide).day()
+        style.timeZone = EpicDay.timeZone
+        let year = range.end.prefix(4) == today.prefix(4) ? "" : ", \(range.end.prefix(4))"
+        if range.start == range.end { return start.formatted(style) + year }
+        let isSameMonth = range.start.prefix(7) == range.end.prefix(7)
+        let last = isSameMonth ? "\(Int(range.end.suffix(2)) ?? 0)" : end.formatted(style)
+        return "\(start.formatted(style)) to \(last)\(year)"
     }
 }
 
-/// Add or edit one reservation: the day, who's going, a note, and live warnings.
+/// Add or edit one visit, or pick a date to watch: the day, who's going, a note, and live warnings.
 struct EpicReservationSheet: View {
     let members: [EpicPassMember]
     let existing: EpicReservation?
@@ -264,81 +318,84 @@ struct EpicReservationSheet: View {
     @State private var selected: Set<String> = []
     @State private var note = ""
 
-    private var today: String { EpicDay.key(.now) }
     private var epicMembers: [EpicPassMember] { members.filter(\.hasEpic) }
     private var chosen: [EpicPassMember] { epicMembers.filter { selected.contains($0.key) } }
     private var issues: [EpicReservationRules.Issue] {
         EpicReservationRules.issues(day: EpicDay.key(date), members: chosen,
                                     reservations: EpicReservationService.shared.reservations,
-                                    today: today, editing: existing?.id)
+                                    today: EpicDay.key(.now), editing: existing?.id)
     }
     private var earliest: Date {
         max(Calendar.current.startOfDay(for: .now), EpicDay.date(EpicBlockouts.firstPassDay) ?? .now)
     }
+    private var title: String { isWatch ? "Watch a Date" : existing == nil ? "Log a Visit" : "Edit Visit" }
+    private var button: String { isWatch ? "Watch This Date" : existing == nil ? "Save Visit" : "Save Changes" }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    DatePicker("Visit Day", selection: $date, in: earliest..., displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                }
-                Section("Who's Going") {
-                    ForEach(epicMembers) { m in
-                        Toggle(isOn: Binding(
-                            get: { selected.contains(m.key) },
-                            set: { if $0 { selected.insert(m.key) } else { selected.remove(m.key) } }
-                        )) {
-                            VStack(alignment: .leading) {
-                                Text(m.name)
-                                Text(m.tier.displayName).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+        SheetPage(title: title, subtitle: isWatch ? "Get an alert when it opens" : "One you've booked in the Universal app", spacing: 14) {
+            DatePicker("Visit day", selection: $date, in: earliest..., displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .tint(Theme.accent)
+                .cardStyle(padding: 10)
+            PageSection("Who's going?")
+            WrappingRow(spacing: 8) {
+                ForEach(epicMembers) { m in
+                    let isOn = selected.contains(m.key)
+                    ChoiceChip(title: m.name, isSelected: isOn) {
+                        if isOn { selected.remove(m.key) } else { selected.insert(m.key) }
                     }
-                }
-                if !issues.isEmpty {
-                    // (also shown when watching — a blocked or full-up day isn't worth waiting on)
-                    Section {
-                        ForEach(issues, id: \.message) { issue in
-                            Label(issue.message, systemImage: "exclamationmark.triangle.fill")
-                                .font(.subheadline).foregroundStyle(.orange)
-                        }
-                    }
-                }
-                if !isWatch {
-                    Section("Note") {
-                        TextField("Optional (e.g. early entry, confirmation #)", text: $note)
-                    }
+                    .accessibilityHint(m.tier.displayName)
                 }
             }
-            .navigationTitle(isWatch ? "Watch for a Date" : (existing == nil ? "Log Reservation" : "Reservation"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        var r = existing ?? EpicReservation(day: "", memberKeys: [], memberNames: [])
-                        r.day = EpicDay.key(date)
-                        r.memberKeys = chosen.map(\.key)
-                        r.memberNames = chosen.map(\.name)
-                        r.note = note.trimmingCharacters(in: .whitespaces)
-                        onSave(r)
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(chosen.isEmpty)
-                }
+            // Also shown when watching: a blocked or full-up day isn't worth waiting on
+            ForEach(issues, id: \.message) { issue in
+                EpicWarning(text: issue.message)
             }
-            .onAppear {
-                if let existing {
-                    date = EpicDay.date(existing.day) ?? date
-                    selected = Set(existing.memberKeys)
-                    note = existing.note
-                } else {
-                    if date < earliest { date = earliest }
-                    selected = Set(epicMembers.map(\.key))
-                }
+            if !isWatch {
+                TextField("Note, like a confirmation number", text: $note).fieldBox()
+            }
+        } footer: {
+            Button(button) { save() }
+                .buttonStyle(.wideGold)
+                .disabled(chosen.isEmpty)
+        }
+        .presentationDetents([.fraction(0.82), .large])
+        .onAppear {
+            if let existing {
+                date = EpicDay.date(existing.day) ?? date
+                selected = Set(existing.memberKeys)
+                note = existing.note
+            } else {
+                if date < earliest { date = earliest }
+                selected = Set(epicMembers.map(\.key))
             }
         }
+    }
+
+    private func save() {
+        var r = existing ?? EpicReservation(day: "", memberKeys: [], memberNames: [])
+        r.day = EpicDay.key(date)
+        r.memberKeys = chosen.map(\.key)
+        r.memberNames = chosen.map(\.name)
+        r.note = note.trimmingCharacters(in: .whitespaces)
+        onSave(r)
+        dismiss()
+    }
+}
+
+private struct EpicWarning: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.accent)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .type(15)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.gold.opacity(0.22), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }

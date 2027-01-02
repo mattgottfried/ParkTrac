@@ -277,74 +277,60 @@ struct StackUnlessEmbedded<Content: View>: View {
 // MARK: - Resort Picker Sheet
 
 private struct ResortPickerSheet: View {
-    @ScaledMetric(relativeTo: .largeTitle) private var resortIconSize: CGFloat = 36
     let appState: AppState
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 24) {
-            Text("Choose Resort")
-                .font(.title2.weight(.bold))
-                .padding(.top, 8)
-
-            HStack(spacing: 16) {
-                ForEach(ParkGroup.allCases) { resort in
-                    resortCard(resort)
+        SheetPage(title: "Choose Resort", subtitle: "The whole app switches with it", spacing: 12) {
+            ForEach(ParkGroup.allCases) { resort in
+                let isSelected = appState.selectedResort == resort
+                Button {
+                    DeepLinkRouter.shared.enter(resort, appState: appState)
+                    dismiss()
+                } label: {
+                    ResortChoice(resort: resort, isOn: isSelected, symbol: isSelected ? "checkmark.circle.fill" : "circle", symbolSize: 25)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(resort.rawValue)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
-            .padding(.horizontal)
-
-            Spacer()
         }
-        .padding(.top, 8)
-    }
-
-    private func resortCard(_ resort: ParkGroup) -> some View {
-        let isSelected = appState.selectedResort == resort
-        return Button {
-            DeepLinkRouter.shared.enter(resort, appState: appState)
-            dismiss()
-        } label: {
-            VStack(spacing: 12) {
-                Image(systemName: resort.systemImage)
-                    .font(.system(size: resortIconSize))
-                    .foregroundStyle(isSelected ? Color.white : resort.theme.primaryColor)
-
-                Text(resort.rawValue)
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(isSelected ? Color.white : Color.primary)
-
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.white.opacity(0.9))
-                } else {
-                    Image(systemName: "circle")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(
-                isSelected
-                    ? resort.theme.primaryColor
-                    : resort.theme.primaryColor.opacity(0.08),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? resort.theme.primaryColor : resort.theme.primaryColor.opacity(0.2),
-                        lineWidth: 2
-                    )
-            )
-        }
-        .buttonStyle(.plain)
     }
 }
 
+/// One resort as a large row, outlined in gold when it's the one
+private struct ResortChoice: View {
+    let resort: ParkGroup
+    var detail: String?
+    let isOn: Bool
+    let symbol: String
+    var symbolSize: CGFloat = 15
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: resort.systemImage)
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(isOn ? WaitsPalette.onGold : Theme.accentText)
+                .frame(width: 54, height: 54)
+                .background(isOn ? Theme.gold : Theme.accentText.opacity(0.13), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(resort.rawValue).type(21, .bold, .serif).multilineTextAlignment(.leading)
+                if let detail { Text(detail).type(15, .semibold).foregroundStyle(Theme.accentText) }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: symbol)
+                .font(.system(size: symbolSize, weight: .bold))
+                .foregroundStyle(isOn ? AnyShapeStyle(Theme.accentText) : AnyShapeStyle(.tertiary))
+        }
+        .padding(2)
+        .frame(minHeight: 60)
+        .cardStyle()
+        .overlay {
+            if isOn { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.gold, lineWidth: 3) }
+        }
+        .contentShape(Rectangle())
+    }
+}
 
 // MARK: - Launch resort picker
 
@@ -389,57 +375,26 @@ private struct LaunchResortView: View {
     let isLoading: Bool
     let onDone: () -> Void
 
-    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 34
     @State private var suggested: ParkGroup = .disney
     @State private var isNearby = false
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [suggested.theme.primaryColor.opacity(0.95), suggested.theme.primaryColor.opacity(0.65)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .animation(.easeInOut, value: suggested)
-
-            VStack(spacing: 22) {
-                Spacer(minLength: 12)
-                VStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: iconSize, weight: .bold))
-                    Text("ThrillTrack")
-                        .font(.largeTitle.weight(.heavy))
-                    Text("Where are you headed?")
-                        .font(.title3.weight(.medium))
-                        .opacity(0.9)
-                    if let countdown = TripService.shared.countdownText {
-                        Label(countdown, systemImage: "airplane")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 5)
-                            .background(.white.opacity(0.18), in: Capsule())
-                            .padding(.top, 4)
-                    }
+        GeometryReader { screen in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Spacer(minLength: 0).frame(maxHeight: screen.size.height * 0.16)
+                    heading.padding(.bottom, 14)
+                    ForEach(ParkGroup.allCases) { choice($0) }
+                    Spacer(minLength: 24)
+                    loading
                 }
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-
-                HStack(spacing: 12) {
-                    ForEach(ParkGroup.allCases) { resort in
-                        card(resort)
-                    }
-                }
-                .padding(.horizontal)
-
-                Spacer()
-
-                HStack(spacing: 8) {
-                    if isLoading { ThinkingOrb(size: 12) }
-                    Text(isLoading ? "Loading wait times…" : "Wait times ready")
-                        .font(.footnote.weight(.medium))
-                }
-                .foregroundStyle(.white.opacity(0.9))
-                .padding(.bottom, 8)
+                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.vertical, 10)
+                .frame(minHeight: screen.size.height, alignment: .top)
             }
-            .padding(.vertical)
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .background(Theme.canvas.ignoresSafeArea())
         .onAppear {
             let location = LaunchResort.lastLocation
             suggested = LaunchResort.suggested(last: appState.selectedResort, location: location)
@@ -452,34 +407,45 @@ private struct LaunchResortView: View {
         }
     }
 
-    private func card(_ resort: ParkGroup) -> some View {
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ThrillTrack").type(20, .bold, .serif).foregroundStyle(Theme.accentText)
+            Text("Where are you headed?").type(34, .bold, .serif).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let countdown = TripService.shared.countdownText {
+                HStack(spacing: 7) {
+                    Image(systemName: "suitcase.fill").foregroundStyle(Theme.accentText).accessibilityHidden(true)
+                    Text(countdown.replacingOccurrences(of: " · Day", with: ", day"))
+                }
+                .type(17)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var loading: some View {
+        HStack(spacing: 7) {
+            if isLoading {
+                ThinkingOrb(size: 14)
+            } else {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.gain).accessibilityHidden(true)
+            }
+            Text(isLoading ? "Loading wait times" : "Wait times ready")
+        }
+        .type(15, .semibold)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func choice(_ resort: ParkGroup) -> some View {
         let highlighted = resort == suggested
+        let why = highlighted ? (isNearby ? "You're here" : "Last time") : nil
         return Button {
             if appState.selectedResort != resort { appState.selectedResort = resort }
             onDone()
         } label: {
-            VStack(spacing: 8) {
-                Image(systemName: resort.systemImage)
-                    .font(.system(size: iconSize))
-                    .foregroundStyle(resort.theme.primaryColor)
-                Text(resort.rawValue)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.primary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                Text(highlighted ? (isNearby ? "You're here" : "Last time") : " ")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(resort.theme.primaryColor)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .padding(.horizontal, 6)
-            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(highlighted ? Color.white : Color.clear, lineWidth: 3))
-            .shadow(color: .black.opacity(highlighted ? 0.25 : 0.12), radius: highlighted ? 8 : 4, y: 2)
-            .scaleEffect(highlighted ? 1.03 : 1)
+            ResortChoice(resort: resort, detail: why, isOn: highlighted, symbol: "chevron.right")
         }
         .buttonStyle(.plain)
         .accessibilityLabel(resort.rawValue + (highlighted ? (isNearby ? ", you're here" : ", last time") : ""))

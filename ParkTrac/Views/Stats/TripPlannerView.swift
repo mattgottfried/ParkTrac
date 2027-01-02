@@ -13,19 +13,30 @@ struct TripPlannerView: View {
     var body: some View {
         List {
             if let trip = trips.trip {
-                tripSections(trip)
+                hero(trip).onPage()
+                links(trip)
+                details(trip)
+                checklist(trip)
             } else {
-                ContentUnavailableView {
-                    Label("No Trip Planned", systemImage: "airplane")
-                } description: {
-                    Text("Add your trip for a countdown, a pre-trip checklist you both can tick off, and prices by day.")
-                } actions: {
-                    Button("Plan Orlando Trip") { startOrlandoTrip() }
-                        .buttonStyle(.borderedProminent)
-                }
+                EmptyStateCard(title: "No trip planned",
+                               detail: "Add your trip for a countdown, a checklist you can both tick off, and prices by day.",
+                               symbol: "airplane", action: (label: "Plan Orlando Trip", run: startOrlandoTrip))
+                    .onPage()
             }
         }
-        .navigationTitle("Trip Planner")
+        .cardList()
+        .scrollDismissesKeyboard(.interactively)
+        .pageTitle("Trip Planner") {
+            if trips.trip != nil {
+                Menu {
+                    Button("Delete Trip", systemImage: "trash", role: .destructive) { showDeleteConfirm = true }
+                } label: {
+                    RoundButtonLabel("ellipsis")
+                }
+                .accessibilityLabel("More")
+                .accessibilityIdentifier("tripMore")
+            }
+        }
         .confirmationDialog("Delete this trip?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("Delete Trip", role: .destructive) { trips.save(nil) }
         } message: {
@@ -33,92 +44,177 @@ struct TripPlannerView: View {
         }
     }
 
-    // MARK: Trip
+    // MARK: Countdown
 
-    @ViewBuilder
-    private func tripSections(_ trip: Trip) -> some View {
-        Section {
-            if let text = trips.countdownText {
-                Label(text, systemImage: "calendar.badge.clock")
-                    .font(.headline)
-            } else {
-                Label("Trip complete", systemImage: "checkmark.seal")
+    private func hero(_ trip: Trip) -> some View {
+        let status = TripCountdown.status(start: trip.startDate, end: trip.endDate)
+        return HeroPanel {
+            Text(trip.name).type(15, .semibold).foregroundStyle(Theme.gold)
+            switch status {
+            case .upcoming(let days) where days == 1:
+                big("Tomorrow", "")
+            case .upcoming(let days):
+                big("\(days) days", "to go")
+            case .during(let day, let total):
+                big("Day \(day)", "of \(total)")
+                ThinBar(fraction: Double(day) / Double(max(total, 1)), fill: Theme.gold, track: .white.opacity(0.2))
+            case .over:
+                big("Trip complete", "")
             }
-            TextField("Trip name", text: binding(\.name, trip))
-            DatePicker("Starts", selection: binding(\.startDate, trip), displayedComponents: .date)
-            DatePicker("Ends", selection: binding(\.endDate, trip), in: trip.startDate..., displayedComponents: .date)
-            DisclosureGroup("Resorts: \(NameList.format(trip.resorts.map(\.shortName)))") {
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func big(_ figure: String, _ rest: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(figure).type(42, .bold, .rounded).monospacedDigit()
+            if !rest.isEmpty { Text(rest).type(20).opacity(0.75) }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    // MARK: Pages
+
+    private func links(_ trip: Trip) -> some View {
+        Section {
+            NavigationLink { VacationCalendarView(trip: trip) } label: {
+                CardRow(symbol: "calendar", title: "Vacation Calendar", detail: "What's planned each day") { EmptyView() }
+            }
+            if !ParkyParks.parks(for: appState.selectedResort).isEmpty {
+                NavigationLink { PassPriceCalendarView(trip: trip) } label: {
+                    CardRow(symbol: "bolt.fill", title: "\(appState.selectedResort.returnPassNames.section) Prices",
+                            detail: "Each park, each day left") { EmptyView() }
+                }
+            }
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    // MARK: Details
+
+    private func details(_ trip: Trip) -> some View {
+        Section {
+            Text("Trip details").type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+                .listRowSeparator(.hidden, edges: .all)
+            HStack(spacing: 12) {
+                Text("Name").type(16)
+                TextField("Trip name", text: binding(\.name, trip))
+                    .type(16, .semibold)
+                    .foregroundStyle(Theme.accentText)
+                    .multilineTextAlignment(.trailing)
+                    .submitLabel(.done)
+            }
+            HStack(spacing: 8) {
+                Text("Dates").type(16)
+                Spacer(minLength: 4)
+                DatePick(label: "Starts", date: startDate(trip), text: dayText(trip.startDate))
+                Text("to").type(15).foregroundStyle(.secondary)
+                DatePick(label: "Ends", date: binding(\.endDate, trip), range: trip.startDate ... .distantFuture, text: dayText(trip.endDate))
+            }
+            WrappingRow {
                 ForEach(ParkGroup.allCases) { resort in
-                    Toggle(isOn: Binding(
-                        get: { trip.resorts.contains(resort) },
-                        set: { on in trips.update { $0.setResort(resort, included: on) } }
-                    )) {
-                        Label(resort.shortName, systemImage: resort.systemImage)
+                    let isOn = trip.resorts.contains(resort)
+                    ChoiceChip(title: resort.tabName, isSelected: isOn) {
+                        trips.update { $0.setResort(resort, included: !isOn) }
                     }
                     // A trip always has at least one resort
                     .disabled(trip.resorts == [resort])
                 }
             }
-            NavigationLink {
-                VacationCalendarView(trip: trip)
-            } label: {
-                Label("Vacation Calendar", systemImage: "calendar")
-            }
-            if !ParkyParks.parks(for: appState.selectedResort).isEmpty {
-                NavigationLink {
-                    PassPriceCalendarView(trip: trip)
-                } label: {
-                    Label("Lightning Lane & Express Prices", systemImage: "bolt.fill")
-                }
-            }
-        } header: {
-            Text("Trip")
+            .padding(.vertical, 4)
         }
+        .listRowBackground(Theme.card)
+    }
 
-        Section {
-            let done = trip.checklist.filter(\.isDone).count
-            if !trip.checklist.isEmpty {
-                ProgressView(value: Double(done), total: Double(trip.checklist.count)) {
-                    Text("\(done) of \(trip.checklist.count) done").font(.caption)
+    private func dayText(_ day: Date) -> String { day.formatted(.dateTime.month(.abbreviated).day()) }
+
+    /// Starting after the trip ends moves the end along
+    private func startDate(_ fallback: Trip) -> Binding<Date> {
+        Binding(
+            get: { (trips.trip ?? fallback).startDate },
+            set: { day in trips.update { $0.startDate = day; $0.endDate = max($0.endDate, day) } }
+        )
+    }
+
+    // MARK: Checklist
+
+    /// What's left first, then what's done
+    private func checklist(_ trip: Trip) -> some View {
+        let left = trip.checklist.filter { !$0.isDone }
+        let done = trip.checklist.filter(\.isDone)
+        return Section {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Before we go").type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if !trip.checklist.isEmpty {
+                    Text("\(done.count) of \(trip.checklist.count) done").type(15, .semibold).foregroundStyle(.secondary)
                 }
             }
-            ForEach(trip.checklist) { item in
-                Button {
-                    trips.update { t in
-                        if let i = t.checklist.firstIndex(where: { $0.id == item.id }) { t.checklist[i].isDone.toggle() }
-                    }
-                } label: {
-                    HStack {
-                        Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(item.isDone ? Color.green : Color.secondary)
-                        Text(item.title)
-                            .foregroundStyle(item.isDone ? Color.secondary : Color.primary)
-                            .strikethrough(item.isDone)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(item.isDone ? .isSelected : [])
-            }
-            .onDelete { offsets in trips.update { $0.checklist.remove(atOffsets: offsets) } }
-            .onMove { from, to in trips.update { $0.checklist.move(fromOffsets: from, toOffset: to) } }
-
-            HStack {
-                TextField("Add item", text: $newItem)
-                    .focused($addFocused)
-                    .submitLabel(.done)
-                    .onSubmit(addItem)
-                Button("Add", action: addItem)
-                    .disabled(newItem.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        } header: {
-            Text("Before We Go")
+            .listRowSeparator(.hidden, edges: .top)
+            ForEach(left) { checkRow($0) }
+                .onDelete { remove($0, from: left) }
+                .onMove { from, to in reorder(left, from, to) { $0 + done } }
+            addRow
+            ForEach(done) { checkRow($0) }
+                .onDelete { remove($0, from: done) }
+                .onMove { from, to in reorder(done, from, to) { left + $0 } }
         } footer: {
-            Text("Shared with your other devices on the same iCloud account. Swipe to delete.")
+            Text("Shared with your other devices on the same iCloud account. Swipe to delete, hold and drag to reorder.")
+                .type(13.5)
         }
+        .listRowBackground(Theme.card)
+    }
 
-        Section {
-            Button("Delete Trip", role: .destructive) { showDeleteConfirm = true }
+    private func checkRow(_ item: Trip.ChecklistItem) -> some View {
+        Button {
+            withAnimation {
+                trips.update { t in
+                    if let i = t.checklist.firstIndex(where: { $0.id == item.id }) { t.checklist[i].isDone.toggle() }
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                TickMark(isOn: item.isDone)
+                Text(item.title).type(16, .medium)
+                    .foregroundStyle(item.isDone ? Color.secondary : Color.primary)
+                    .strikethrough(item.isDone)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(item.isDone ? .isSelected : [])
+    }
+
+    private var addRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "plus").type(17, .bold).foregroundStyle(Theme.accentText).frame(width: 26).accessibilityHidden(true)
+            TextField("Add item", text: $newItem, prompt: Text("Add Something").foregroundStyle(Theme.accentText))
+                .type(16, .semibold)
+                .focused($addFocused)
+                .submitLabel(.done)
+                .onSubmit(addItem)
+            if !newItem.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button("Add", action: addItem).type(16, .semibold).buttonStyle(TextButtonStyle())
+            }
+        }
+        .frame(minHeight: 36)
+        .contentShape(Rectangle())
+        .onTapGesture { addFocused = true }
+    }
+
+    private func remove(_ offsets: IndexSet, from items: [Trip.ChecklistItem]) {
+        let ids = Set(offsets.map { items[$0].id })
+        trips.update { $0.checklist.removeAll { ids.contains($0.id) } }
+    }
+
+    private func reorder(_ items: [Trip.ChecklistItem], _ from: IndexSet, _ to: Int, whole: ([Trip.ChecklistItem]) -> [Trip.ChecklistItem]) {
+        var moved = items
+        moved.move(fromOffsets: from, toOffset: to)
+        trips.update { $0.checklist = whole(moved) }
     }
 
     private func binding<T>(_ keyPath: WritableKeyPath<Trip, T>, _ fallback: Trip) -> Binding<T> {

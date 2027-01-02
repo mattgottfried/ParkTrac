@@ -1,199 +1,135 @@
 import SwiftUI
 
-// MARK: - Park Hours Header Strip
+// MARK: - Park hours, two weeks
 
-/// Compact one-line hours display for the currently visible park.
-/// Shown above the park chips in ParkMapView.
-struct ParkHoursHeaderView: View {
-    let park: ParkEntity
-    let schedule: [ParkScheduleDay]
-    let theme: ParkTheme
-    /// Hours are shown in the park's time zone (matters when planning from another time zone)
-    var timeZone: TimeZone = .current
-    var isLoading = false
-
-    @State private var showSheet = false
-
-    private var timeFmt: DateFormatter { ParkTime.formatter("h:mm a", timeZone) }
-    private var isAwayTimeZone: Bool {
-        timeZone.secondsFromGMT() != TimeZone.current.secondsFromGMT()
-    }
-
-    /// Today's operating hours (non-extra, non-ticketed)
-    private var operating: ParkScheduleDay? {
-        schedule.first { $0.type == "OPERATING" || $0.type == nil }
-    }
-
-    /// Extra hours (early entry / after hours) for today
-    private var extraHours: [ParkScheduleDay] {
-        schedule.filter { $0.type == "EXTRA_HOURS" || $0.type == "TICKETED_EVENT" }
-    }
-
-    private func hoursText(_ day: ParkScheduleDay) -> String {
-        let open  = day.openingDate.map  { timeFmt.string(from: $0) } ?? "?"
-        let close = day.closingDate.map  { timeFmt.string(from: $0) } ?? "?"
-        return "\(open) – \(close)"
-    }
-
-    var body: some View {
-        Button { showSheet = true } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "clock")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.accentText)
-
-                if let op = operating {
-                    Text(hoursText(op))
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .fixedSize()
-                    if isAwayTimeZone {
-                        Text("park time")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text(isLoading ? "Getting today's hours…" : "Hours unavailable")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                ForEach(extraHours) { extra in
-                    Text("·")
-                        .foregroundStyle(.secondary)
-                    Text(hoursText(extra))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(theme.accentColor)
-                    Text(extra.eventName ?? (extra.isExtraHours ? "Early/Late Entry" : "Ticketed Event"))
-                        .font(.caption2)
-                        .foregroundStyle(theme.accentColor.opacity(0.8))
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-                Image(systemName: "calendar")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(minHeight: 28)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showSheet) {
-            ParkHoursSheet(park: park, schedule: schedule, theme: theme, timeZone: timeZone)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
-    }
-}
-
-// MARK: - 14-Day Schedule Sheet
-
+/// Today's hours large, then the next 13 days. Early entry that's the same every day is said once.
 struct ParkHoursSheet: View {
     let park: ParkEntity
     let schedule: [ParkScheduleDay]
-    let theme: ParkTheme
     var timeZone: TimeZone = .current
 
-    @Environment(\.dismiss) private var dismiss
+    /// An early entry, late night or ticketed event
+    private struct Extra: Hashable {
+        let name: String
+        let hours: String
+    }
 
-    private var dateFmt: DateFormatter { ParkTime.formatter("EEE, MMM d", timeZone) }
-    private var timeFmt: DateFormatter { ParkTime.formatter("h:mm a", timeZone) }
-
-    /// Group schedule by date string, show only next 14 days
-    private var groupedDays: [(date: String, days: [ParkScheduleDay])] {
-        let today = Calendar.current.startOfDay(for: .now)
-        let cutoff = Calendar.current.date(byAdding: .day, value: 14, to: today)!
-
-        // Parse only days within window
-        var byDate: [String: [ParkScheduleDay]] = [:]
-        for day in schedule {
-            guard let open = day.openingDate, open >= today, open <= cutoff else { continue }
-            byDate[day.date, default: []].append(day)
-        }
-        return byDate.keys.sorted().map { key in (date: key, days: byDate[key]!) }
+    private struct Day: Identifiable {
+        /// "yyyy-MM-dd"
+        let id: String
+        let name: String
+        let hours: String?
+        var extras: [Extra]
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(groupedDays, id: \.date) { group in
-                    Section(headerDate(group.date)) {
-                        ForEach(group.days) { day in
-                            HStack {
-                                Label(typeLabel(day), systemImage: typeIcon(day))
-                                    .font(.subheadline)
-                                    .foregroundStyle(typeColor(day, theme: theme))
-                                Spacer()
-                                Text(hoursText(day))
-                                    .font(.subheadline.weight(.medium))
-                            }
+        let todayKey = WaitTimesViewModel.dayString(.now, in: timeZone)
+        let all = days(from: todayKey)
+        let always = all.count > 1 ? Set(all.dropFirst().reduce(Set(all[0].extras)) { $0.intersection($1.extras) }) : []
+        let today = all.first { $0.id == todayKey }
+        let later = all.filter { $0.id != todayKey }
+        SheetPage(title: "Park Hours", subtitle: "\(ParkLine.name(park.name)), the next two weeks", spacing: 14) {
+            if all.isEmpty {
+                EmptyStateCard(title: "No hours yet", detail: "This park's hours haven't been posted, or couldn't be loaded.", symbol: "calendar.badge.exclamationmark")
+            } else {
+                todayCard(today, always: always)
+                if !later.isEmpty {
+                    VStack(spacing: 8) {
+                        ForEach(later) { day in
+                            if day.id != later.first?.id { RowDivider() }
+                            row(day, always: always)
                         }
                     }
+                    .cardStyle()
                 }
-                if groupedDays.isEmpty {
-                    ContentUnavailableView(
-                        "No schedule data",
-                        systemImage: "calendar.badge.exclamationmark",
-                        description: Text("Schedule data is not yet available for this park.")
-                    )
-                }
-            }
-            .navigationTitle(park.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                if timeZone.secondsFromGMT() != TimeZone.current.secondsFromGMT() { SmallPrint("These are the park's local times.") }
             }
         }
+        .presentationDetents([.large])
     }
 
-    /// Reads "YYYY-MM-DD"
-    private static let dayParser: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
-    private func headerDate(_ dateStr: String) -> String {
-        guard let d = Self.dayParser.date(from: String(dateStr.prefix(10))) else { return dateStr }
-
-        if Calendar.current.isDateInToday(d) { return "Today" }
-        if Calendar.current.isDateInTomorrow(d) { return "Tomorrow" }
-        return dateFmt.string(from: d)
+    private func todayCard(_ today: Day?, always: Set<Extra>) -> some View {
+        let extras = today?.extras ?? []
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Today").type(15, .semibold).foregroundStyle(.secondary)
+            Text(today?.hours ?? "No hours posted").type(30, .bold, .rounded).lineLimit(1).minimumScaleFactor(0.6)
+            ForEach(extras, id: \.self) { extra in
+                Text("\(extra.name) \(extra.hours)" + (always.contains(extra) ? ", every day" : "")).type(15).foregroundStyle(Theme.accentText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .accessibilityElement(children: .combine)
     }
 
-    private func hoursText(_ day: ParkScheduleDay) -> String {
-        let open  = day.openingDate.map  { timeFmt.string(from: $0) } ?? "–"
-        let close = day.closingDate.map  { timeFmt.string(from: $0) } ?? "–"
-        return "\(open) – \(close)"
+    private func row(_ day: Day, always: Set<Extra>) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(day.name).type(16)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(day.hours ?? "No hours posted").type(16, .bold, .rounded)
+                ForEach(day.extras.filter { !always.contains($0) }, id: \.self) { extra in
+                    Text("\(extra.name), \(extra.hours)").type(13.5).foregroundStyle(Theme.accentText)
+                }
+            }
+            .multilineTextAlignment(.trailing)
+        }
+        .frame(minHeight: 25)
+        .accessibilityElement(children: .combine)
     }
 
-    private func typeLabel(_ day: ParkScheduleDay) -> String {
-        switch day.type {
-        case "EXTRA_HOURS":    return day.eventName ?? "Early/Late Entry"
-        case "TICKETED_EVENT": return day.eventName ?? "Ticketed Event"
-        default:               return "Park Hours"
+    // MARK: Working it out
+
+    private func days(from todayKey: String) -> [Day] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let now = Date.now
+        let tomorrowKey = calendar.date(byAdding: .day, value: 1, to: now).map { WaitTimesViewModel.dayString($0, in: timeZone) }
+        let endKey = calendar.date(byAdding: .day, value: 14, to: now).map { WaitTimesViewModel.dayString($0, in: timeZone) } ?? todayKey
+        var byDate: [String: [ParkScheduleDay]] = [:]
+        for entry in schedule where entry.openingDate != nil {
+            let key = String(entry.date.prefix(10))
+            if key >= todayKey, key < endKey { byDate[key, default: []].append(entry) }
+        }
+        return byDate.keys.sorted().map { key in
+            let entries = (byDate[key] ?? []).sorted { ($0.openingDate ?? .distantPast) < ($1.openingDate ?? .distantPast) }
+            let regular = entries.filter { !$0.isExtraHours && !$0.isTicketedEvent }
+            let opens = regular.first?.openingDate
+            var hours: [String] = []
+            for entry in regular {
+                let text = range(entry, calendar)
+                if !hours.contains(text) { hours.append(text) }
+            }
+            let extras = entries.filter { $0.isExtraHours || $0.isTicketedEvent }.map { entry in
+                Extra(name: name(entry, regularOpen: opens), hours: range(entry, calendar))
+            }
+            return Day(id: key, name: key == todayKey ? "Today" : key == tomorrowKey ? "Tomorrow" : dayName(key, calendar),
+                       hours: hours.isEmpty ? nil : hours.joined(separator: ", "), extras: extras)
         }
     }
 
-    private func typeIcon(_ day: ParkScheduleDay) -> String {
-        switch day.type {
-        case "EXTRA_HOURS":    return "star.fill"
-        case "TICKETED_EVENT": return "ticket.fill"
-        default:               return "clock.fill"
-        }
+    private func name(_ entry: ParkScheduleDay, regularOpen: Date?) -> String {
+        if let name = entry.eventName { return name }
+        if entry.isTicketedEvent { return "Ticketed Event" }
+        guard let regularOpen, let open = entry.openingDate else { return "Extra hours" }
+        return open < regularOpen ? "Early Entry" : "Extended Evening"
     }
 
-    private func typeColor(_ day: ParkScheduleDay, theme: ParkTheme) -> Color {
-        switch day.type {
-        case "EXTRA_HOURS", "TICKETED_EVENT": return theme.accentColor
-        default: return .primary
-        }
+    /// "9 AM to 11 PM", "8:30 to 9 AM"
+    private func range(_ entry: ParkScheduleDay, _ calendar: Calendar) -> String {
+        guard let open = entry.openingDate else { return "" }
+        var from = ParkLine.clock(open, timeZone)
+        guard let close = entry.closingDate else { return "from \(from)" }
+        let isSameHalf = (calendar.component(.hour, from: open) < 12) == (calendar.component(.hour, from: close) < 12)
+        if isSameHalf, close.timeIntervalSince(open) < 12 * 3600, let space = from.lastIndex(where: \.isWhitespace) { from = String(from[..<space]) }
+        return "\(from) to \(ParkLine.clock(close, timeZone))"
+    }
+
+    /// "Mon, Jan 4"
+    private func dayName(_ key: String, _ calendar: Calendar) -> String {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let noon = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)) else { return key }
+        return ParkTime.formatter("EEE, MMM d", timeZone).string(from: noon)
     }
 }
 

@@ -62,7 +62,7 @@ struct PassDetailView: View {
             RenewPassSheet(resortLabel: resort.shortName, tierOptions: PassEditor.tiers(resort, current: details.tierRaw).filter { $0 != "None" },
                            tierLabel: { PassDetails.tierName($0, resort: resort) }, currentTierRaw: details.tierRaw, oldCost: details.cost,
                            oldExpiry: details.expiry, epicChoice: resort == .universal ? details.epic : nil, isUpgrade: change == .upgrade,
-                           upgradeRestartsYear: resort == .universal) { cost, expiry, tier, epic in
+                           upgradeRestartsYear: resort == .universal, holderName: name) { cost, expiry, tier, epic in
                 try editor.renew(cost: cost, expiry: expiry, tierRaw: tier, epic: epic, book: store.book, name: name, in: context)
             }
         }

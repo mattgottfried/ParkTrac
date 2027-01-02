@@ -33,6 +33,7 @@ struct AddPlanItemView: View {
     private var isFutureDay: Bool { !Calendar.current.isDateInToday(planDate) }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.modelContext) private var context
     @Environment(WaitTimesViewModel.self) private var waitTimesVM
     @Environment(AppState.self) private var appState
@@ -44,21 +45,11 @@ struct AddPlanItemView: View {
 
         var icon: String {
             switch self {
-            case .ride: return "figure.jumprope"
+            case .ride: return "star.fill"
             case .show: return "theatermasks.fill"
             case .dining: return "fork.knife"
             case .ll: return "bolt.fill"
             case .note: return "note.text"
-            }
-        }
-
-        var color: Color {
-            switch self {
-            case .ride: return .blue
-            case .show: return .purple
-            case .dining: return .orange
-            case .ll: return .yellow
-            case .note: return .gray
             }
         }
     }
@@ -85,6 +76,7 @@ struct AddPlanItemView: View {
     @State private var notes = ""
     @State private var showLocationPicker = false
     @State private var saveFailure: SaveFailure?
+    @FocusState private var isSearching: Bool
 
     init(resort: String, prefillRide: DisplayRide? = nil, prefillPark: String = "", prefillShow: DisplayShow? = nil,
          day: Date? = nil) {
@@ -171,42 +163,104 @@ struct AddPlanItemView: View {
     // MARK: Body
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !compact { kindPicker }
-                    switch kind {
-                    case .ride: rideSection
-                    case .show: showSection
-                    case .ll: lightningLaneSection
-                    case .dining: diningSection
-                    case .note: noteSection
-                    }
-                    if kind != .note { notesField }
+        // The biggest text leaves no room to pin the choices, so they scroll with the rest
+        let pinsDetails = !typeSize.isAccessibilitySize
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if !compact { kindPicker }
+                switch kind {
+                case .ride: picked { rideHeader($0) } otherwise: { ridePicker(multiple: true) }
+                case .ll:   picked { rideHeader($0) } otherwise: { ridePicker(multiple: false) }
+                case .show: showSection
+                case .dining: diningSection
+                case .note: noteSection
                 }
-                .padding()
+                if !pinsDetails { details }
             }
-            .background(Color(.systemGroupedBackground))
-            .safeAreaInset(edge: .bottom) { addButton }
-            .navigationTitle(kind == .ll ? "Log \(passName)" : (isFutureDay ? "Add to \(FutureDay.title(planDate))" : "Add to My Day"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-            .task(id: selectedRideIds) { await computeBest() }
-            .saveFailureAlert($saveFailure)
-            .sheet(isPresented: $showLocationPicker) {
-                let alwaysTrue = Binding<Bool>(get: { true }, set: { _ in })
-                LocationPickerView(resort: resort, category: "Food", selectedPark: $diningPark,
-                                   selectedLocation: $diningTitle, isAPEligible: alwaysTrue)
-                    .presentationDetents([.large])
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            SheetHeader(title: isFutureDay ? "Add to \(FutureDay.title(planDate))" : "Add to My Day", subtitle: DayWords.longDay(planDate)) { dismiss() }
+                .padding(.horizontal, 20)
+                .padding(.top, 24)
+                .padding(.bottom, 8)
+                .background(Theme.canvas)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomPanel(showsDetails: pinsDetails && !isSearching) }
+        .background(Theme.canvas.ignoresSafeArea())
+        .task(id: selectedRideIds) { await computeBest() }
+        .saveFailureAlert($saveFailure)
+        .sheet(isPresented: $showLocationPicker) {
+            let alwaysTrue = Binding<Bool>(get: { true }, set: { _ in })
+            LocationPickerView(resort: resort, category: "Food", selectedPark: $diningPark,
+                               selectedLocation: $diningTitle, isAPEligible: alwaysTrue)
+                .presentationDetents([.large])
         }
         .presentationDetents(compact ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.canvas)
         .sensoryFeedback(.selection, trigger: selectedRideIds)
+    }
+
+    /// Opened from a ride, that ride; otherwise the list to pick from
+    @ViewBuilder
+    private func picked<Header: View, Picker: View>(@ViewBuilder _ header: (DisplayRide) -> Header, @ViewBuilder otherwise: () -> Picker) -> some View {
+        if compact, let first = selectedRides.first { header(first) } else { otherwise() }
+    }
+
+    /// When, the notes and the button, always in reach under the list
+    private func bottomPanel(showsDetails: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if showsDetails { details }
+            Button(addTitle, action: save).buttonStyle(.wideGold).disabled(!canAdd)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                .fill(Theme.canvas.shadow(.drop(color: .black.opacity(0.16), radius: 16, y: -4)))
+                .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        switch kind {
+        case .ride:
+            if !selectedRideIds.isEmpty {
+                whenChoices
+                notesField
+            }
+        case .show:
+            if let show = selectedShow {
+                showtimeChoices(show)
+                notesField
+            }
+        case .dining:
+            heading("When?")
+            timeLine("Reservation", $diningTime)
+            notesField
+        case .ll:
+            if !selectedRideIds.isEmpty { returnWindow }
+        case .note:
+            EmptyView()
+        }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+    }
+
+    private func timeLine(_ title: String, _ time: Binding<Date>) -> some View {
+        HStack {
+            Text(title).type(16)
+            Spacer(minLength: 8)
+            DatePick(label: title, date: time, parts: .hourAndMinute)
+        }
     }
 
     // MARK: Type
@@ -214,23 +268,25 @@ struct AddPlanItemView: View {
     private var kindPicker: some View {
         HStack(spacing: 8) {
             ForEach(Kind.allCases.filter { !($0 == .ll && (isFutureDay || !showsReturnTimeKind)) }) { k in
+                let isOn = kind == k
                 Button {
                     withAnimation(.spring(response: 0.25)) { switchKind(to: k) }
                 } label: {
                     VStack(spacing: 5) {
-                        Image(systemName: k.icon).font(.title3.weight(.semibold))
-                        Text(label(for: k)).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        Image(systemName: k.icon).font(.system(size: 18, weight: .semibold)).frame(height: 22)
+                            .foregroundStyle(isOn ? WaitsPalette.onGold : Theme.accentText)
+                        Text(label(for: k)).type(13, .semibold).lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(isOn ? WaitsPalette.onGold : Color.primary)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .foregroundStyle(kind == k ? Color.white : k.color)
-                    .background(kind == k ? k.color : k.color.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(maxWidth: .infinity, minHeight: 62)
+                    .background(isOn ? Theme.gold : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(kind == k ? .isSelected : [])
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func label(for k: Kind) -> String {
@@ -238,7 +294,7 @@ struct AddPlanItemView: View {
         case .ride: return "Ride"
         case .show: return "Show"
         case .dining: return "Dining"
-        case .ll: return group.returnPassNames.short
+        case .ll: return "Return"
         case .note: return "Note"
         }
     }
@@ -248,85 +304,73 @@ struct AddPlanItemView: View {
         if k != .ride && k != .ll { selectedRideIds = [] }
         if k != .show { selectedShowId = nil }
         if k == .ride && (when == .showtime) { when = .anytime }
+        search = ""
         kind = k
     }
 
     // MARK: Rides
 
-    @ViewBuilder
-    private var rideSection: some View {
-        if compact, let first = selectedRides.first {
-            rideHeader(first)
-        } else {
-            ridePicker(multiple: true)
-        }
-        if !selectedRideIds.isEmpty { whenCard }
-    }
-
     private func rideHeader(_ ride: DisplayRide) -> some View {
-        card {
-            HStack(spacing: 12) {
-                WaitTile(ride: ride, size: 52, numberSize: 20)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ride.name).font(.headline).fixedSize(horizontal: false, vertical: true)
-                    Text(parkName(ride.parkId)).font(.caption).foregroundStyle(.secondary)
-                    if plannedIds.contains(ride.id) {
-                        Text("Already in today's plan").font(.caption2).foregroundStyle(.orange)
-                    }
-                }
-                Spacer(minLength: 0)
-                Button("Change") { withAnimation { compact = false } }
-                    .font(.subheadline.weight(.medium))
+        HStack(spacing: 12) {
+            DayRideSquare(ride: ride, size: 52)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ride.name).type(17, .semibold).fixedSize(horizontal: false, vertical: true)
+                Text(ParkLine.name(parkName(ride.parkId))).type(14).foregroundStyle(.secondary)
+                if plannedIds.contains(ride.id) { Text("Already in today's plan").type(13).foregroundStyle(.orange) }
+                if waitTimesVM.parkyParkIds.contains(ride.parkId) { DayCredit().padding(.top, 2) }
             }
+            Spacer(minLength: 0)
+            Button("Change") { withAnimation { compact = false } }.type(16, .semibold).buttonStyle(TextButtonStyle())
         }
+        .cardStyle()
     }
 
     @ViewBuilder
     private func ridePicker(multiple: Bool) -> some View {
+        let planned = plannedIds
         searchField(prompt: "Search rides")
         ForEach(parks, id: \.id) { park in
             let list = rides(in: park)
             if !list.isEmpty {
-                card(park.name) {
+                VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        CardTitle(ParkLine.name(park.name))
+                        if waitTimesVM.parkyParkIds.contains(park.id) { DayCredit() }
+                    }
+                    .padding(.bottom, 4)
                     ForEach(list) { ride in
-                        rideRow(ride, multiple: multiple)
+                        if ride.id != list.first?.id { RowDivider(inset: 54) }
+                        rideRow(ride, multiple: multiple, isPlanned: planned.contains(ride.id))
                     }
                 }
+                .cardStyle()
             }
         }
     }
 
-    private func rideRow(_ ride: DisplayRide, multiple: Bool) -> some View {
+    private func rideRow(_ ride: DisplayRide, multiple: Bool, isPlanned: Bool) -> some View {
         let selected = selectedRideIds.contains(ride.id)
         return Button {
             withAnimation(.easeOut(duration: 0.15)) { toggle(ride.id, multiple: multiple) }
         } label: {
             HStack(spacing: 12) {
-                WaitTile(ride: ride, size: 40, numberSize: 16)
+                DayRideSquare(ride: ride)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(ride.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        Text(ride.name).type(15.5, .semibold).lineLimit(2).multilineTextAlignment(.leading)
                         if appState.wishList.contains(ride.id) {
-                            Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                            Image(systemName: "star.fill").type(13).foregroundStyle(Theme.accent).accessibilityLabel("Must-Do")
                         }
-                        if ride.isOperating, let group = ParkGroup(rawValue: resort), RideMetadata.hasSingleRider(name: ride.name, resort: group) {
-                            Image(systemName: "person.fill").font(.caption2).foregroundStyle(.blue)
+                        if ride.isOperating, RideMetadata.hasSingleRider(name: ride.name, resort: group) {
+                            Image(systemName: "person.fill").type(13).foregroundStyle(Theme.accentText).accessibilityLabel("Single rider line")
                         }
                     }
-                    if plannedIds.contains(ride.id) {
-                        Text("Already in today's plan").font(.caption2).foregroundStyle(.secondary)
-                    }
+                    if isPlanned { Text("Already in today's plan").type(13).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.6))
+                DayPickTick(isOn: selected)
             }
-            .padding(.vertical, 4)
+            .frame(minHeight: 50)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -344,26 +388,18 @@ struct AddPlanItemView: View {
         }
     }
 
-    /// When: Anytime · Now · Best ~8 PM · Pick a time
-    private var whenCard: some View {
-        card("When") {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    chip("Anytime", selected: when == .anytime) { when = .anytime }
-                    if !isFutureDay {
-                        chip("Now", selected: when == .now) { when = .now }
-                    }
-                    if !isFutureDay, let bestHour, let bestWait, selectedRideIds.count == 1 {
-                        chip("Best ~\(RainForecast.hourText(bestHour)) · ~\(bestWait)m", icon: "star.fill",
-                             selected: when == .best) { when = .best }
-                    }
-                    chip("Pick a time", icon: "clock", selected: when == .custom) { when = .custom }
-                }
-            }
-            if when == .custom {
-                DatePicker("Time", selection: $customTime, displayedComponents: .hourAndMinute)
+    /// When: Anytime, Now, Pick a Time, or the ride's best hour
+    @ViewBuilder private var whenChoices: some View {
+        heading("When?")
+        WrappingRow {
+            ChoiceChip(title: "Anytime", isSelected: when == .anytime) { when = .anytime }
+            if !isFutureDay { ChoiceChip(title: "Now", isSelected: when == .now) { when = .now } }
+            ChoiceChip(title: "Pick a Time", isSelected: when == .custom) { when = .custom }
+            if !isFutureDay, let bestHour, let bestWait, selectedRideIds.count == 1 {
+                ChoiceChip(title: "Best around \(RainForecast.hourText(bestHour)), \(bestWait) min wait", isSelected: when == .best) { when = .best }
             }
         }
+        if when == .custom { timeLine("Time", $customTime) }
     }
 
     @MainActor
@@ -399,154 +435,119 @@ struct AddPlanItemView: View {
     @ViewBuilder
     private var showSection: some View {
         if compact, let show = selectedShow {
-            card {
-                HStack(spacing: 12) {
-                    Image(systemName: "theatermasks.fill")
-                        .font(.title2)
-                        .foregroundStyle(.purple)
-                        .frame(width: 52, height: 52)
-                        .background(Color.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(show.name).font(.headline)
-                        Text(parkName(show.parkId)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Button("Change") { withAnimation { compact = false } }
-                        .font(.subheadline.weight(.medium))
+            HStack(spacing: 12) {
+                SoftIcon(symbol: "theatermasks.fill", size: 52)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(show.name).type(17, .semibold).fixedSize(horizontal: false, vertical: true)
+                    Text(ParkLine.name(parkName(show.parkId))).type(14).foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
+                Button("Change") { withAnimation { compact = false } }.type(16, .semibold).buttonStyle(TextButtonStyle())
             }
+            .cardStyle()
         } else {
             searchField(prompt: "Search shows")
             ForEach(parks, id: \.id) { park in
                 let list = shows(in: park)
                 if !list.isEmpty {
-                    card(park.name) {
-                        ForEach(list) { show in showRow(show) }
+                    VStack(alignment: .leading, spacing: 6) {
+                        CardTitle(ParkLine.name(park.name)).padding(.bottom, 4)
+                        ForEach(list) { show in
+                            if show.id != list.first?.id { RowDivider() }
+                            showRow(show)
+                        }
                     }
+                    .cardStyle()
                 }
             }
         }
-        if let show = selectedShow { showtimeCard(show) }
     }
 
     private func showRow(_ show: DisplayShow) -> some View {
         let selected = selectedShowId == show.id
+        let first = showtimes(for: show).first
         return Button {
             selectedShowId = show.id
-            showtime = showtimes(for: show).first
-            when = showtime != nil ? .showtime : .custom
+            showtime = first
+            when = first != nil ? .showtime : .custom
         } label: {
-            HStack {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(show.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                    Text(showtimes(for: show).first.map { "\(isFutureDay ? "First" : "Next"): \(timeText($0))" }
+                    Text(show.name).type(16, .semibold).multilineTextAlignment(.leading)
+                    Text(first.map { "\(isFutureDay ? "First" : "Next") at \(DayWords.time($0))" }
                          ?? (isFutureDay ? "No showtimes listed" : "No more showtimes today"))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .type(13.5).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.6))
+                DayPickTick(isOn: selected)
             }
-            .padding(.vertical, 4)
+            .frame(minHeight: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func showtimeCard(_ show: DisplayShow) -> some View {
-        let upcoming = showtimes(for: show)
-        return card("Showtime") {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(upcoming, id: \.self) { time in
-                        chip(timeText(time), selected: when == .showtime && showtime == time) {
-                            showtime = time
-                            when = .showtime
-                        }
-                    }
-                    chip("Pick a time", icon: "clock", selected: when == .custom) { when = .custom }
+    @ViewBuilder private func showtimeChoices(_ show: DisplayShow) -> some View {
+        heading("When?")
+        // A show can have a dozen times, so they go sideways
+        ChipRow {
+            ForEach(showtimes(for: show), id: \.self) { time in
+                ChoiceChip(title: DayWords.time(time), isSelected: when == .showtime && showtime == time) {
+                    showtime = time
+                    when = .showtime
                 }
             }
-            if when == .custom {
-                DatePicker("Time", selection: $customTime, displayedComponents: .hourAndMinute)
-            }
+            ChoiceChip(title: "Pick a Time", isSelected: when == .custom) { when = .custom }
         }
+        if when == .custom { timeLine("Time", $customTime) }
     }
 
-    // MARK: Lightning Lane
+    // MARK: Return time
 
-    @ViewBuilder
-    private var lightningLaneSection: some View {
-        if compact, let first = selectedRides.first {
-            rideHeader(first)
-        } else {
-            ridePicker(multiple: false)
+    @ViewBuilder private var returnWindow: some View {
+        heading("\(passName) return")
+        HStack(spacing: 12) {
+            Text("From").type(16)
+            DatePick(label: "From", date: $llStart, parts: .hourAndMinute)
+            Spacer(minLength: 0)
+            Text("To").type(16)
+            DatePick(label: "To", date: $llEnd, parts: .hourAndMinute)
         }
-        card("Return window") {
-            DatePicker("From", selection: $llStart, displayedComponents: .hourAndMinute)
-            DatePicker("To", selection: $llEnd, displayedComponents: .hourAndMinute)
-            Text("ThrillTrack adds it to My Day, starts a Live Activity and reminds you before it closes.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        SmallPrint("You get a reminder before it closes, and a countdown on your Lock Screen.")
     }
 
-    // MARK: Dining / Note
+    // MARK: Dining and notes
 
-    @ViewBuilder
     private var diningSection: some View {
-        Button {
-            showLocationPicker = true
-        } label: {
-            card("Restaurant") {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(diningTitle.isEmpty ? "Choose restaurant…" : diningTitle)
-                            .font(.subheadline)
-                            .foregroundStyle(diningTitle.isEmpty ? Color.secondary : Color.primary)
-                        if !diningPark.isEmpty {
-                            Text(diningPark).font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+        Button { showLocationPicker = true } label: {
+            CardRow(symbol: "fork.knife", title: diningTitle.isEmpty ? "Choose a Restaurant" : diningTitle,
+                    detail: ParkLine.name(diningPark)).cardStyle()
         }
         .buttonStyle(.plain)
-        card("Time") {
-            DatePicker("Reservation", selection: $diningTime, displayedComponents: .hourAndMinute)
-        }
     }
 
     private var noteSection: some View {
-        card {
-            TextField("Write a note…", text: $noteText, axis: .vertical)
-                .lineLimit(3...6)
-        }
+        TextField("Write a note", text: $noteText, axis: .vertical).lineLimit(3...6).padding(.vertical, 14).fieldBox()
     }
 
     private var notesField: some View {
-        card("Notes") {
-            TextField("Optional…", text: $notes, axis: .vertical)
-                .lineLimit(1...4)
-        }
+        TextField("Notes, optional", text: $notes, axis: .vertical).lineLimit(1...4).fieldBox()
     }
 
     // MARK: Add
+
+    private var plainAddTitle: String { isFutureDay ? "Add to This Day" : "Add to My Day" }
 
     private var addTitle: String {
         switch kind {
         case .ride:
             let n = selectedRideIds.count
-            return n > 1 ? "Add \(n) Rides to My Day" : "Add to My Day"
+            return n > 1 ? "Add \(n) Rides" : plainAddTitle
         case .ll:
-            return "Log \(passName) Return"
+            return "Add Return Time"
         default:
-            return "Add to My Day"
+            return plainAddTitle
         }
     }
 
@@ -558,23 +559,6 @@ struct AddPlanItemView: View {
         case .dining: return !diningTitle.trimmingCharacters(in: .whitespaces).isEmpty
         case .note: return !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
-    }
-
-    private var addButton: some View {
-        Button(action: save) {
-            Label(addTitle, systemImage: kind == .ll ? "bolt.fill" : "plus.circle.fill")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .foregroundStyle(kind == .ll ? Color.black : Color.white)
-                .background(canAdd ? kind.color : Color.gray.opacity(0.4),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(!canAdd)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        .background(.bar)
     }
 
     /// The time a ride or show is planned for (nil = anytime)
@@ -632,48 +616,20 @@ struct AddPlanItemView: View {
 
     // MARK: Pieces
 
-    private func card<Content: View>(_ title: String? = nil, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let title {
-                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            }
-            content()
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
     private func searchField(prompt: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(prompt, text: $search).autocorrectionDisabled()
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.accentText).accessibilityHidden(true)
+            TextField(prompt, text: $search).autocorrectionDisabled().focused($isSearching)
             if !search.isEmpty {
                 Button { search = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
+                .padding(.trailing, -12)
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func chip(_ title: String, icon: String? = nil, selected: Bool,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if let icon { Image(systemName: icon) }
-                Text(title)
-            }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .background(selected ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .fieldBox()
     }
 
     /// The show's times on the day being planned: today's upcoming ones, or on a future day
@@ -682,9 +638,5 @@ struct AddPlanItemView: View {
         let times = show.showtimes.compactMap(\.startDate)
         guard isFutureDay else { return AddPlanDefaults.upcomingShowtimes(times) }
         return times.compactMap { FutureDay.moving($0, to: planDate) }.sorted()
-    }
-
-    private func timeText(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
     }
 }

@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Shared wait-time badge color used by RideCardView.
-/// Keep thresholds in sync with `RidePinContent` (map pins, UIKit colors).
+/// What a filled wait tile is colored: green under 30, gold from 30, red from 60.
+/// Keep the limits in sync with `RidePinContent` (map pins), `WaitHue` and `WaitSquare`.
 func waitTimeColor(minutes: Int?, isOperating: Bool, status: String?) -> Color {
-    if status == "DOWN" { return Color(red: 1, green: 0.55, blue: 0) }
-    guard isOperating else { return .gray }
-    guard let m = minutes else { return .blue }
-    if m < 30 { return .green }
-    if m < 60 { return Color(red: 1, green: 0.75, blue: 0) }
-    return .red
+    if status == "DOWN" { return Color(rgb: 0xB85A12) }
+    guard isOperating, let minutes else { return .gray }
+    // The same by night: white figures wouldn't read on the lighter night green and red
+    if minutes < 30 { return Color(rgb: 0x147D54) }
+    return minutes < 60 ? Color(rgb: 0xB07818) : Color(rgb: 0xCC3D3D)
 }

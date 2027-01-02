@@ -101,7 +101,7 @@ final class PocketFlowTests: XCTestCase {
         driver.launch(link: "thrilltrack://tools/calendar")
         XCTAssertTrue(title(driver, "Activity Calendar").waitForExistence(timeout: 15))
         driver.app.open(URL(string: "thrilltrack://bucketlist")!)
-        XCTAssertTrue(title(driver, "Bucket List").waitForExistence(timeout: 15))
+        XCTAssertTrue(driver.app.staticTexts.matching(NSPredicate(format: "identifier == 'pageTitle' AND label == 'Bucket List'")).firstMatch.waitForExistence(timeout: 15))
         XCTAssertFalse(title(driver, "Activity Calendar").exists, "the tools are still on top")
         driver.app.open(URL(string: "thrilltrack://tools")!)
         XCTAssertTrue(title(driver, "Passholder Tools").waitForExistence(timeout: 15))

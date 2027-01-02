@@ -201,36 +201,22 @@ extension View {
     }
 }
 
-/// "Your plan wasn't saved · Try Again", for failures outside a form.
+/// "Your plan wasn't saved", with Try Again, for failures outside a form.
 struct UnsavedChangesBanner: View {
     private var center: SaveFailureCenter { .shared }
 
     var body: some View {
         if let failure = center.current {
-            HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.footnote.weight(.semibold))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(failure.title).font(.caption.weight(.semibold))
-                    Text(failure.message).font(.caption2)
+            NoticeRow(symbol: "exclamationmark.triangle.fill", tint: Theme.loss, title: failure.title, detail: failure.message) {
+                HStack(spacing: 4) {
+                    if failure.retry != nil {
+                        Button("Try Again") { center.retry() }.buttonStyle(.smallQuiet).fixedSize()
+                    }
+                    Button { center.dismiss() } label: { NoticeCross() }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss")
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if failure.retry != nil {
-                    Button("Try Again") { center.retry() }
-                        .font(.caption.weight(.semibold))
-                        .buttonStyle(.bordered)
-                        .tint(.white)
-                }
-                Button { center.dismiss() } label: { Image(systemName: "xmark") }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss")
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Color.red)
             .accessibilityElement(children: .contain)
         }
     }

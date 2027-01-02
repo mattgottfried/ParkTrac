@@ -235,7 +235,7 @@ enum EpicReservationRules {
             case .beforeOpening: return "Pass Member visits to Epic Universe start January 4, 2027."
             case .inPast: return "That date has already passed."
             case .noEpic(let name): return "\(name)'s pass doesn't include Epic Universe."
-            case .blockedOut(let name): return "\(name)'s pass may be blocked out that day — check Universal's calendar."
+            case .blockedOut(let name): return "\(name)'s pass may be blocked out that day. Check Universal's calendar."
             case .atLimit(let name): return "\(name) already holds \(EpicReservationRules.maxHeld) reservations."
             }
         }
@@ -554,7 +554,7 @@ enum EpicAvailability {
 
     /// Same text as `epicAlertBody` in server/logic.ts (with Parky's required credit).
     static func alertBody(day: String, names: [String]) -> String {
-        "Pass Member reservations are open on \(EpicDay.spoken(day)) for \(NameList.format(names)). Book it in the Universal app, then tap Got It in ThrillTrack. \(attributionText)"
+        "Pass Member reservations are open on \(EpicDay.spoken(day)) for \(NameList.format(names)). Book it in the Universal app, then tap I Booked It in ThrillTrack. \(attributionText)"
     }
 }
 

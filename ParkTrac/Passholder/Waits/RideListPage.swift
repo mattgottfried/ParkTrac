@@ -66,7 +66,7 @@ struct RideListPage: View {
                         if rides.isEmpty {
                             empty
                         } else {
-                            if search.isEmpty { NextUpCard(resort: appState.selectedResort).padding(.horizontal, 16).padding(.bottom, 12) }
+                            if search.isEmpty { NextUpCard(resort: appState.selectedResort, look: .list, listed: Set(rides.map(\.id))).padding(.horizontal, 16).padding(.bottom, 12) }
                             ForEach(rides) { brief in
                                 RideRow(brief: brief, tallest: tallest, showsPark: parkName, screen: screen)
                             }

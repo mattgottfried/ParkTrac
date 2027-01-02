@@ -267,12 +267,12 @@ final class NotificationService {
             UNNotificationRequest(identifier: "logged-\(UUID().uuidString)", content: content, trigger: nil))
     }
 
-    func scheduleLLReminder(passId: String, rideName: String, returnEnd: Date) {
+    func scheduleLLReminder(passId: String, passLabel: String, rideName: String, returnEnd: Date) {
         let fireAt = returnEnd.addingTimeInterval(-600)  // 10 min before window closes
         guard fireAt > .now else { return }
         let content = UNMutableNotificationContent()
         content.interruptionLevel = .timeSensitive   // gets through Focus (entitlement)
-        content.title = "⚡ Lightning Lane expiring soon"
+        content.title = "⚡ \(passLabel) expiring soon"
         content.body = "\(rideName) return window closes in 10 minutes!"
         content.sound = .default
         content.userInfo = [DeepLink.userInfoKey: DeepLink.plan.url.absoluteString]

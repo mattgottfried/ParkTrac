@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 
+/// Who's with you today: everyone you've added, and a form for someone new.
 struct GuestPickerSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -14,55 +15,40 @@ struct GuestPickerSheet: View {
     @State private var newIsFrequent = true
     @State private var saveFailure: SaveFailure?
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if !allGuests.isEmpty {
-                        Text("Quick Add").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(allGuests.filter(\.isFrequent)) { guest in
-                                    guestChip(guest)
-                                }
-                            }
-                            .padding(.horizontal)
-                        }
-                        if !allGuests.filter({ !$0.isFrequent }).isEmpty {
-                            Text("All Guests").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal)
-                            ForEach(allGuests.filter { !$0.isFrequent }) { guest in
-                                guestRow(guest)
-                            }
-                        }
-                    }
+    private var subtitle: String {
+        let party = appState.namedPartyMembers
+        return party.isEmpty ? "Tap everyone who's with you today" : "\(DayWords.names(party)) \(party.count == 1 ? "is" : "are") already in"
+    }
 
-                    if showAddForm {
-                        addGuestForm
-                    } else {
-                        Button { showAddForm = true } label: {
-                            Label("Add Guest", systemImage: "plus.circle")
-                                .font(.subheadline.weight(.medium))
-                        }
-                        .padding(.horizontal)
+    var body: some View {
+        // The people who come often first, each group by name
+        let guests = allGuests.filter(\.isFrequent) + allGuests.filter { !$0.isFrequent }
+        SheetPage(title: "Who's Coming?", subtitle: subtitle) {
+            if !guests.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(guests) { guest in
+                        if guest.persistentModelID != guests.first?.persistentModelID { RowDivider(inset: 38) }
+                        guestRow(guest)
                     }
                 }
-                .padding(.vertical)
+                .cardStyle()
             }
-            .navigationTitle("Who's Coming?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            if showAddForm {
+                addGuestForm
+            } else {
+                Button("Add Someone New") { withAnimation { showAddForm = true } }.buttonStyle(.wideWhite)
             }
+        } footer: {
+            Button("Done") { dismiss() }.buttonStyle(.wideGold)
         }
+        .saveFailureAlert($saveFailure)
     }
 
     /// Guests are keyed by name — stable across launches and readable in My Day
     private func key(_ guest: Guest) -> String {
         guest.name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    private func isSelected(_ guest: Guest) -> Bool {
-        appState.todayGuestNames.contains(key(guest))
-    }
+
     private func toggle(_ guest: Guest) {
         let name = key(guest)
         guard !name.isEmpty else { return }
@@ -73,74 +59,61 @@ struct GuestPickerSheet: View {
         }
     }
 
-    private func guestChip(_ guest: Guest) -> some View {
-        let selected = isSelected(guest)
+    private func guestRow(_ guest: Guest) -> some View {
+        let isSelected = appState.todayGuestNames.contains(key(guest))
+        let resort = appState.selectedResort
         return Button { toggle(guest) } label: {
-            VStack(spacing: 4) {
-                Text(guest.name).font(.caption.weight(.semibold))
-                if !guest.hasAnyPass {
-                    Text("~$109").font(.caption2).foregroundStyle(.orange)
+            HStack(spacing: 12) {
+                DayPickTick(isOn: isSelected)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(guest.name).type(16, .semibold)
+                    Text(guest.hasPass(at: resort) ? "Has a \(resort.shortName) pass" : "No pass, needs a ticket").type(13.5).foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(selected ? Color.accentColor : Color(.secondarySystemBackground))
-            .foregroundStyle(selected ? .white : .primary)
-            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .frame(minHeight: 46)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: isSelected)
     }
 
-    private func guestRow(_ guest: Guest) -> some View {
-        let selected = isSelected(guest)
-        return HStack {
-            Button { toggle(guest) } label: {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(guest.name)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            Text(guest.name).font(.subheadline)
-            if !guest.hasAnyPass {
-                Text("~$109").font(.caption).foregroundStyle(.orange)
-            }
-            Spacer()
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 4)
-    }
+    private var cleanName: String { newName.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var addGuestForm: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("New Guest").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            TextField("Name", text: $newName)
-                .textFieldStyle(.roundedBorder)
-            Toggle("Has Disney Pass", isOn: $newHasDisney)
-            Toggle("Has Universal Pass", isOn: $newHasUniversal)
-            Toggle("Has SeaWorld Pass", isOn: $newHasSeaWorld)
-            Toggle("Frequent Guest", isOn: $newIsFrequent)
-            HStack {
-                Button("Cancel") { showAddForm = false }.foregroundStyle(.secondary)
-                Spacer()
-                Button("Add") { addGuest() }
-                    .disabled(newName.isEmpty)
+            CardTitle(title: "Someone new") { Button("Cancel") { withAnimation { showAddForm = false } } }
+            TextField("Name", text: $newName).textContentType(.name).submitLabel(.done).fieldBox()
+            Text("Which passes do they have?").type(15).foregroundStyle(.secondary)
+            WrappingRow {
+                ChoiceChip(title: ParkGroup.disney.shortName, isSelected: newHasDisney) { newHasDisney.toggle() }
+                ChoiceChip(title: ParkGroup.universal.shortName, isSelected: newHasUniversal) { newHasUniversal.toggle() }
+                ChoiceChip(title: ParkGroup.seaworld.shortName, isSelected: newHasSeaWorld) { newHasSeaWorld.toggle() }
             }
+            Toggle("Comes often", isOn: $newIsFrequent).type(16).tint(Theme.gain)
+            Button { addGuest() } label: {
+                Text("Add Guest").type(16, .semibold).foregroundStyle(Theme.accentText)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Theme.raised, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.hairline))
+                    .contentShape(Capsule())
+                    .opacity(cleanName.isEmpty ? 0.45 : 1)
+            }
+            .buttonStyle(.plain)
+            .disabled(cleanName.isEmpty)
         }
-        .padding()
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .padding(.horizontal)
-        .saveFailureAlert($saveFailure)
+        .cardStyle()
     }
 
     private func addGuest() {
-        guard !newName.isEmpty else { return }
+        let name = cleanName
+        guard !name.isEmpty else { return }
         do {
-            try context.insertAndSave(Guest(name: newName, hasDisneyPass: newHasDisney, hasUniversalPass: newHasUniversal,
+            try context.insertAndSave(Guest(name: name, hasDisneyPass: newHasDisney, hasUniversalPass: newHasUniversal,
                                             hasSeaWorldPass: newHasSeaWorld, isFrequent: newIsFrequent))
         } catch {
-            saveFailure = SaveFailure(newName, error) { addGuest() }
+            saveFailure = SaveFailure(name, error) { addGuest() }
             return
         }
         newName = ""; newHasDisney = false; newHasUniversal = false; newHasSeaWorld = false; newIsFrequent = true

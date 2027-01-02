@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct WeatherCardView: View {
-    @ScaledMetric(relativeTo: .largeTitle) private var tempSize: CGFloat = 36
     let resort: ParkGroup
 
     @State private var weather: WeatherSnapshot?
@@ -10,46 +9,22 @@ struct WeatherCardView: View {
     private var coordinate: (lat: Double, lon: Double) { resort.weatherCoordinate }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                IconBadge(symbol: "cloud.sun.fill", tint: Theme.upcoming, size: 30)
-                Text("Weather").font(Theme.display(20))
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Weather").type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if !isLoading, let weather { Text("\(Int(weather.currentTemp.rounded()))°F").type(16, .bold, .rounded).monospacedDigit() }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-
             if isLoading {
                 ThinkingOrb(size: 20).frame(maxWidth: .infinity)
             } else if let w = weather {
-                HStack(spacing: 20) {
-                    VStack(spacing: 4) {
-                        Text("\(Int(w.currentTemp))°F")
-                            .font(.system(size: tempSize, weight: .bold, design: .rounded))
-                        Text(w.conditionLabel)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Divider().frame(height: 50)
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Image(systemName: "thermometer.high").foregroundStyle(.red)
-                            Text("High: \(Int(w.high))°F").font(.caption)
-                        }
-                        HStack {
-                            Image(systemName: "thermometer.low").foregroundStyle(.blue)
-                            Text("Low: \(Int(w.low))°F").font(.caption)
-                        }
-                        HStack {
-                            Image(systemName: "drop.fill").foregroundStyle(.blue)
-                            Text("Rain: \(w.rainChance)%").font(.caption)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(w.conditionLabel).type(16)
+                Text("High \(Int(w.high.rounded()))°, low \(Int(w.low.rounded()))°, \(w.rainChance)% chance of rain").type(13.5).foregroundStyle(.secondary)
             } else {
-                Text("Weather unavailable").font(.caption).foregroundStyle(.secondary)
+                Text("The weather didn't load.").type(15).foregroundStyle(.secondary)
             }
         }
-        .cardStyle()
+        .cardStyle(padding: 14)
         .task { await loadWeather() }
         .onChange(of: resort) { _, _ in Task { await loadWeather() } }
     }
@@ -88,9 +63,9 @@ struct WeatherSnapshot {
     var conditionLabel: String {
         switch weatherCode {
         case 0: return "Clear"
-        case 1, 2, 3: return "Partly Cloudy"
+        case 1, 2, 3: return "Partly cloudy"
         case 45, 48: return "Foggy"
-        case 51...67: return "Drizzle/Rain"
+        case 51...67: return "Rain"
         case 71...77: return "Snow"
         case 80...82: return "Showers"
         case 95...99: return "Thunderstorm"

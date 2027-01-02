@@ -185,7 +185,7 @@ final class PassholderFlowTests: XCTestCase {
         XCTAssertTrue(driver.app.textFields["amountField"].firstMatch.waitForExistence(timeout: 15))
         driver.tap(id: "cancelLog")
         driver.app.open(URL(string: "thrilltrack://bucketlist")!)
-        XCTAssertTrue(driver.app.navigationBars["Bucket List"].waitForExistence(timeout: 15))
+        XCTAssertTrue(driver.app.staticTexts.matching(NSPredicate(format: "identifier == 'pageTitle' AND label == 'Bucket List'")).firstMatch.waitForExistence(timeout: 15))
     }
 
     /// Yesterday's dinner: rate it, and it's ticked off and not asked about again
@@ -217,8 +217,8 @@ final class PassholderFlowTests: XCTestCase {
         for name in ["Map", "Bucket List", "Savings", "My Trips"] {
             driver.openTab(name)
             driver.tap(driver.app.buttons["profileButton"].firstMatch, "profile button on \(name)")
-            XCTAssertTrue(driver.app.navigationBars["Settings"].waitForExistence(timeout: 10), name)
-            driver.tap(driver.app.buttons["Done"].firstMatch, "Done")
+            XCTAssertTrue(driver.app.staticTexts.matching(NSPredicate(format: "identifier == 'pageTitle' AND label == 'Settings'")).firstMatch.waitForExistence(timeout: 10), name)
+            driver.tap(driver.app.buttons["Close"].firstMatch, "Close")
         }
     }
 

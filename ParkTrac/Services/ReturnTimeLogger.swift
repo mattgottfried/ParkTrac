@@ -37,6 +37,11 @@ enum BookingApp: String {
         }
     }
     var shortcutName: String { "Open \(shortLabel)" }
+    /// A button that says what will really open: the website, until the guest's own Shortcut is on (Settings)
+    var openTitle: String {
+        if UserDefaults.standard.bool(forKey: useShortcutKey) { return shortcutName }
+        return shortcutName.replacingOccurrences(of: " App", with: " Website")
+    }
     /// UserDefaults key for "use my Shortcut" (Settings → Booking Apps)
     var useShortcutKey: String { "bookingShortcut_\(rawValue)" }
 
@@ -191,7 +196,7 @@ enum ReturnTimeLogger {
             Task {
                 await NotificationService.shared.requestAuthorization()
                 NotificationService.shared.scheduleLLReminder(
-                    passId: passId, rideName: rideName, returnEnd: returnEnd)
+                    passId: passId, passLabel: passLabel, rideName: rideName, returnEnd: returnEnd)
             }
         }
     }

@@ -343,7 +343,7 @@ private struct RidePageContent: View {
             blockText("\(pass.isBookedInApp ? "Book now" : "Take your RAP sheet to the ride entrance now") to return \(pass.returnPhrase(postedWait: ride.waitMinutes)).")
             HStack(spacing: 8) {
                 if pass.isBookedInApp {
-                    Button { pass.bookingApp.open() } label: { Text("Book in \(pass.bookingAppName)").type(15, .semibold).padding(.horizontal, 16) }
+                    Button { pass.bookingApp.open() } label: { Text(pass.bookingApp.openTitle).type(15, .semibold).padding(.horizontal, 16) }
                         .buttonStyle(WaitsButtonStyle(isQuiet: true))
                 }
                 Button { logAccessPass(pass) } label: { Text(pass.isBookedInApp ? "I Booked It" : "I Got a Time").type(15, .bold).padding(.horizontal, 16) }
@@ -377,22 +377,15 @@ private struct RidePageContent: View {
     @ViewBuilder private func sheetContent(_ sheet: Sheet) -> some View {
         switch sheet {
         case .log:
-            LogRideSheet(ride: ride, parkName: brief.parkName, resort: resort.rawValue).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            LogRideSheet(ride: ride, parkName: brief.parkName, resort: resort.rawValue)
         case .alert:
             SetAlertSheet(ride: ride)
         case .plan:
             AddPlanItemView(resort: resort.rawValue, prefillRide: ride, prefillPark: brief.parkName)
         case .returnTime:
-            BookReturnTimeSheet(ride: ride, parkGroup: resort, parkName: brief.parkName).presentationDetents([.medium]).presentationDragIndicator(.visible)
+            BookReturnTimeSheet(ride: ride, parkGroup: resort, parkName: brief.parkName)
         case .lightning:
-            NavigationStack {
-                ScrollView { LightningLaneSection(ride: ride, parkName: brief.parkName, resort: resort).padding(20) }
-                    .navigationTitle(resort.returnPassNames.section)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.sheet = nil } } }
-            }
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+            LightningLaneSection(ride: ride, parkName: brief.parkName, resort: resort)
         }
     }
 }

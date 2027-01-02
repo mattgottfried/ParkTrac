@@ -506,7 +506,7 @@ export function epicSpokenDay(day: string): string {
 /** Same text as the app's EpicAvailability.alertBody. */
 export function epicAlertBody(day: string, names: string): string {
   return `Pass Member reservations are open on ${epicSpokenDay(day)} for ${names}. ` +
-    `Book it in the Universal app, then tap Got It in ThrillTrack. ${PARKY.attribution}`;
+    `Book it in the Universal app, then tap I Booked It in ThrillTrack. ${PARKY.attribution}`;
 }
 
 /** Push once when the day turns open; an unknown check changes nothing. */

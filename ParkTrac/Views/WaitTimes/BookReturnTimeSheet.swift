@@ -12,6 +12,8 @@ struct BookReturnTimeSheet: View {
 
     @State private var passKind: PassKind = .ll
     @State private var returnStart = Date()
+    /// The time filled in from the wait now, until it's changed
+    @State private var filledIn: Date?
     @State private var trackNextBooking = false
     @State private var nextBookingAt = Date().addingTimeInterval(5400)
     @State private var saveFailure: SaveFailure?
@@ -35,12 +37,6 @@ struct BookReturnTimeSheet: View {
         case aap         = "AAP"
         case rap         = "RAP"
         var id: Self { self }
-        var icon: String {
-            switch self {
-            case .ll, .expressNow: return "bolt.fill"
-            case .das, .aap, .rap: return "figure.roll"
-            }
-        }
     }
 
     private var availableKinds: [PassKind] {
@@ -61,87 +57,88 @@ struct BookReturnTimeSheet: View {
         }
     }
 
+    /// "Disney app"
+    private var appName: String {
+        switch parkGroup {
+        case .disney:    return "Disney app"
+        case .universal: return "Universal app"
+        case .seaworld:  return "SeaWorld app"
+        }
+    }
+
+    private var startDetail: String? {
+        guard isOpenEnded, let wait = ride.waitMinutes, filledIn == returnStart else { return nil }
+        return "From the \(wait) min wait now"
+    }
+
+    /// Where the time came from, and the reminder that's coming (none for a time that's already here)
+    private var explanation: String {
+        let source = passKind == .rap ? "For a time you've already been given at the ride entrance." : "For a time you've already booked in the \(appName)."
+        if isOpenEnded { return returnStart > .now ? source + " We'll remind you when it opens." : source }
+        return source + " We'll remind you 10 minutes before it closes."
+    }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                if availableKinds.count > 1 {
-                    Section {
-                        Picker("Pass type", selection: $passKind) {
-                            ForEach(availableKinds) { kind in
-                                Label(kind.rawValue, systemImage: kind.icon).tag(kind)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    }
+        let kinds = availableKinds
+        RideSheetPage(title: "Return Time", subtitle: ride.name) {
+            if kinds.count > 1 {
+                CapsulePicker(choices: kinds.map { (value: $0, title: $0.rawValue) }, selection: $passKind)
+            }
+            VStack(spacing: 0) {
+                RideSheetRow(title: "You can ride from", detail: startDetail) {
+                    DatePick(label: "You can ride from", date: $returnStart, parts: .hourAndMinute)
                 }
+                RowDivider()
+                RideSheetRow(title: "Until", value: isOpenEnded ? "Park close" : returnEnd.formatted(date: .omitted, time: .shortened))
+            }
+            .rideSheetCard()
+            if !isOpenEnded { nextBooking }
+            SmallPrint(explanation)
+            if passKind == .expressNow { SmallPrint("You can use Express Now once per ride.") }
+            if trackNextBooking && !isOpenEnded {
+                SmallPrint("The next booking time is an estimate. Check it in the \(appName).")
+            }
+        } footer: {
+            Button("Save Return Time") { save() }
+                .buttonStyle(.wideGold)
+                .accessibilityIdentifier("saveReturnTime")
+        }
+        .saveFailureAlert($saveFailure)
+        .onAppear {
+            // With no pass set up in Settings, this resort's own name for a timed return
+            passKind = availableKinds.first ?? (parkGroup == .universal ? .expressNow : .ll)
+            applyDefaultReturn()
+            nextBookingAt = returnStart.addingTimeInterval(Self.nextBookingInterval)
+        }
+        .onChange(of: passKind) { _, _ in applyDefaultReturn() }
+        .onChange(of: returnStart) { _, newValue in
+            // Keep the estimate in step with the return time until the
+            // user opts in — once enabled, their edits are preserved.
+            if !trackNextBooking {
+                nextBookingAt = newValue.addingTimeInterval(Self.nextBookingInterval)
+            }
+        }
+    }
 
-                Section {
-                    DatePicker("Return time", selection: $returnStart, displayedComponents: .hourAndMinute)
-                    if !isOpenEnded {
-                        HStack {
-                            Text("Closes")
-                            Spacer()
-                            Text(returnStart.addingTimeInterval(3600), style: .time)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                } header: {
-                    Text(ride.name)
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if isOpenEnded {
-                            Text("\(passKind.rawValue) return times are valid until park close — no expiry window.")
-                        } else {
-                            Text("Your window closes 1 hour after the return time. You'll get a notification 10 minutes before it closes.")
-                        }
-                        if passKind == .expressNow {
-                            Text("Express Now allows one use per ride.")
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                    .font(.caption)
-                }
-
-                if !isOpenEnded {
-                    Section {
-                        Toggle("Track next booking eligibility", isOn: $trackNextBooking)
-                        if trackNextBooking {
-                            DatePicker("Eligible at", selection: $nextBookingAt, displayedComponents: .hourAndMinute)
-                        }
-                    } footer: {
-                        if trackNextBooking {
-                            Text("Estimated next Lightning Lane booking time (default: 90 min after your return time). This is an estimate — always verify eligibility in the official app.")
-                                .font(.caption)
-                        }
-                    }
+    private var nextBooking: some View {
+        VStack(spacing: 0) {
+            Toggle(isOn: $trackNextBooking.animation()) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Count down to my next booking").type(17)
+                    Text("About 90 min after this return opens").type(13.5).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Log Return Time")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                }
-            }
-            .saveFailureAlert($saveFailure)
-            .onAppear {
-                passKind = availableKinds.first ?? .ll
-                applyDefaultReturn()
-                nextBookingAt = returnStart.addingTimeInterval(Self.nextBookingInterval)
-            }
-            .onChange(of: passKind) { _, _ in applyDefaultReturn() }
-            .onChange(of: returnStart) { _, newValue in
-                // Keep the estimate in step with the return time until the
-                // user opts in — once enabled, their edits are preserved.
-                if !trackNextBooking {
-                    nextBookingAt = newValue.addingTimeInterval(Self.nextBookingInterval)
+            .tint(Theme.gain)
+            .padding(.vertical, 8)
+            .frame(minHeight: 52)
+            if trackNextBooking {
+                RowDivider()
+                RideSheetRow(title: "Next booking") {
+                    DatePick(label: "Next booking", date: $nextBookingAt, parts: .hourAndMinute)
                 }
             }
         }
+        .rideSheetCard()
     }
 
     /// DAS/AAP return times come from the current standby wait (per-pass rule in
@@ -153,6 +150,7 @@ struct BookReturnTimeSheet: View {
         case .rap: returnStart = AccessPass.rap.estimatedReturn(postedWait: ride.waitMinutes)
         case .ll, .expressNow: returnStart = Date()
         }
+        filledIn = returnStart
     }
 
     private func save() {

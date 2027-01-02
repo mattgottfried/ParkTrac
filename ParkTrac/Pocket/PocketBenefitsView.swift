@@ -85,7 +85,7 @@ struct PocketBenefitsView: View {
 
     private var links: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NavigationLink { APOffersView() } label: { PocketLinkLabel("AP Offers You've Used", symbol: "checkmark.circle") }
+            NavigationLink { APOffersView() } label: { PocketLinkLabel("Pass Offers You've Used", symbol: "checkmark.circle") }
             if EventNightService.parkyResort(resort) != nil {
                 Divider()
                 NavigationLink { EventNightsView(resort: resort) } label: { PocketLinkLabel("Party & Event Nights", symbol: "moon.stars.fill") }

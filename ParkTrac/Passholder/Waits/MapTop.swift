@@ -3,7 +3,10 @@ import SwiftUI
 /// Notices that can show on any tab: storage trouble, a blocked-out day, a return window closing,
 /// the line you're in.
 struct AppBanners: View {
+    /// On the map the card floats by itself; on a page it keeps the page's margins
+    var isOnMap = false
     @Environment(AppState.self) private var appState
+    @State private var height: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,22 +20,94 @@ struct AppBanners: View {
                 WaitTimerBanner(appState: appState).dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
         }
+        // Every notice has a line above it. The top one's falls outside the card.
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .background {
+            if height > 0 && !isOnMap {
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .fill(Theme.card.shadow(.drop(color: .black.opacity(0.06), radius: 14, y: 6)))
+            }
+        }
+        .padding(.horizontal, isOnMap ? 0 : Theme.Space.gutter)
+        .padding(.top, height > 0 && !isOnMap ? 2 : 0)
+        .padding(.bottom, height > 0 && !isOnMap ? 8 : 0)
+    }
+}
+
+/// One notice in the card: what it's about, a line under it, and what you can do.
+struct NoticeRow<Buttons: View>: View {
+    let symbol: String
+    var tint: Color = Theme.accentText
+    let title: String
+    let detail: String
+    /// The line under the title in the notice's own color, when time is short
+    var isUrgent = false
+    /// What tapping the notice does, and how VoiceOver describes it
+    var hint = ""
+    var open: (() -> Void)?
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SoftIcon(symbol: symbol, tint: tint, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).type(16, .semibold)
+                Text(detail).type(13.5, isUrgent ? .semibold : .regular).monospacedDigit()
+                    .foregroundStyle(isUrgent ? tint : Color.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .modifier(NoticeVoice(hint: hint, open: open))
+            buttons
+        }
+        .frame(minHeight: 44)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
+        .modifier(NoticeTap(open: open))
+        .overlay(alignment: .top) { RowDivider(inset: 58).padding(.trailing, 14).offset(y: -1) }
+    }
+}
+
+private struct NoticeVoice: ViewModifier {
+    let hint: String
+    let open: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let open {
+            content.accessibilityHint(hint).accessibilityAddTraits(.isButton).accessibilityAction { open() }
+        } else {
+            content
+        }
+    }
+}
+
+/// A notice that does nothing leaves the tap to whatever holds it
+private struct NoticeTap: ViewModifier {
+    let open: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let open { content.onTapGesture(perform: open) } else { content }
+    }
+}
+
+/// The small cross at the end of a notice. Give the button its own accessibility label.
+struct NoticeCross: View {
+    var body: some View {
+        Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.secondary)
+            .frame(width: 32, height: 44)
+            .contentShape(Rectangle())
     }
 }
 
 struct StorageWarningBanner: View {
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.semibold))
-            Text("Storage unavailable — changes won't be saved")
-                .font(.caption.weight(.semibold))
-            Spacer()
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Color.red)
+        NoticeRow(symbol: "exclamationmark.triangle.fill", tint: Theme.loss, title: "Changes won't be saved",
+                  detail: "Your saved data couldn't be opened") { EmptyView() }
+            .accessibilityElement(children: .combine)
     }
 }
 
@@ -61,7 +136,7 @@ struct MapTop: View {
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .opacity(isBehindPage ? 0 : 1)
 
-            AppBanners()
+            AppBanners(isOnMap: true)
                 .background(Theme.card)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .shadow(color: .black.opacity(bannerHeight > 0 ? 0.2 : 0), radius: 6, y: 3)
@@ -204,9 +279,18 @@ private struct MapNote: View {
         }
         let parks = viewModel.filterPark.map { [$0.id] } ?? viewModel.currentParks.map(\.id)
         if let headsUp = parks.compactMap({ ParkyStore.shared.conditions[$0]?.headsUp }).first { return .text(headsUp, "cloud.bolt.fill") }
-        let closing = ClosingSoon.minutesUntilClose(schedule: viewModel.todaySchedule(forResort: viewModel.selectedGroup), now: WaitClock.now, leadMinutes: ParkWrapUp.leadMinutes)
-        if closing != nil, viewModel.allRides.contains(where: { $0.isOperating && ($0.waitMinutes ?? .max) <= ParkWrapUp.maxWaitMinutes }) { return .wrapUp }
+        if offersLastRide { return .wrapUp }
         return lensNote.map { .text($0, lens == .walk ? "figure.walk" : "clock.arrow.circlepath") }
+    }
+
+    /// Near closing, with something short left, in the park the sheet will show
+    private var offersLastRide: Bool {
+        let park = LocationService.shared.nearestPark(from: viewModel.currentParks) ?? viewModel.filterPark
+        let schedule = park.map { viewModel.todaySchedule(for: $0) } ?? viewModel.todaySchedule(forResort: viewModel.selectedGroup)
+        guard ClosingSoon.minutesUntilClose(schedule: schedule, now: WaitClock.now, leadMinutes: ParkWrapUp.leadMinutes) != nil else { return false }
+        return viewModel.allRides.contains { ride in
+            (park == nil || ride.parkId == park?.id) && ride.isOperating && (ride.waitMinutes ?? .max) <= ParkWrapUp.maxWaitMinutes
+        }
     }
 
     /// What the numbers mean when they aren't waits, or why there aren't any

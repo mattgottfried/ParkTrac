@@ -50,8 +50,7 @@ struct TripsView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Theme.canvas.ignoresSafeArea())
-            .navigationTitle("My Trips")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitle("My Trips")
             .appDestinations()
         }
         .sheet(isPresented: $showsCustomize) {

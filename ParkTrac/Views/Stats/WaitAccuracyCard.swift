@@ -1,83 +1,55 @@
 import SwiftUI
 import SwiftData
 
+/// How your timed waits compare with the signs. Opens the rides behind it.
 struct WaitAccuracyCard: View {
     @Query(filter: #Predicate<RideLog> { $0.actualWaitMinutes != nil && $0.waitMinutes != nil })
     private var allTimedLogs: [RideLog]
     @Environment(AppState.self) private var appState
 
-    private var timedLogs: [RideLog] {
+    private static let enough = 3
+
+    var body: some View {
         let resort = appState.selectedResort.rawValue
-        return allTimedLogs.filter { $0.resort == resort }
+        let timed = allTimedLogs.filter { $0.resort == resort && !UndoDeleteCenter.shared.isHidden($0) }
+        // Only show when there's data
+        if !timed.isEmpty {
+            NavigationLink { TimedWaitsPage() } label: {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Waits").type(20, .bold, .serif)
+                        Spacer()
+                        Text("\(timed.count) timed").type(16, .bold, .rounded).monospacedDigit()
+                    }
+                    if timed.count < Self.enough {
+                        Text("Time \(LookBackWords.count(Self.enough - timed.count, "more ride")) to see how the signs compare").type(16)
+                    } else {
+                        let posted = average(timed.compactMap(\.waitMinutes))
+                        let actual = average(timed.compactMap(\.actualWaitMinutes))
+                        Text(WaitWords.compared(actual - posted)).type(16)
+                        Text("On average, posted \(Int(posted.rounded())) min and waited \(Int(actual.rounded()))").type(13.5).foregroundStyle(.secondary)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .cardStyle(padding: 14)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the rides you timed")
+        }
     }
 
     private func average(_ minutes: [Int]) -> Double {
         Double(minutes.reduce(0, +)) / Double(max(1, minutes.count))
     }
+}
 
-    var body: some View {
-        let timedLogs = timedLogs
-        // Only show when there's data
-        if timedLogs.count >= 1 {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Wait Time Accuracy", systemImage: "stopwatch")
-                    .font(.headline)
-                    .foregroundStyle(.orange)
-
-                if timedLogs.count < 3 {
-                    Text("Time \(3 - timedLogs.count) more ride\(3 - timedLogs.count == 1 ? "" : "s") to see accuracy stats")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    let posted = average(timedLogs.compactMap(\.waitMinutes))
-                    let actual = average(timedLogs.compactMap(\.actualWaitMinutes))
-                    HStack(spacing: 16) {
-                        statPill(value: String(format: "%.0f min", posted), label: "Avg Posted", color: .blue)
-                        statPill(value: String(format: "%.0f min", actual), label: "Avg Actual", color: .orange)
-                        let diff = actual - posted
-                        statPill(
-                            value: String(format: "%+.0f min", diff),
-                            label: diff >= 0 ? "Usually longer" : "Usually shorter",
-                            color: diff >= 0 ? .red : .green
-                        )
-                    }
-                }
-
-                Text("\(timedLogs.count) ride\(timedLogs.count == 1 ? "" : "s") timed")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                // Recent comparisons
-                let recent = timedLogs.sorted { $0.riddenAt > $1.riddenAt }.prefix(3)
-                ForEach(Array(recent), id: \.persistentModelID) { log in
-                    HStack {
-                        Text(log.rideName)
-                            .font(.subheadline)
-                            .lineLimit(1)
-                        Spacer()
-                        if let posted = log.waitMinutes, let actual = log.actualWaitMinutes {
-                            Text("\(posted)m posted")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "arrow.right")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text("\(actual)m actual")
-                                .font(.caption)
-                                .foregroundStyle(actual < posted ? .green : actual > posted ? .red : .primary)
-                        }
-                    }
-                }
-            }
-            .cardStyle()
-        }
-    }
-
-    private func statPill(value: String, label: String, color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.system(.body, design: .rounded, weight: .bold)).foregroundStyle(color)
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
+enum WaitWords {
+    /// Waited minus posted, in a sentence
+    static func compared(_ difference: Double) -> String {
+        let minutes = Int(abs(difference).rounded())
+        if minutes == 0 { return "You wait about as long as the sign says" }
+        return "You wait about \(minutes) min \(difference < 0 ? "less" : "more") than the sign says"
     }
 }

@@ -323,7 +323,8 @@ struct SavedToast: View {
                         center.dismiss()
                         center.open(again)
                     } label: {
-                        Image(systemName: "plus.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44)
+                        Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(Theme.accentText)
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Log Another")
                 }
@@ -332,9 +333,8 @@ struct SavedToast: View {
             .padding(.leading, 16)
             .padding(.trailing, 8)
             .padding(.vertical, 6)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline))
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+            .background(Theme.card.shadow(.drop(color: .black.opacity(0.15), radius: 8, y: 2)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.hairline))
             .padding(.horizontal, 16)
             .frame(maxWidth: 560)
             .transition(.move(edge: .bottom).combined(with: .opacity))

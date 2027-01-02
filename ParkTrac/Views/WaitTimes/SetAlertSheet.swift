@@ -7,39 +7,62 @@ struct SetAlertSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
-    @State private var threshold = 30
+    /// The number tapped; nil = the one picked for you
+    @State private var tapped: Int?
     @State private var saveFailure: SaveFailure?
 
+    private var waitNow: Int? { ride.isOperating ? ride.waitMinutes : nil }
+
+    /// Only waits below the one now: any other would alert right away
+    private var choices: [Int] {
+        let all = [10, 15, 20, 30, 45, 60]
+        guard let waitNow else { return all }
+        return all.filter { $0 < waitNow }
+    }
+
+    /// 30, or the nearest below it
+    private var threshold: Int? {
+        if let tapped, choices.contains(tapped) { return tapped }
+        return choices.last { $0 <= 30 }
+    }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Notify me when wait drops to:") {
-                    Picker("Threshold", selection: $threshold) {
-                        ForEach([10, 15, 20, 30, 45, 60], id: \.self) { m in
-                            Text("\(m) minutes").tag(m)
+        let chosen = threshold
+        RideSheetPage(title: "Wait Alert", subtitle: ride.name + (waitNow.map { ", \($0) min now" } ?? "")) {
+            if let chosen {
+                VStack(alignment: .leading, spacing: 10) {
+                    PageSection("Tell me when it drops to")
+                    WrappingRow(spacing: 8) {
+                        ForEach(choices, id: \.self) { minutes in
+                            ChoiceChip(title: "\(minutes)", isSelected: minutes == chosen) { tapped = minutes }
+                                .accessibilityLabel("\(minutes) minutes")
                         }
                     }
-                    .pickerStyle(.wheel)
                 }
-                Section {
-                    Text("You'll get a notification the next time \(ride.name)'s wait drops to \(threshold) minutes or less.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                SmallPrint("You'll get one notification, the next time the wait is \(chosen) min or less.")
+            } else {
+                InlineNotice(text: "The wait is already \(waitNow ?? 0) min. Alerts go down to 10 min, so there's nothing to wait for.")
             }
-            .navigationTitle("Set Alert")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Set Alert") { saveAlert() }
-                }
-            }
-            .saveFailureAlert($saveFailure)
+        } footer: {
+            Button("Set Alert") { saveAlert() }
+                .buttonStyle(.wideGold)
+                .disabled(chosen == nil)
+                .accessibilityIdentifier("setAlert")
         }
-        .presentationDetents([.medium])
+        .saveFailureAlert($saveFailure)
+        .onAppear(perform: pickCurrent)
+    }
+
+    /// Changing an alert starts from the one that's set
+    private func pickCurrent() {
+        guard tapped == nil else { return }
+        let rideId = ride.id
+        let alerts = (try? context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { $0.rideId == rideId && $0.isActive }))) ?? []
+        tapped = alerts.first?.thresholdMinutes
     }
 
     private func saveAlert() {
+        guard let threshold else { return }
         let parkName = viewModel.currentParks.first { $0.id == ride.parkId }?.name
         let alert = RideAlert(rideId: ride.id, rideName: ride.name, thresholdMinutes: threshold,
                               parkId: ride.parkId, parkName: parkName, resort: appState.selectedResort)

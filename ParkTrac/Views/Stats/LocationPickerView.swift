@@ -89,6 +89,7 @@ enum PlaceDirectory {
 
 // MARK: - Picker view
 
+/// Choosing where a meal or a purchase was, as a sheet.
 struct LocationPickerView: View {
     let resort: String
     let category: String
@@ -96,146 +97,59 @@ struct LocationPickerView: View {
     @Binding var selectedLocation: String
     @Binding var isAPEligible: Bool
     @Environment(\.dismiss) private var dismiss
+    @State private var places: [PlaceKey] = []
 
-    @State private var drillPark: String? = nil
-    @State private var searchText = ""
-
-    private var isDisney: Bool { resort == ParkGroup.disney.rawValue }
-    private var isSeaWorld: Bool { resort == ParkGroup.seaworld.rawValue }
-    private var merchLocations: [String: [String]] {
-        isDisney ? disneyMerchLocations : isSeaWorld ? seaworldMerchLocations : universalMerchLocations
-    }
-
-    // MARK: Parks
-
-    private var parks: [String] {
-        if category == "Food" {
-            let restaurants = allFoodPlaces.filter { $0.resort == resort }
-            return Array(Set(restaurants.map(\.park))).sorted()
-        } else if isSeaWorld {   // same three for shops and everything else
-            return ["SeaWorld Orlando", "Aquatica Orlando", "Discovery Cove Orlando"]
-        } else if category == "Merchandise" {
-            return Array(merchLocations.keys).sorted()
-        } else {
-            // Generic park list
-            return isDisney
-                ? ["Magic Kingdom", "EPCOT", "Hollywood Studios", "Animal Kingdom",
-                   "Disney Springs", "Resort Hotels", "BoardWalk"]
-                : ["Universal Studios Florida", "Islands of Adventure", "Epic Universe",
-                   "CityWalk", "Resort Hotels"]
+    private var title: String {
+        switch category {
+        case SpendCategory.food:        return "Where Are You Eating?"
+        case SpendCategory.merchandise: return "Which Shop?"
+        default:                        return "Which Park?"
         }
     }
-
-    // MARK: Locations for a park
-
-    private func locations(for park: String) -> [String] {
-        if category == "Food" {
-            let base = allFoodPlaces
-                .filter { $0.resort == resort && $0.park == park }
-                .map(\.name)
-                .sorted()
-            return ["Outdoor Cart / Quick Grab"] + base
-        } else if category == "Merchandise" {
-            return merchLocations[park] ?? []
-        } else {
-            return []
-        }
-    }
-
-    // MARK: Body
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let park = drillPark {
-                    locationList(for: park)
-                } else {
-                    parkList
-                }
+        SheetPage(title: title, subtitle: "Tap a place to choose it", spacing: 14) {
+            if !places.isEmpty {
+                PlaceChoices(category: category, places: places, parks: parks, resort: resort, onPick: pick)
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if drillPark != nil {
-                        Button("Back") { drillPark = nil }
-                    } else {
-                        Button("Cancel") { dismiss() }
-                    }
-                }
-            }
+        }
+        .onAppear { if places.isEmpty { places = loadPlaces() } }
+    }
+
+    private func pick(_ place: PlaceKey) {
+        selectedPark = place.park
+        selectedLocation = place.name
+        // A whole park has no discount of its own to read
+        if place.name != place.park {
+            isAPEligible = DiscountRules.isEligible(location: place.name, park: place.park, category: category, resort: resort) ?? false
+        }
+        dismiss()
+    }
+
+    private var hasOwnPlaces: Bool { category == SpendCategory.food || category == SpendCategory.merchandise }
+
+    /// One list of whole parks when the category has no places of its own
+    private var parks: [String] { hasOwnPlaces ? PlaceCatalog.parks(places, first: selectedPark) : [] }
+
+    private func loadPlaces() -> [PlaceKey] {
+        func whole(_ park: String) -> PlaceKey { PlaceKey(resort: resort, category: category, park: park, name: park) }
+        switch category {
+        case SpendCategory.food:
+            return PlaceCatalog.places(resort: resort, category: category)
+        case SpendCategory.merchandise:
+            // A park with no shop list can still be picked as a whole
+            let empty = PlaceDirectory.shops(resort: resort).filter(\.value.isEmpty).keys
+            return PlaceCatalog.places(resort: resort, category: category) + empty.map(whole)
+        default:
+            return Self.wholeParks(ParkGroup(rawValue: resort) ?? .disney).map(whole)
         }
     }
 
-    private var parkList: some View {
-        List(parks, id: \.self) { park in
-            Button {
-                if !locations(for: park).isEmpty {
-                    drillPark = park
-                } else {
-                    // No list of places to pick from: just set the park and close
-                    selectedPark = park
-                    selectedLocation = park
-                    dismiss()
-                }
-            } label: {
-                HStack {
-                    Text(park)
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    if !locations(for: park).isEmpty {
-                        Image(systemName: "chevron.right")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
+    private static func wholeParks(_ resort: ParkGroup) -> [String] {
+        switch resort {
+        case .disney:    return ["Magic Kingdom", "EPCOT", "Hollywood Studios", "Animal Kingdom", "Disney Springs", "Resort Hotels", "BoardWalk"]
+        case .universal: return ["Universal Studios Florida", "Islands of Adventure", "Epic Universe", "CityWalk", "Resort Hotels"]
+        case .seaworld:  return ["SeaWorld Orlando", "Aquatica Orlando", "Discovery Cove Orlando"]
         }
-        .navigationTitle("Select Park")
-        .searchable(text: $searchText, prompt: "Search")
-    }
-
-    private func locationList(for park: String) -> some View {
-        let locs = locations(for: park)
-            .filter { searchText.isEmpty || $0.localizedCaseInsensitiveContains(searchText) }
-
-        return List(locs, id: \.self) { loc in
-            let eligible = isEligible(location: loc, park: park)
-            Button {
-                selectedPark = park
-                selectedLocation = loc
-                isAPEligible = eligible ?? false
-                dismiss()
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(loc).foregroundStyle(.primary)
-                        if category == "Food", let cat = diningCategory(for: loc) {
-                            Text(cat)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if eligible == true {
-                        Label("AP eligible", systemImage: "checkmark.circle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.green)
-                    } else {
-                        Text(eligible == nil ? "Not on the discount list" : "Not eligible")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .navigationTitle(park)
-        .searchable(text: $searchText, prompt: "Search \(park)")
-    }
-
-    private func isEligible(location: String, park: String) -> Bool? {
-        DiscountRules.isEligible(location: location, park: park, category: category, resort: resort)
-    }
-
-    private func diningCategory(for name: String) -> String? {
-        allFoodPlaces.first(where: { $0.name == name })?.category
     }
 }

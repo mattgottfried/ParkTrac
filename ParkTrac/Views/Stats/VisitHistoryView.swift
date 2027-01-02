@@ -5,398 +5,263 @@ struct VisitHistoryView: View {
     @Environment(AppState.self) private var appState
     @Query(sort: \RideLog.riddenAt, order: .reverse) private var allLogs: [RideLog]
     @Query private var allPurchases: [PurchaseLog]
-    @State private var crowdHistory = CrowdHistoryService.shared
+    /// Years you opened or closed; the newest is open until you close it
+    @State private var toggledYears: Set<Int> = []
+    @State private var showsNewRides = false
 
-    private var resortLogs: [RideLog] {
-        allLogs.filter { $0.resort == appState.selectedResort.rawValue && !UndoDeleteCenter.shared.isHidden($0) }
-    }
-
-    private var visitDays: [VisitDay] {
-        let cal = Calendar.current
-        var byDay: [Date: [RideLog]] = [:]
-        for log in resortLogs {
-            let day = cal.startOfDay(for: log.riddenAt)
-            byDay[day, default: []].append(log)
+    var body: some View {
+        let resort = appState.selectedResort
+        let logs = allLogs.filter { $0.resort == resort.rawValue && !UndoDeleteCenter.shared.isHidden($0) }
+        let figures = VisitFigures(logs: logs, resort: resort.rawValue)
+        LookBackPage(title: "Visit History", spacing: 12) {
+            if figures.days.isEmpty {
+                LookBackEmpty(symbol: "calendar", title: "No visits yet", detail: "Log rides with Rode It and your visits show here.",
+                              button: "Open the Map") { DeepLinkRouter.shared.open(.waitTimes) }
+            } else {
+                totals(figures)
+                tripCard(figures, resort: resort)
+                if let newest = figures.years.first {
+                    VStack(alignment: .leading, spacing: 9) { year(newest, isNewest: true) }.cardStyle(padding: 14)
+                }
+                let older = Array(figures.years.dropFirst())
+                if !older.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(older, id: \.year) { section in
+                            year(section, isNewest: false)
+                            if section.year != older.last?.year { RowDivider() }
+                        }
+                    }
+                    .cardStyle(padding: 14)
+                }
+            }
         }
-        return byDay.map { VisitDay(id: $0.key, resort: appState.selectedResort.rawValue, entries: $0.value) }
-            .sorted { $0.id > $1.id }
+        .task { await CrowdHistoryService.shared.refreshIfNeeded(resort: resort) }
     }
 
-    private var visitsByYear: [(year: Int, visits: [VisitDay])] {
-        let cal = Calendar.current
-        var byYear: [Int: [VisitDay]] = [:]
-        for v in visitDays {
-            let year = cal.component(.year, from: v.id)
-            byYear[year, default: []].append(v)
+    // MARK: Totals
+
+    private func totals(_ figures: VisitFigures) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                LookBackFigure(value: "\(figures.days.count)", label: figures.days.count == 1 ? "Visit" : "Visits")
+                LookBackFigure(value: String(format: "%.1f", figures.ridesPerVisit), label: "Rides a visit")
+                if figures.yearsRunning >= 2 {
+                    LookBackFigure(value: "\(figures.yearsRunning)", label: "Years running")
+                } else {
+                    LookBackFigure(value: "\(figures.rideCount)", label: figures.rideCount == 1 ? "Ride" : "Rides")
+                }
+            }
+            if let visited = figures.mostVisitedPark, let ridden = figures.mostRiddenPark {
+                RowDivider()
+                if visited.name == ridden.name {
+                    LookBackFact(symbol: "star.fill", text: "Favorite park: \(visited.name), \(LookBackWords.count(visited.count, "visit")), \(LookBackWords.count(ridden.count, "ride"))")
+                } else {
+                    LookBackFact(symbol: "star.fill", text: "Most visits: \(visited.name), \(LookBackWords.count(visited.count, "visit"))")
+                    LookBackFact(symbol: "map.fill", text: "Most rides: \(ridden.name), \(LookBackWords.count(ridden.count, "ride"))")
+                }
+            }
         }
-        return byYear.map { (year: $0.key, visits: $0.value.sorted { $0.id > $1.id }) }
-            .sorted { $0.year > $1.year }
+        .cardStyle(padding: 14)
     }
 
-    private var mostVisitedPark: String? {
-        var counts: [String: Int] = [:]
-        for visit in visitDays {
-            for park in visit.parks { counts[park, default: 0] += 1 }
+    // MARK: This trip
+
+    @ViewBuilder private func tripCard(_ figures: VisitFigures, resort: ParkGroup) -> some View {
+        let trips = figures.trips
+        if let comparison = figures.comparison, let trip = trips.last, trips.count >= 2, trip.dayCount > 0 {
+            let lastTotal = trips[trips.count - 2].totalRides
+            VStack(alignment: .leading, spacing: 10) {
+                CardTitle("This trip so far")
+                LookBackCount(value: "\(comparison.currentRides)",
+                              word: "\(comparison.currentRides == 1 ? "ride" : "rides") in \(LookBackWords.count(trip.dayCount, "day"))", size: 32)
+                if TripRecord.hasBeatLastTrip(currentRides: trip.totalRides, previousTripTotalRides: lastTotal) {
+                    LookBackFact(symbol: "trophy.fill", text: "Already past last trip's total of \(lastTotal)")
+                } else {
+                    let isAhead = comparison.rideDifference >= 0
+                    LookBackFact(symbol: isAhead ? "arrow.up.right" : "arrow.down.right",
+                                 text: "\(LookBackWords.count(comparison.priorRidesByThisPoint, "ride")) by this point last trip",
+                                 tint: isAhead ? Theme.gain : Theme.accentText)
+                }
+                if let best = TripHighlight.bestDay(trip: trip) {
+                    LookBackFact(symbol: "calendar", text: "Best day: \(LookBackWords.long(best.date)), \(LookBackWords.count(best.rideCount, "ride"))")
+                }
+                if let spend = spendComparison(trips, resort: resort) {
+                    let isLess = spend.perDayDifference <= 0
+                    LookBackFact(symbol: isLess ? "arrow.down.right" : "arrow.up.right",
+                                 text: "Spending \(money(spend.currentPerDay, resort)) a day, last trip \(money(spend.previousPerDay, resort))",
+                                 tint: isLess ? Theme.gain : Theme.accentText)
+                }
+                if let quietest = quietestTrip(trips, resort: resort) {
+                    LookBackFact(symbol: "leaf.fill",
+                                 text: quietest.tripsCompared == 1 ? "Quieter than your last trip" : "Your quietest trip yet, out of \(quietest.tripsCompared + 1)",
+                                 tint: Theme.gain)
+                }
+                newRides(comparison.newRideNames)
+            }
+            .cardStyle(padding: 14)
         }
-        return counts.max { $0.value < $1.value }?.key
     }
 
-    /// By rides logged (not days visited, like `mostVisitedPark` above) — reuses `MostRiddenRide`'s
-    /// generic "highest count" logic against park names instead of ride names.
-    private var mostRiddenPark: (name: String, count: Int)? {
-        MostRiddenRide.pick(counts: Dictionary(resortLogs.map { ($0.parkName, 1) }, uniquingKeysWith: +))
+    @ViewBuilder private func newRides(_ names: [String]) -> some View {
+        if let first = names.first {
+            if names.count == 1 {
+                LookBackFact(symbol: "sparkles", text: "New this trip: \(first)")
+            } else {
+                Button { withAnimation(.snappy) { showsNewRides.toggle() } } label: {
+                    LookBackFact(symbol: "sparkles", text: showsNewRides ? "New this trip: \(names.joined(separator: ", "))"
+                                                                        : "New this trip: \(first) and \(names.count - 1) more")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 10).contentShape(Rectangle()).padding(.vertical, -10)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(showsNewRides ? "Shows fewer" : "Shows every name")
+            }
+        }
     }
 
-    /// Consecutive years (ending at the most recent one with a logged visit) — "5 years running."
-    private var annualStreak: Int {
-        AnnualStreak.count(years: Set(resortLogs.map { Calendar.current.component(.year, from: $0.riddenAt) }))
-    }
-
-    private var avgRidesPerVisit: Double? {
-        guard !visitDays.isEmpty else { return nil }
-        return Double(resortLogs.count) / Double(visitDays.count)
-    }
-
-    /// Trips are inferred from the dates actually logged — no explicit trip boundary exists.
-    private var trips: [VisitTrip] { VisitTripGrouper.group(visitDays) }
-    private var tripComparison: TripComparison? { VisitTripGrouper.compareLatestToPrevious(trips) }
-    private var spendComparison: SpendComparison? {
+    private func spendComparison(_ trips: [VisitTrip], resort: ParkGroup) -> SpendComparison? {
         let purchases = allPurchases
-            .filter { $0.resort == appState.selectedResort.rawValue }
+            .filter { $0.resort == resort.rawValue }
             .map { (amount: $0.amount, date: $0.date) }
         return SpendPaceComparer.compare(trips: trips, purchases: purchases)
     }
 
-    /// This trip's single best day so far (most rides).
-    private var tripHighlight: TripHighlightDay? {
-        trips.last.flatMap(TripHighlight.bestDay)
-    }
-
     /// Whether this trip is the quietest one yet, vs. every past trip.
-    private var quietestTrip: QuietestTripResult? {
-        let resort = appState.selectedResort
-        guard let data = crowdHistory.days(for: resort) else { return nil }
-        return QuietestTrip.compare(trips: trips) { date in CrowdHistory.level(for: date, resort: resort, data: data) }
+    private func quietestTrip(_ trips: [VisitTrip], resort: ParkGroup) -> QuietestTripResult? {
+        guard let data = CrowdHistoryService.shared.days(for: resort) else { return nil }
+        return QuietestTrip.compare(trips: trips) { CrowdHistory.level(for: $0, resort: resort, data: data) }
     }
 
-    /// Whether the current (possibly still in progress) trip has already passed the previous
-    /// trip's FINAL ride count — distinct from `tripComparison`, which only compares at the same
-    /// day-count into each trip.
-    private var beatLastTrip: Bool {
-        guard trips.count >= 2 else { return false }
-        return TripRecord.hasBeatLastTrip(currentRides: trips[trips.count - 1].totalRides,
-                                          previousTripTotalRides: trips[trips.count - 2].totalRides)
-    }
+    private func money(_ amount: Double, _ resort: ParkGroup) -> String { amount.formatted(.currency(code: resort.currencyCode)) }
 
-    var body: some View {
-        List {
-            if visitDays.isEmpty {
-                ContentUnavailableView {
-                    Label("No visits yet", systemImage: "calendar")
-                } description: {
-                    Text("Log rides with \"Rode It!\" and your visits will appear here.")
-                } actions: {
-                    Button("Open Wait Times") { DeepLinkRouter.shared.open(.waitTimes) }
-                        .buttonStyle(.borderedProminent)
-                }
-                .listRowBackground(Color.clear)
-            } else {
-                // Summary stats
-                Section {
-                    HStack(spacing: 16) {
-                        statTile(value: "\(visitDays.count)", label: "Total Visits", color: .blue)
-                        if let park = mostVisitedPark {
-                            statTile(value: park, label: "Fav Park", color: .purple)
-                        }
-                        if let avg = avgRidesPerVisit {
-                            statTile(value: String(format: "%.1f", avg), label: "Avg Rides", color: .green)
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    .padding(.vertical, 4)
+    // MARK: Years
 
-                    if let park = mostRiddenPark {
-                        Label("Most rides at \(park.name) — \(park.count)", systemImage: "map.fill")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if annualStreak >= 2 {
-                        Label("\(annualStreak) years running", systemImage: "flame.fill")
-                            .font(.caption).foregroundStyle(.orange)
-                    }
-                }
-
-                if let comparison = tripComparison, let trip = trips.last, trip.dayCount > 0 {
-                    Section {
-                        tripComparisonCard(comparison, dayCount: trip.dayCount)
-                        if let spend = spendComparison {
-                            spendComparisonRow(spend)
-                        }
-                        if let highlight = tripHighlight {
-                            Label(highlightText(highlight), systemImage: "star.fill")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .padding(.top, 2)
-                        }
-                        if let quietest = quietestTrip {
-                            Label(quietestText(quietest), systemImage: "leaf.fill")
-                                .font(.caption).foregroundStyle(.green)
-                        }
-                        if beatLastTrip {
-                            Label("Already beat your last trip's total (\(trips[trips.count - 2].totalRides) rides)!",
-                                  systemImage: "trophy.fill")
-                                .font(.caption.weight(.medium)).foregroundStyle(.yellow)
-                        }
-                    }
-                    .task {
-                        await crowdHistory.refreshIfNeeded(resort: appState.selectedResort)
-                    }
-                }
-
-                // Visits by year
-                ForEach(visitsByYear, id: \.year) { section in
-                    Section("\(section.year)  ·  \(section.visits.count) visit\(section.visits.count == 1 ? "" : "s")") {
-                        ForEach(section.visits) { visit in
-                            NavigationLink {
-                                VisitDayDetailView(visit: visit)
-                            } label: {
-                                VisitDayRow(visit: visit)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("Visit History")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func statTile(value: String, label: String, color: Color) -> some View {
-        VStack(spacing: 3) {
-            Text(value)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    /// "This trip so far" vs. the same number of days into the trip before it — inferred from
-    /// gaps in the logged dates, since there's no explicit trip boundary.
-    private func tripComparisonCard(_ comparison: TripComparison, dayCount: Int) -> some View {
-        let dayWord = dayCount == 1 ? "day" : "days"
-        return VStack(alignment: .leading, spacing: 6) {
-            Label("This Trip So Far", systemImage: "arrow.left.arrow.right")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.blue)
-            Text("\(comparison.currentRides) rides in \(dayCount) \(dayWord)"
-                + (comparison.newRideNames.isEmpty ? "" : " (\(comparison.newRideNames.count) new)"))
-                .font(.subheadline)
-            HStack(spacing: 4) {
-                Image(systemName: comparison.rideDifference >= 0 ? "arrow.up.right" : "arrow.down.right")
-                    .foregroundStyle(comparison.rideDifference >= 0 ? Color.green : Color.orange)
-                Text("\(comparison.priorRidesByThisPoint) by this point last trip")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if !comparison.newRideNames.isEmpty {
-                Text("New this trip: \(NameList.format(comparison.newRideNames, maxShown: 4))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func highlightText(_ highlight: TripHighlightDay) -> String {
-        let f = DateFormatter(); f.dateFormat = "MMM d"
-        return "Best day so far: \(f.string(from: highlight.date)) — \(highlight.rideCount) ride\(highlight.rideCount == 1 ? "" : "s")"
-    }
-
-    private func quietestText(_ quietest: QuietestTripResult) -> String {
-        "Quietest trip yet — lower crowds than your last \(quietest.tripsCompared) trip\(quietest.tripsCompared == 1 ? "" : "s")"
-    }
-
-    private func spendComparisonRow(_ spend: SpendComparison) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: spend.perDayDifference <= 0 ? "arrow.down.right" : "arrow.up.right")
-                .foregroundStyle(spend.perDayDifference <= 0 ? Color.green : Color.orange)
-            Text("\(spend.currentPerDay, format: .currency(code: appState.selectedResort.currencyCode))/day so far, vs. \(spend.previousPerDay, format: .currency(code: appState.selectedResort.currencyCode))/day last trip")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.top, 2)
-    }
-}
-
-// MARK: - Visit Day Row
-
-private struct VisitDayRow: View {
-    let visit: VisitDay
-
-    private var dateStr: String { visit.id.formatted(date: .abbreviated, time: .omitted) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(dateStr)
-                .font(.subheadline.weight(.semibold))
-
-            HStack(spacing: 6) {
-                // Park chips
-                ForEach(visit.parks, id: \.self) { park in
-                    Text(park)
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(.blue.opacity(0.1), in: Capsule())
-                        .foregroundStyle(.blue)
-                }
-
+    @ViewBuilder private func year(_ section: VisitFigures.Year, isNewest: Bool) -> some View {
+        let isOpen = isNewest != toggledYears.contains(section.year)
+        Button {
+            withAnimation(.snappy) { toggledYears.formSymmetricDifference([section.year]) }
+        } label: {
+            HStack {
+                Text(String(section.year)).type(20, .bold, .serif)
                 Spacer()
-
-                Text("\(visit.totalRides) ride\(visit.totalRides == 1 ? "" : "s")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(LookBackWords.count(section.visits.count, "visit")).type(15).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 16)
+            }
+            .frame(minHeight: 32)
+            .padding(.vertical, 6).contentShape(Rectangle()).padding(.vertical, -6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(isOpen ? "Open" : "Closed")
+        if isOpen {
+            ForEach(section.visits) { visit in
+                NavigationLink { VisitDayDetailView(visit: visit) } label: {
+                    LookBackDayRow(title: title(visit.id), parks: visit.parks.joined(separator: ", "), count: LookBackWords.count(visit.totalRides, "ride"))
+                }
+                .buttonStyle(.plain)
+                if visit.id != section.visits.last?.id { RowDivider() }
             }
         }
-        .padding(.vertical, 2)
+    }
+
+    /// The year is already the heading above it
+    private func title(_ date: Date) -> String {
+        let calendar = Calendar.current
+        return calendar.isDateInToday(date) || calendar.isDateInYesterday(date) ? LookBackWords.day(date) : LookBackWords.long(date)
     }
 }
 
-// MARK: - Visit Day Detail
+/// Every figure on Visit History, worked out together once per redraw
+private struct VisitFigures {
+    struct Year {
+        let year: Int
+        let visits: [VisitDay]
+    }
+
+    /// Newest first
+    let days: [VisitDay]
+    let years: [Year]
+    let rideCount: Int
+    let ridesPerVisit: Double
+    let mostVisitedPark: (name: String, count: Int)?
+    let mostRiddenPark: (name: String, count: Int)?
+    let yearsRunning: Int
+    /// Inferred from the dates logged: no explicit trip boundary exists. Oldest first.
+    let trips: [VisitTrip]
+    let comparison: TripComparison?
+
+    init(logs: [RideLog], resort: String) {
+        let calendar = Calendar.current
+        days = Dictionary(grouping: logs) { calendar.startOfDay(for: $0.riddenAt) }
+            .map { VisitDay(id: $0.key, resort: resort, entries: $0.value) }
+            .sorted { $0.id > $1.id }
+        years = Dictionary(grouping: days) { calendar.component(.year, from: $0.id) }
+            .map { Year(year: $0.key, visits: $0.value) }
+            .sorted { $0.year > $1.year }
+        rideCount = logs.count
+        ridesPerVisit = days.isEmpty ? 0 : Double(logs.count) / Double(days.count)
+        mostVisitedPark = MostRiddenRide.pick(counts: Dictionary(days.flatMap(\.parks).map { ($0, 1) }, uniquingKeysWith: +))
+        mostRiddenPark = MostRiddenRide.pick(counts: Dictionary(logs.map { ($0.parkName, 1) }, uniquingKeysWith: +))
+        yearsRunning = AnnualStreak.count(years: Set(years.map(\.year)))
+        trips = VisitTripGrouper.group(days)
+        comparison = VisitTripGrouper.compareLatestToPrevious(trips)
+    }
+}
+
+// MARK: - One day
 
 struct VisitDayDetailView: View {
     let visit: VisitDay
 
     @Environment(\.modelContext) private var context
     @State private var fullScreenPhoto: UIImage?
-    @State private var weatherService = HistoricalWeatherService.shared
+    @State private var showsRecap = false
 
     private var resort: ParkGroup? { ParkGroup(rawValue: visit.resort) }
-    private var weather: HistoricalWeatherDay? {
-        resort.flatMap { weatherService.day(for: visit.id, resort: $0) }
-    }
-
-    private var dateStr: String {
-        let f = DateFormatter()
-        f.dateStyle = .full
-        f.timeStyle = .none
-        return f.string(from: visit.id)
-    }
 
     private var entriesByPark: [(park: String, logs: [RideLog])] {
-        var byPark: [String: [RideLog]] = [:]
         // Deleted IDs stay hidden for the session, so this snapshot never touches a deleted model
-        for log in visit.entries where !UndoDeleteCenter.shared.isHidden(log) {
-            byPark[log.parkName, default: []].append(log)
-        }
-        return byPark.map { (park: $0.key, logs: $0.value.sorted { $0.riddenAt < $1.riddenAt }) }
+        let logs = visit.entries.filter { !UndoDeleteCenter.shared.isHidden($0) }
+        return Dictionary(grouping: logs, by: \.parkName)
+            .map { (park: $0.key, logs: $0.value.sorted { $0.riddenAt < $1.riddenAt }) }
             .sorted { $0.park < $1.park }
     }
 
-    private func delete(_ log: RideLog) {
-        UndoDeleteCenter.shared.delete([log], message: "Deleted \u{201C}\(log.rideName)\u{201D}", in: context)
-    }
-
-    private static let timeFmt: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "h:mm a"
-        return f
-    }()
-
     var body: some View {
+        let parks = entriesByPark
         List {
-            Section {
-                HStack(spacing: 20) {
-                    VStack(spacing: 2) {
-                        Text("\(visit.totalRides)")
-                            .font(.title.weight(.bold))
-                            .foregroundStyle(.blue)
-                        Text("Rides")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(spacing: 2) {
-                        Text("\(visit.parks.count)")
-                            .font(.title.weight(.bold))
-                            .foregroundStyle(.purple)
-                        Text(visit.parks.count == 1 ? "Park" : "Parks")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let weather {
-                        VStack(spacing: 2) {
-                            let info = HistoricalWeather.describe(weather.weatherCode)
-                            Image(systemName: info.icon).font(.title2).foregroundStyle(.orange)
-                            Text("\(Int(weather.highF.rounded()))°F")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                .task {
-                    if let resort { await weatherService.fetchIfNeeded(for: visit.id, resort: resort) }
+            Section { figures(parks) }
+            if parks.isEmpty {
+                Section {
+                    CardRow(symbol: "ticket", title: "No rides left", detail: "Every ride from this visit has been removed.") { EmptyView() }
                 }
             }
-
-            if entriesByPark.isEmpty {
-                ContentUnavailableView("No Rides Left", systemImage: "ticket",
-                    description: Text("All rides for this visit have been removed."))
-                    .listRowBackground(Color.clear)
-            }
-
-            ForEach(entriesByPark, id: \.park) { group in
-                Section(group.park) {
+            ForEach(parks, id: \.park) { group in
+                Section {
+                    CardTitle(group.park).listRowSeparator(.hidden)
                     ForEach(group.logs) { log in
-                        HStack {
-                            if let data = log.photoData, let image = UIImage(data: data) {
-                                Button { fullScreenPhoto = image } label: {
-                                    Image(uiImage: image)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 40, height: 40)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(log.rideName)
-                                    .font(.subheadline)
-                                if !log.notes.isEmpty {
-                                    Text(log.notes)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(Self.timeFmt.string(from: log.riddenAt))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                if let wait = log.waitMinutes {
-                                    Text("\(wait) min wait")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .swipeActions {
-                            Button("Delete", role: .destructive) { delete(log) }
-                        }
+                        VisitRideRow(time: LookBackWords.time(log.riddenAt), name: log.rideName, notes: log.notes,
+                                     wait: log.waitMinutes, photo: log.photoData) { fullScreenPhoto = $0 }
+                            .swipeActions { Button("Delete", role: .destructive) { delete(log) } }
                     }
+                }
+            }
+            if resort != nil {
+                Section {
+                    Button { showsRecap = true } label: {
+                        CardRow(symbol: "sparkles", title: "Recap of this day", detail: "Time in line, spending, and a card to share")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle(dateStr)
-        .navigationBarTitleDisplayMode(.inline)
+        .cardList()
+        .pageTitle(visit.id.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().year()))
+        .navigationDestination(isPresented: $showsRecap) {
+            if let resort { DayRecapView(date: visit.id, resort: resort) }
+        }
+        .task { if let resort { await HistoricalWeatherService.shared.fetchIfNeeded(for: visit.id, resort: resort) } }
         .fullScreenCover(item: Binding(
             get: { fullScreenPhoto.map { IdentifiableImage(image: $0) } },
             set: { fullScreenPhoto = $0?.image }
@@ -408,7 +273,60 @@ struct VisitDayDetailView: View {
                     .scaledToFit()
             }
             .onTapGesture { fullScreenPhoto = nil }
+            .accessibilityAction(.escape) { fullScreenPhoto = nil }
         }
+    }
+
+    private func figures(_ parks: [(park: String, logs: [RideLog])]) -> some View {
+        let rides = parks.reduce(0) { $0 + $1.logs.count }
+        let weather = resort.flatMap { HistoricalWeatherService.shared.day(for: visit.id, resort: $0) }
+        return HStack(alignment: .bottom) {
+            LookBackFigure(value: "\(rides)", label: rides == 1 ? "Ride" : "Rides")
+            LookBackFigure(value: "\(parks.count)", label: parks.count == 1 ? "Park" : "Parks")
+            if let weather {
+                let info = HistoricalWeather.describe(weather.weatherCode)
+                LookBackFigure(value: "\(Int(weather.highF.rounded()))°", label: "High, \(info.text.lowercased())", symbol: info.icon)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func delete(_ log: RideLog) {
+        UndoDeleteCenter.shared.delete([log], message: "Deleted \u{201C}\(log.rideName)\u{201D}", in: context)
+    }
+}
+
+private struct VisitRideRow: View {
+    let time: String
+    let name: String
+    let notes: String
+    let wait: Int?
+    let photo: Data?
+    let open: (UIImage) -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 68
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(time).type(14, .medium).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: timeWidth, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).type(16, .semibold).fixedSize(horizontal: false, vertical: true)
+                if !notes.isEmpty { Text(notes).type(13.5).foregroundStyle(.secondary) }
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            Spacer(minLength: 4)
+            if let photo, let image = UIImage(data: photo) {
+                Button { open(image) } label: {
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(2).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Photo from \(name)")
+            }
+            if let wait { Text("\(wait) min").type(15, .bold, .rounded).monospacedDigit().fixedSize().accessibilityLabel("\(wait) minute wait") }
+        }
+        .frame(minHeight: 36)
     }
 }
 

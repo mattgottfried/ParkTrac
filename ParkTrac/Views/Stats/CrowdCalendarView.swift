@@ -1,113 +1,57 @@
 import SwiftUI
 
-// MARK: - Crowd Calendar Card (compact, shown in StatsView)
-
-struct CrowdCalendarCard: View {
-    let resort: ParkGroup
-
-    @State private var selectedDate: Date? = nil
-    @State private var showFullCalendar = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Crowd Calendar", systemImage: "calendar.badge.clock")
-                    .font(.headline)
-                    .foregroundStyle(.blue)
-                Spacer()
-                NavigationLink("View All") {
-                    CrowdCalendarView(resort: resort)
-                }
-                .font(.subheadline)
-            }
-
-            Text(CrowdHistoryService.shared.days(for: resort)?.forecast?.isEmpty == false
-                 ? "Past days measured from real waits; the next 30 days from Parky's crowd forecast"
-                 : CrowdHistoryService.shared.days(for: resort) != nil
-                 ? "Past days measured from real waits; the next two weeks predicted from recent weeks"
-                 : "Predicted crowd levels for \(resort.rawValue)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            // Compact 3-week look-ahead grid
-            MiniCalendarGrid(resort: resort, selectedDate: $selectedDate, weeks: 5)
-
-            // Legend
-            HStack(spacing: 14) {
-                ForEach([CrowdLevel.ghost, .low, .moderate, .high, .veryHigh], id: \.rawValue) { level in
-                    HStack(spacing: 4) {
-                        Circle().fill(level.color).frame(width: 8, height: 8)
-                        Text(level.rawValue)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            // Selected day
-            if let date = selectedDate {
-                CrowdDayDetail(date: date, resort: resort, showDate: false)
-            }
-
-            if EventNightService.parkyResort(resort) != nil {
-                NavigationLink {
-                    EventNightsView(resort: resort)
-                } label: {
-                    Label("Party & Event Nights", systemImage: "sparkles")
-                        .font(.subheadline.weight(.semibold))
-                }
-            }
-        }
-        .cardStyle()
-        .task { await CrowdHistoryService.shared.refreshIfNeeded(resort: resort) }
-    }
-}
-
 // MARK: - Event nights (Parky)
 
-/// Separately ticketed nights (Christmas parties, Halloween Horror Nights…) with on-sale/sold-out
-/// status; a bell on a sold-out night asks the alerts server to push when tickets are back.
+/// Separately ticketed nights (Christmas parties, Halloween Horror Nights…): sold-out ones with a
+/// Watch button that asks the alerts server to push when tickets are back, then the ones on sale.
 struct EventNightsView: View {
     let resort: ParkGroup
     @State private var loaded = false
 
-    private var nights: [EventNight] { EventNightService.shared.nights[resort] ?? [] }
-
     var body: some View {
-        List {
+        let nights = EventNightService.shared.nights[resort] ?? []
+        let soldOut = nights.filter { !$0.available }
+        let onSale = nights.filter(\.available)
+        LookBackPage(title: "Event Nights") {
             if nights.isEmpty {
-                Text(loaded ? "No event nights listed right now." : "Loading…")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(nights) { night in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(night.name).font(.subheadline.weight(.semibold))
-                        Text(dayText(night) + (night.parkName.map { " · \($0)" } ?? ""))
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text(statusText(night))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(night.available ? .green : .red)
-                    }
-                    Spacer()
-                    if !night.available {
-                        Button {
-                            EventNightService.shared.toggle(night, resort: resort)
-                        } label: {
-                            Image(systemName: EventNightService.shared.isWatching(night) ? "bell.fill" : "bell")
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(EventNightService.shared.isWatching(night) ? "Stop watching" : "Tell me if tickets come back")
-                    }
+                if loaded {
+                    LookBackEmpty(symbol: "moon.stars.fill", title: "No event nights", detail: "Nothing is listed right now. Check again closer to the holidays.")
+                } else {
+                    ThinkingOrb(size: 28).frame(maxWidth: .infinity).padding(.top, 40)
                 }
             }
-            Section {
-                Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption)
-            } footer: {
-                Text("Tap the bell on a sold-out night and ThrillTrack pushes when tickets go back on sale (needs Instant Alerts on). Buy tickets on the park's website or app.")
+            if !soldOut.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        CardTitle("Sold out")
+                        SmallPrint("Tap Watch and we'll tell you if tickets come back.")
+                    }
+                    ForEach(soldOut) { night in
+                        EventNightRow(title: EpicDay.spoken(night.date), detail: detail(night)) { watchButton(night) }
+                        if night.id != soldOut.last?.id { RowDivider() }
+                    }
+                }
+                .cardStyle()
             }
+            if !onSale.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    CardTitle("On sale")
+                    ForEach(onSale) { night in
+                        EventNightRow(title: EpicDay.spoken(night.date), detail: detail(night)) {
+                            Text(night.price.map { "From $\(Int($0.rounded()))" } ?? "On sale")
+                                .type(16, .bold, .rounded).monospacedDigit().foregroundStyle(Theme.gain)
+                        }
+                        if night.id != onSale.last?.id { RowDivider() }
+                    }
+                }
+                .cardStyle()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SmallPrint("Buy tickets on \(resort == .disney ? "Disney" : resort.shortName)'s website or app. Watching needs Instant Alerts turned on.")
+                LookBackCredit()
+            }
+            .padding(.horizontal, 6)
         }
-        .navigationTitle("Event Nights")
         .task {
             await EventNightService.shared.refresh(resort: resort)
             loaded = true
@@ -115,291 +59,307 @@ struct EventNightsView: View {
         .refreshable { await EventNightService.shared.refresh(resort: resort) }
     }
 
-    private func dayText(_ night: EventNight) -> String {
-        guard let d = EpicDay.date(night.date) else { return night.date }
-        var style = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
-        style.timeZone = resort.timeZone
-        return d.formatted(style)
+    private func detail(_ night: EventNight) -> String {
+        var parts = [night.name]
+        if let park = night.parkName { parts.append(park == "Epcot" ? "EPCOT" : park) }
+        if !night.available, night.status != "sold_out" {
+            parts.append(night.status.replacingOccurrences(of: "_", with: " "))
+        }
+        return parts.joined(separator: ", ")
     }
 
-    private func statusText(_ night: EventNight) -> String {
-        if night.available {
-            return night.price.map { "On sale · from $\(Int($0.rounded()))" } ?? "On sale"
+    private func watchButton(_ night: EventNight) -> some View {
+        let isOn = EventNightService.shared.isWatching(night)
+        return Button { EventNightService.shared.toggle(night, resort: resort) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: isOn ? "bell.fill" : "bell")
+                Text(isOn ? "Watching" : "Watch")
+            }
+            .foregroundStyle(isOn ? WaitsPalette.onGold : Theme.accentText)
         }
-        return night.status == "sold_out" ? "Sold out" : night.status.replacingOccurrences(of: "_", with: " ").capitalized
+        .buttonStyle(SmallButtonStyle(isGold: isOn))
+        .accessibilityLabel(isOn ? "Stop watching" : "Tell me if tickets come back")
     }
 }
 
-// MARK: - Full Crowd Calendar View
+private struct EventNightRow<Trailing: View>: View {
+    let title: String
+    let detail: String
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        CardRow(title: title, detail: detail) { trailing.fixedSize() }
+    }
+}
+
+// MARK: - Crowd calendar
+
+private extension CrowdLevel {
+    /// The day's color, always with the word on it
+    var fill: Color {
+        switch self {
+        case .ghost:    return Color(light: Color(rgb: 0xDCE8F3), dark: Color(rgb: 0x1B3552))
+        case .low:      return Color(light: Color(rgb: 0xD8EDE1), dark: Color(rgb: 0x143D2C))
+        case .moderate: return Color(light: Color(rgb: 0xF7EBC6), dark: Color(rgb: 0x473A12))
+        case .high:     return Color(light: Color(rgb: 0xF8D5B4), dark: Color(rgb: 0x573312))
+        case .veryHigh: return Color(light: Color(rgb: 0xF0BDB6), dark: Color(rgb: 0x5A201B))
+        }
+    }
+
+    var ink: Color {
+        switch self {
+        case .ghost:    return Color(light: Color(rgb: 0x1F4A78), dark: Color(rgb: 0xBBD7F2))
+        case .low:      return Color(light: Color(rgb: 0x0C563A), dark: Color(rgb: 0xA3E4C4))
+        case .moderate: return Color(light: Color(rgb: 0x5F4200), dark: Color(rgb: 0xF4DD98))
+        case .high:     return Color(light: Color(rgb: 0x713200), dark: Color(rgb: 0xFFCB9F))
+        case .veryHigh: return Color(light: Color(rgb: 0x74130C), dark: Color(rgb: 0xFFBDB6))
+        }
+    }
+
+    /// Short enough for a day on the calendar
+    var dayWord: String { self == .ghost ? "Ghost" : rawValue }
+}
 
 struct CrowdCalendarView: View {
     let resort: ParkGroup
 
     @Environment(AppState.self) private var appState
-    @State private var selectedDate: Date? = nil
-    @State private var displayedMonth: Date = Calendar.current.startOfMonth(for: .now)
+    @State private var selectedDate = Calendar.current.startOfDay(for: .now)
+    @State private var displayedMonth = Calendar.current.startOfMonth(for: .now)
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
-    private let weekdaySymbols = ["S", "M", "T", "W", "T", "F", "S"]
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                // Month navigation
-                HStack {
-                    Button {
-                        displayedMonth = Calendar.current.date(byAdding: .month, value: -1, to: displayedMonth)!
-                    } label: {
-                        Image(systemName: "chevron.left")
-                    }
-                    .accessibilityLabel("Previous month")
-                    Spacer()
-                    Text(monthTitle)
-                        .font(.headline)
-                    Spacer()
-                    Button {
-                        displayedMonth = Calendar.current.date(byAdding: .month, value: 1, to: displayedMonth)!
-                    } label: {
-                        Image(systemName: "chevron.right")
-                    }
-                    .accessibilityLabel("Next month")
-                }
-                .padding(.horizontal)
-
-                // Weekday header
-                LazyVGrid(columns: columns, spacing: 2) {
-                    ForEach(weekdaySymbols, id: \.self) { sym in
-                        Text(sym)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                    }
-
-                    // Leading blank cells
-                    ForEach(0..<leadingBlanks, id: \.self) { _ in Color.clear.frame(height: 36) }
-
-                    // Day cells
-                    ForEach(daysInMonth, id: \.self) { date in
-                        DayCell(date: date, resort: resort, isSelected: selectedDate.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false,
-                                disneyTier: appState.disneyPassTier, universalTier: appState.universalPassTier,
-                                seaworldTier: appState.seaworldPassTier)
-                            .onTapGesture { selectedDate = date }
-                    }
-                }
-                .padding(.horizontal, 8)
-
-                // Selected day detail
-                if let date = selectedDate {
-                    CrowdDayDetail(date: date, resort: resort, showDate: true)
-                        .padding(.horizontal)
-                }
-
-                // Legend
-                HStack(spacing: 16) {
-                    ForEach([CrowdLevel.ghost, .low, .moderate, .high, .veryHigh], id: \.rawValue) { level in
-                        HStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: 3).fill(level.color).frame(width: 12, height: 12)
-                            Text(level.rawValue).font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .padding(.bottom)
-            }
-            .padding(.top)
-        }
-        .navigationTitle("Crowd Calendar")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await CrowdHistoryService.shared.refreshIfNeeded(resort: resort) }
-    }
-
-    // MARK: - Helpers
-
-    private var monthTitle: String {
-        displayedMonth.formatted(.dateTime.month(.wide).year())
-    }
-
-    private var daysInMonth: [Date] {
-        let cal = Calendar.current
-        guard let range = cal.range(of: .day, in: .month, for: displayedMonth) else { return [] }
-        return range.compactMap { day -> Date? in
-            cal.date(bySetting: .day, value: day, of: displayedMonth)
-        }
-    }
-
-    private var leadingBlanks: Int {
-        let cal = Calendar.current
-        let firstDay = Calendar.current.startOfMonth(for: displayedMonth)
-        return (cal.component(.weekday, from: firstDay) - 1 + 7) % 7
-    }
-
-    private func dateLabel(_ date: Date) -> String {
-        date.formatted(date: .complete, time: .omitted)
-    }
-}
-
-// MARK: - Mini Calendar Grid (compact, for card)
-
-struct MiniCalendarGrid: View {
-    let resort: ParkGroup
-    @Binding var selectedDate: Date?
-    var weeks: Int = 5
-    @Environment(AppState.self) private var appState
-
-    private var dates: [Date] {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
-        // Start from the Sunday of the current week
-        let weekdayOffset = (cal.component(.weekday, from: today) - 1 + 7) % 7
-        guard let startSunday = cal.date(byAdding: .day, value: -weekdayOffset, to: today) else { return [] }
-        return (0..<(weeks * 7)).compactMap { cal.date(byAdding: .day, value: $0, to: startSunday) }
-    }
-
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
-
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: 3) {
-            ForEach(dates, id: \.self) { date in
-                DayCell(
-                    date: date,
-                    resort: resort,
-                    isSelected: selectedDate.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false,
-                    disneyTier: appState.disneyPassTier,
-                    universalTier: appState.universalPassTier,
-                    seaworldTier: appState.seaworldPassTier
-                )
-                .onTapGesture { selectedDate = date }
-            }
-        }
-    }
-}
-
-// MARK: - Day Cell
-
-struct DayCell: View {
-    let date: Date
-    let resort: ParkGroup
-    let isSelected: Bool
-    var disneyTier: DisneyPassTier = .none
-    var universalTier: UniversalPassTier = .none
-    var seaworldTier: SeaWorldPassTier = .none
-
-    private var source: CrowdHistory.Source {
-        CrowdHistory.source(for: date, data: CrowdHistoryService.shared.days(for: resort))
-    }
-    private var level: CrowdLevel {
-        CrowdHistory.level(for: date, resort: resort, data: CrowdHistoryService.shared.days(for: resort))
-    }
-    private var isMeasured: Bool {
-        if case .measured = source { return true }
-        return false
-    }
-    private var isToday: Bool { Calendar.current.isDateInToday(date) }
-    private var isPast: Bool { date < Calendar.current.startOfDay(for: .now) }
-    private var isBlockedOut: Bool {
-        switch resort {
-        case .disney:    return BlockOutService.isBlockedOut(date, disney: disneyTier)
-        case .universal: return BlockOutService.isBlockedOut(date, universal: universalTier)
-        case .seaworld:  return BlockOutService.isBlockedOut(date, seaworld: seaworldTier)
-        }
-    }
-    @ScaledMetric(relativeTo: .caption2) private var dayFontSize: CGFloat = 11
-    @ScaledMetric(relativeTo: .caption2) private var badgeFontSize: CGFloat = 10
-    @ScaledMetric(relativeTo: .caption2) private var cellHeight: CGFloat = 30
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6)
-                // Past days we measured stay readable; past guesses fade
-                .fill(isPast ? level.color.opacity(isMeasured ? 0.5 : 0.2) : level.color.opacity(0.7))
-
-            if isToday {
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(.white, lineWidth: 2)
-            }
-
-            if isSelected {
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(.primary, lineWidth: 2)
-            }
-
-            Text("\(Calendar.current.component(.day, from: date))")
-                .font(.system(size: dayFontSize, weight: isToday ? .bold : .regular))
-                .foregroundStyle(isPast && !isMeasured ? Color.secondary : Color.white)
-        }
-        .overlay(alignment: .topTrailing) {
-            if isBlockedOut {
-                Image(systemName: "nosign")
-                    .font(.system(size: badgeFontSize, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .background(Color.red.opacity(0.8), in: Circle())
-            }
-        }
-        .frame(height: cellHeight)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-        .accessibilityValue(isBlockedOut ? "\(level.rawValue) crowds, blocked out" : "\(level.rawValue) crowds")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-// MARK: - Selected day
-
-/// Level, where it came from (measured / recent weeks / seasonal) and the advice.
-struct CrowdDayDetail: View {
-    let date: Date
-    let resort: ParkGroup
-    var showDate: Bool = true
+    private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
 
     var body: some View {
         let data = CrowdHistoryService.shared.days(for: resort)
-        let level = CrowdHistory.level(for: date, resort: resort, data: data)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                if showDate {
-                    Text(date.formatted(date: .complete, time: .omitted))
-                        .font(.subheadline.weight(.semibold))
+        let days = daysInMonth
+        let blocked = Set(days.filter(isBlockedOut))
+        LookBackPage(title: "Crowd Calendar", spacing: 12) {
+            monthCard(days, blocked: blocked, data: data)
+            CrowdDayCard(date: selectedDate, resort: resort, data: data, isBlockedOut: isBlockedOut(selectedDate))
+            if EventNightService.parkyResort(resort) != nil {
+                NavigationLink { EventNightsView(resort: resort) } label: {
+                    CardRow(symbol: "moon.stars.fill", title: "Party and Event Nights", detail: "Tickets on sale and sold out")
                 }
-                Spacer(minLength: 0)
-                Text(level.rawValue)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(level.color)
-            }
-            switch CrowdHistory.source(for: date, data: data) {
-            case .measured(let avg):
-                Label("Measured: average wait ~\(Int(avg.rounded())) min", systemImage: "checkmark.seal.fill")
-                    .font(.caption.weight(.semibold))
-                if let data, let parks = CrowdHistory.parkLine(on: date, data: data) {
-                    Text(parks).font(.caption2).foregroundStyle(.secondary)
-                }
-            case .recent(let avg, let days):
-                Label("Predicted from the last \(days) \(date.formatted(.dateTime.weekday(.wide)))s: ~\(Int(avg.rounded())) min",
-                      systemImage: "chart.line.uptrend.xyaxis")
-                    .font(.caption.weight(.semibold))
-            case .forecast(let f):
-                Label("Forecast \(Int(f.level.rounded())) of 10" + (f.low.flatMap { lo in f.high.map { " (likely \(lo)–\($0))" } } ?? ""),
-                      systemImage: "chart.line.uptrend.xyaxis")
-                    .font(.caption.weight(.semibold))
-                Text(f.parks.map { "\($0.name) \($0.level)" }.joined(separator: " · "))
-                    .font(.caption2).foregroundStyle(.secondary)
-                ForEach(f.notes, id: \.self) { note in
-                    Text(note).font(.caption2).foregroundStyle(.secondary)
-                }
-                Link(ParkyCredit.text, destination: ParkyCredit.url)
-                    .font(.caption2)
-            case .seasonal:
-                Label("Seasonal estimate", systemImage: "calendar")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            if date >= Calendar.current.startOfDay(for: .now) {
-                Text(CrowdCalendarService.bestTimeAdvice(for: level))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+                .cardStyle(padding: 12)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(level.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .task { await CrowdHistoryService.shared.refreshIfNeeded(resort: resort) }
+    }
+
+    private func monthCard(_ days: [Date], blocked: Set<Date>, data: CrowdDays?) -> some View {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let blanks = days.first.map { calendar.component(.weekday, from: $0) - 1 } ?? 0
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                arrow("chevron.left", label: "Previous month", by: -1)
+                Spacer()
+                Text(displayedMonth.formatted(.dateTime.month(.wide).year())).type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+                Spacer()
+                arrow("chevron.right", label: "Next month", by: 1)
+            }
+            LazyVGrid(columns: Self.columns, spacing: 4) {
+                ForEach(Self.weekdays, id: \.self) { day in
+                    Text(day).type(12, .semibold).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                ForEach(0..<blanks, id: \.self) { _ in Color.clear.frame(height: 43) }
+                ForEach(days, id: \.self) { date in
+                    Button { selectedDate = date } label: {
+                        CrowdDayCell(number: calendar.component(.day, from: date),
+                                     level: CrowdHistory.level(for: date, resort: resort, data: data),
+                                     isPastGuess: date < today && !isMeasured(date, data: data),
+                                     isToday: date == today,
+                                     isSelected: date == selectedDate,
+                                     isBlockedOut: blocked.contains(date))
+                            .equatable()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(LookBackWords.long(date))
+                    .accessibilityValue(spokenLevel(date, data: data, isBlockedOut: blocked.contains(date)))
+                    .accessibilityAddTraits(date == selectedDate ? .isSelected : [])
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            if let passName {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "nosign").type(12, .bold).foregroundStyle(Theme.loss).accessibilityHidden(true)
+                    SmallPrint(blocked.isEmpty ? "marks blockout days. Your \(passName) has none this month."
+                                               : "marks days your \(passName) is blocked out.")
+                }
+                .padding(.leading, 4)
+                .padding(.bottom, 2)
+            }
+        }
+        .cardStyle(padding: 9)
+    }
+
+    private func arrow(_ symbol: String, label: String, by months: Int) -> some View {
+        Button {
+            displayedMonth = Calendar.current.date(byAdding: .month, value: months, to: displayedMonth) ?? displayedMonth
+        } label: {
+            Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.accentText)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: Helpers
+
+    private var daysInMonth: [Date] {
+        let calendar = Calendar.current
+        guard let range = calendar.range(of: .day, in: .month, for: displayedMonth) else { return [] }
+        return range.compactMap { calendar.date(byAdding: .day, value: $0 - 1, to: displayedMonth) }
+    }
+
+    private func isMeasured(_ date: Date, data: CrowdDays?) -> Bool {
+        if case .measured = CrowdHistory.source(for: date, data: data) { return true }
+        return false
+    }
+
+    private func spokenLevel(_ date: Date, data: CrowdDays?, isBlockedOut: Bool) -> String {
+        let level = CrowdHistory.level(for: date, resort: resort, data: data).rawValue
+        return isBlockedOut ? "\(level) crowds, blocked out" : "\(level) crowds"
+    }
+
+    private func isBlockedOut(_ date: Date) -> Bool {
+        switch resort {
+        case .disney:    return BlockOutService.isBlockedOut(date, disney: appState.disneyPassTier)
+        case .universal: return BlockOutService.isBlockedOut(date, universal: appState.universalPassTier)
+        case .seaworld:  return BlockOutService.isBlockedOut(date, seaworld: appState.seaworldPassTier)
+        }
+    }
+
+    /// nil without a pass at this resort
+    private var passName: String? {
+        switch resort {
+        case .disney:    return appState.disneyPassTier == .none ? nil : appState.disneyPassTier.rawValue
+        case .universal: return appState.universalPassTier == .none ? nil : appState.universalPassTier.displayName
+        case .seaworld:  return appState.seaworldPassTier == .none ? nil : appState.seaworldPassTier.rawValue
+        }
+    }
+}
+
+/// One day: its number over its crowd level in a word, on the level's color
+private struct CrowdDayCell: View, Equatable {
+    let number: Int
+    let level: CrowdLevel
+    /// A past day with no recorded waits
+    let isPastGuess: Bool
+    let isToday: Bool
+    let isSelected: Bool
+    let isBlockedOut: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        VStack(spacing: 0) {
+            Text("\(number)").type(16, .bold, .rounded).monospacedDigit()
+                .foregroundStyle(isToday ? Color(light: .white, dark: Theme.accentInk) : level.ink)
+                .padding(.horizontal, 7)
+                .background(isToday ? Color(light: Theme.navy, dark: Theme.gold) : .clear, in: Capsule())
+            Text(level.dayWord).type(9.5, .semibold).foregroundStyle(level.ink).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(.horizontal, 1)
+        .frame(maxWidth: .infinity, minHeight: 43)
+        .background(level.fill.opacity(isPastGuess ? 0.5 : 1), in: shape)
+        .overlay(alignment: .topTrailing) {
+            if isBlockedOut {
+                Image(systemName: "nosign").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.loss)
+                    .padding(1).background(Theme.card, in: Circle()).offset(x: 2, y: -2)
+            }
+        }
+        .overlay { if isSelected { shape.strokeBorder(Color.primary, lineWidth: 2).padding(-1.5) } }
+        .contentShape(shape)
+    }
+}
+
+// MARK: - The chosen day
+
+/// Level, advice, and where the level came from (measured, recent weeks, forecast or seasonal).
+private struct CrowdDayCard: View {
+    let date: Date
+    let resort: ParkGroup
+    let data: CrowdDays?
+    let isBlockedOut: Bool
+
+    var body: some View {
+        let level = CrowdHistory.level(for: date, resort: resort, data: data)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(LookBackWords.long(date)).type(19, .bold, .serif).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Text(level.rawValue).type(14, .bold).foregroundStyle(level.ink).fixedSize()
+                    .padding(.horizontal, 12).frame(minHeight: 30).background(level.fill, in: Capsule())
+            }
+            if isBlockedOut {
+                LookBackFact(symbol: "nosign", text: "Your pass is blocked out this day.", tint: Theme.loss)
+            }
+            if date >= Calendar.current.startOfDay(for: .now) { Text(advice(level)).type(15, .semibold) }
+            source
+        }
+        .cardStyle(padding: 14)
+    }
+
+    @ViewBuilder private var source: some View {
+        switch CrowdHistory.source(for: date, data: data) {
+        case .measured(let average):
+            quiet("Measured that day, average wait \(Int(average.rounded())) min")
+            if let data {
+                let key = CrowdHistory.dayKey(date)
+                CrowdParkGrid(parks: data.parks.compactMap { park in
+                    park.days[key].map { (name: park.name, value: "\(Int($0.rounded())) min") }
+                })
+            }
+        case .recent(let average, let days):
+            quiet("Going by the last \(days) \(date.formatted(.dateTime.weekday(.wide)))s, average wait about \(Int(average.rounded())) min")
+        case .forecast(let forecast):
+            quiet(forecastText(forecast))
+            CrowdParkGrid(parks: forecast.parks.map { (name: $0.name, value: "\($0.level)") })
+            ForEach(forecast.notes, id: \.self) { quiet($0) }
+            LookBackCredit()
+        case .seasonal:
+            quiet("An estimate from the time of year")
+        }
+    }
+
+    private func forecastText(_ forecast: CrowdDays.ForecastDay) -> String {
+        let level = "Forecast \(Int(forecast.level.rounded())) of 10"
+        guard let low = forecast.low, let high = forecast.high else { return level }
+        return "\(level), likely \(low) to \(high)"
+    }
+
+    private func quiet(_ text: String) -> some View {
+        Text(text).type(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func advice(_ level: CrowdLevel) -> String {
+        switch level {
+        case .ghost, .low: return "A great day to visit. Any time works."
+        case .moderate:    return "Be there when the park opens."
+        case .high:        return "Be there 30 minutes before the park opens."
+        case .veryHigh:    return "Very busy. Be there before the park opens and ride the big ones first."
+        }
+    }
+}
+
+/// Each park and its figure, two to a line
+private struct CrowdParkGrid: View {
+    let parks: [(name: String, value: String)]
+    private static let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible())]
+
+    var body: some View {
+        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 5) {
+            ForEach(parks, id: \.name) { park in
+                HStack {
+                    Text(park.name).type(14.5).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    Text(park.value).type(15, .bold, .rounded).monospacedDigit().fixedSize()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 

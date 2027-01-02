@@ -87,7 +87,7 @@ struct PocketBenefit: Identifiable, Equatable {
 
     func isCurrent(now: Date = .now) -> Bool { lastDay.map { EpicDay.key(now) <= $0 } ?? true }
 
-    /// Whether a pass gets this. Uses the same tier order as AP Offers.
+    /// Whether a pass gets this. Uses the same tier order as Pass Offers.
     func isIncluded(in card: PocketPassCard) -> Bool {
         check != .nothingOnFile && card.unlocks(APOffer(id: id, resort: resort.rawValue, tier: minimumTier, title: title, detail: detail, validMonths: []))
     }

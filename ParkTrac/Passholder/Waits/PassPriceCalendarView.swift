@@ -6,8 +6,8 @@ struct PassPriceCalendarView: View {
     let trip: Trip
     @Environment(AppState.self) private var appState
 
-    /// day key → resort → park label → prices
-    @State private var prices: [String: [ParkGroup: [(label: String, prices: [PassPrice])]]] = [:]
+    /// day key → each park's prices, for the resort that's selected
+    @State private var prices: [String: [ParkPassPrices]] = [:]
     @State private var loading = true
 
     /// Trip days from today on, at most 21
@@ -19,51 +19,72 @@ struct PassPriceCalendarView: View {
         return (0..<21).compactMap { cal.date(byAdding: .day, value: $0, to: start) }.filter { $0 <= end }
     }
 
-    private var resorts: [ParkGroup] { [appState.selectedResort].filter { !ParkyParks.parks(for: $0).isEmpty } }
-
-    var body: some View {
-        List {
-            if days.isEmpty {
-                Text("This trip is over.").foregroundStyle(.secondary)
-            }
-            ForEach(days, id: \.self) { day in
-                Section(day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())) {
-                    ForEach(resorts, id: \.self) { resort in
-                        let rows = prices[EpicDay.key(day)]?[resort] ?? []
-                        if rows.isEmpty {
-                            Text(loading ? "Loading \(resort.rawValue)…" : "\(resort.rawValue): no prices yet")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        ForEach(rows, id: \.label) { row in
-                            LabeledContent(row.label) {
-                                Text(row.prices.map(\.shortText).joined(separator: " · "))
-                                    .font(.caption)
-                            }
-                        }
-                    }
-                }
-            }
-            Section {
-                Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption)
-            } footer: {
-                Text("Prices as Parky last saw them on Disney's and Universal's sites. They change with demand, so check before you buy.")
-            }
+    private static func name(_ park: (key: String, label: String)) -> String {
+        switch park.key {
+        case "magic-kingdom":             return "Magic Kingdom"
+        case "epcot":                     return "EPCOT"
+        case "hollywood-studios":         return "Hollywood Studios"
+        case "animal-kingdom":            return "Animal Kingdom"
+        case "universal-studios-florida": return "Universal Studios Florida"
+        case "islands-of-adventure":      return "Islands of Adventure"
+        case "epic-universe":             return "Epic Universe"
+        default:                          return park.label
         }
-        .navigationTitle("Return Pass Prices")
-        .task { await load() }
     }
 
-    private func load() async {
+    var body: some View {
+        let resort = appState.selectedResort, days = days
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if days.isEmpty {
+                    EmptyStateCard(title: "This trip is over", detail: "Prices show for the days still to come.", symbol: "calendar")
+                } else if ParkyParks.parks(for: resort).isEmpty {
+                    EmptyStateCard(title: "No Prices", detail: "Nobody posts \(resort.returnPassNames.section) prices for \(resort.rawValue) yet.", symbol: "bolt")
+                } else {
+                    ForEach(days, id: \.self) { card($0) }
+                    ParkyCreditLink()
+                    SmallPrint("Prices as Parky last saw them on \(resort == .disney ? "Disney's" : "Universal's") site. They change with demand, so check before you buy.")
+                }
+            }
+            .padding(.horizontal, Theme.Space.gutter)
+            .padding(.bottom, Theme.Space.section)
+        }
+        .background(Theme.canvas.ignoresSafeArea())
+        .pageTitle("\(resort.returnPassNames.section) Prices")
+        .task(id: resort) { await load(resort) }
+    }
+
+    private func card(_ day: Date) -> some View {
+        let rows = prices[EpicDay.key(day)]
+        return VStack(alignment: .leading, spacing: 10) {
+            CardTitle(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+            if let rows, !rows.isEmpty {
+                PassPriceTable(parks: rows)
+            } else if rows == nil && loading {
+                HStack(spacing: 10) {
+                    ThinkingOrb(size: 18)
+                    Text("Getting prices").type(15).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("No prices yet").type(15).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
+
+    private func load(_ resort: ParkGroup) async {
+        prices = [:]
+        loading = true
         for day in days {
             let key = EpicDay.key(day)
-            for resort in resorts {
-                var rows: [(label: String, prices: [PassPrice])] = []
-                for park in ParkyParks.parks(for: resort) {
-                    let p = await ParkyClient.shared.passPrices(park: park.key, date: key)
-                    if !p.isEmpty { rows.append((park.label, p)) }
-                }
-                prices[key, default: [:]][resort] = rows
+            var rows: [ParkPassPrices] = []
+            for park in ParkyParks.parks(for: resort) {
+                let found = await ParkyClient.shared.passPrices(park: park.key, date: key)
+                guard !Task.isCancelled else { return }
+                if !found.isEmpty { rows.append(ParkPassPrices(park: Self.name(park), prices: found)) }
             }
+            prices[key] = rows
         }
         loading = false
     }

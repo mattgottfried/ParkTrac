@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -26,17 +25,18 @@ struct MealReminderCard: View {
         VStack(spacing: 0) {
             if !asks.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Did you eat here?").font(Theme.display(20)).accessibilityAddTraits(.isHeader)
+                    CardTitle("Did you eat here?")
                     // The rest follow as you answer
                     ForEach(asks.prefix(3)) { ask in
-                        if ask.id != asks.first?.id { Divider() }
+                        if ask.id != asks.first?.id { RowDivider() }
                         row(ask, timeZone: zone)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .cardStyle()
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.bottom, 12)
+                // No shadow: a list row cuts it off
+                .padding(16)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .padding(.bottom, 14)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("mealReminder")
             }
@@ -46,8 +46,8 @@ struct MealReminderCard: View {
     private func row(_ ask: MealReminder.Ask, timeZone: TimeZone) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(ask.place.name).font(.body.weight(.semibold)).lineLimit(2)
-                Text(MealReminder.why(ask.meal, now: .now, timeZone: timeZone)).font(.subheadline).foregroundStyle(.secondary)
+                Text(ask.place.name).type(17, .semibold).lineLimit(2)
+                Text(MealReminder.why(ask.meal, now: .now, timeZone: timeZone)).type(14).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
@@ -56,17 +56,13 @@ struct MealReminderCard: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("I didn’t eat at \(ask.place.name)")
-            Button { open = ask } label: {
-                Text("Rate It").font(.subheadline.weight(.bold)).foregroundStyle(WaitsPalette.onGold)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .background(Theme.gold, in: Capsule())
-            }
-            .accessibilityLabel("Rate \(ask.place.name)")
-            .accessibilityIdentifier("rateMeal")
+            Button("Rate It") { open = ask }
+                .buttonStyle(.smallGold)
+                .accessibilityLabel("Rate \(ask.place.name)")
+                .accessibilityIdentifier("rateMeal")
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -108,13 +104,15 @@ struct MealLink: ViewModifier {
 struct RateMealSheet: View {
     let ask: MealReminder.Ask
     let restaurant: BucketRestaurant
-    @State private var one: Int
-    @State private var two: Int
+    /// Halves are kept until someone taps a star
+    @State private var one: Double
+    @State private var two: Double
     @State private var notes: String
     @State private var showsMore = false
-    @State private var picked: [PhotosPickerItem] = []
+    @State private var savedPhotos: [Data] = []
     @State private var photos: [Data] = []
     @State private var isLoadingPhotos = false
+    @State private var isAskingToClose = false
     @State private var saveFailure: SaveFailure?
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var context
@@ -123,100 +121,54 @@ struct RateMealSheet: View {
     init(ask: MealReminder.Ask, restaurant: BucketRestaurant) {
         self.ask = ask
         self.restaurant = restaurant
-        _one = State(initialValue: Int(restaurant.mattRating.rounded()))
-        _two = State(initialValue: Int(restaurant.wifeRating.rounded()))
+        _one = State(initialValue: restaurant.mattRating)
+        _two = State(initialValue: restaurant.wifeRating)
         _notes = State(initialValue: restaurant.notes)
     }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ask.place.name).font(Theme.display(26)).accessibilityAddTraits(.isHeader)
-                    Text(MealReminder.place(ask, now: .now, timeZone: appState.selectedResort.timeZone)).foregroundStyle(.secondary)
-                }
-                VStack(spacing: 18) {
-                    StarRatingView(label: appState.raterOneLabel, rating: $one)
-                    Divider()
-                    StarRatingView(label: appState.raterTwoLabel, rating: $two)
-                }
-                .cardStyle()
-                if showsMore {
-                    VStack(alignment: .leading, spacing: 14) {
-                        TextField("What did you have?", text: $notes, axis: .vertical).lineLimit(2...5)
-                        Divider()
-                        PhotosPicker(selection: $picked, matching: .images) {
-                            Label(photos.isEmpty ? "Add photos" : "\(photos.count) photo\(photos.count == 1 ? "" : "s") added", systemImage: "photo.badge.plus")
-                                .frame(minHeight: 30)
-                        }
-                    }
-                    .cardStyle()
-                } else {
-                    Button { withAnimation(.snappy(duration: 0.25)) { showsMore = true } } label: {
-                        Text("Add a note or photo").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(24)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                Button(action: save) {
-                    Text(isLoadingPhotos ? "Adding Photos" : "Save and Tick Off").font(.headline).foregroundStyle(WaitsPalette.onGold)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Theme.gold, in: Capsule())
-                }
-                .disabled(isLoadingPhotos)
-                .accessibilityIdentifier("saveMeal")
-                Button { MealReminders.shared.dismiss(ask); dismiss() } label: {
-                    Text("I didn’t eat there").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 24)
-            .padding(.top, 8)
-            .background(Theme.canvas)
-        }
-        .task(id: picked) { await load() }
-        .saveFailureAlert($saveFailure)
-        .presentationDetents(showsMore ? [.large] : [.height(470), .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Theme.canvas)
+    private var hasChanges: Bool {
+        one != restaurant.mattRating || two != restaurant.wifeRating || notes != restaurant.notes || !photos.isEmpty || isLoadingPhotos
     }
 
-    private func load() async {
-        isLoadingPhotos = !picked.isEmpty
-        var loaded: [Data] = []
-        for item in picked {
-            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-                  let small = image.jpegData(compressionQuality: 0.7) else { continue }
-            loaded.append(small)
+    var body: some View {
+        let hasChanges = hasChanges
+        SheetPage(title: ask.place.name, subtitle: MealReminder.place(ask, now: .now, timeZone: appState.selectedResort.timeZone),
+                  onClose: { if hasChanges { isAskingToClose = true } else { dismiss() } }) {
+            BucketStarsCard(one: $one, two: $two)
+            if showsMore {
+                BucketPhotosCard(saved: savedPhotos, added: $photos, isLoading: $isLoadingPhotos)
+                BucketNotesCard(notes: $notes, prompt: "What did you have?")
+            } else {
+                Button("Add a note or photo") { withAnimation(.snappy(duration: 0.25)) { showsMore = true } }.buttonStyle(BucketLinkStyle())
+            }
+        } footer: {
+            Button(isLoadingPhotos ? "Adding Photos" : "Save and Tick Off", action: save)
+                .buttonStyle(.wideGold)
+                .disabled(isLoadingPhotos)
+                .accessibilityIdentifier("saveMeal")
+            Button("I didn’t eat there") { MealReminders.shared.dismiss(ask); dismiss() }.buttonStyle(BucketLinkStyle(isQuiet: true))
         }
-        guard !Task.isCancelled else { return }
-        photos = loaded
-        isLoadingPhotos = false
+        .onAppear { if savedPhotos.isEmpty { savedPhotos = restaurant.photoData } }
+        .askBeforeClosing(hasChanges: hasChanges, isAsking: $isAskingToClose)
+        .saveFailureAlert($saveFailure)
+        .presentationDetents(showsMore ? [.large] : [.height(470), .large])
     }
 
     private func save() {
-        let before = (restaurant.isVisited, restaurant.visitDate, restaurant.mattRating, restaurant.wifeRating, restaurant.notes, restaurant.photoData)
+        let before = (restaurant.isVisited, restaurant.visitDate, restaurant.mattRating, restaurant.wifeRating, restaurant.notes)
+        let oldPhotos = photos.isEmpty ? [] : restaurant.photoData
         restaurant.isVisited = true
         restaurant.visitDate = ask.meal.date
-        // Keep half stars nobody touched
-        if one != Int(restaurant.mattRating.rounded()) { restaurant.mattRating = Double(one) }
-        if two != Int(restaurant.wifeRating.rounded()) { restaurant.wifeRating = Double(two) }
+        restaurant.mattRating = one
+        restaurant.wifeRating = two
         restaurant.notes = notes
-        if !photos.isEmpty { restaurant.photoData = before.5 + photos }
+        if !photos.isEmpty { restaurant.photoData = oldPhotos + photos }
         do {
             try RecordSaving.save(context)
         } catch {
             // As it was, in case you give up. The sheet keeps what you entered.
-            (restaurant.isVisited, restaurant.visitDate, restaurant.mattRating, restaurant.wifeRating, restaurant.notes) = (before.0, before.1, before.2, before.3, before.4)
-            if !photos.isEmpty { restaurant.photoData = before.5 }
+            (restaurant.isVisited, restaurant.visitDate, restaurant.mattRating, restaurant.wifeRating, restaurant.notes) = before
+            if !photos.isEmpty { restaurant.photoData = oldPhotos }
             saveFailure = SaveFailure("Your rating", error) { save() }
             return
         }

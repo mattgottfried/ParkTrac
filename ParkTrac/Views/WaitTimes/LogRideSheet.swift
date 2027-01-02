@@ -12,13 +12,51 @@ struct LogRideSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(WaitTimesViewModel.self) private var viewModel
 
-    @State private var waitMinutes: Int? = nil
+    private enum Sign { case now, other, unsure }
+
+    /// What the wait sign said
+    @State private var sign: Sign
+    @State private var otherWait: Int
     @State private var notes = ""
-    @State private var riddenAt = Date()
+    @State private var riddenAt: Date
+    /// What `riddenAt` started as: the wait now only fits a ride taken now
+    @State private var openedAt: Date
     @State private var saved = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoImage: UIImage?
     @State private var saveFailure: SaveFailure?
+
+    init(ride: DisplayRide, parkName: String, resort: String) {
+        self.ride = ride
+        self.parkName = parkName
+        self.resort = resort
+        let now = Date(), posted = ride.isOperating ? ride.waitMinutes : nil
+        _sign = State(initialValue: posted == nil ? .unsure : .now)
+        _otherWait = State(initialValue: min(300, ((posted ?? 30) + 4) / 5 * 5))
+        _riddenAt = State(initialValue: now)
+        _openedAt = State(initialValue: now)
+    }
+
+    /// The posted wait, while the ride is running and the time is still now
+    private var waitNow: Int? {
+        ride.isOperating && abs(riddenAt.timeIntervalSince(openedAt)) < 60 ? ride.waitMinutes : nil
+    }
+
+    /// The choice that stands: the wait now can go away while this is open
+    private var chosenSign: Sign { sign == .now && waitNow == nil ? .unsure : sign }
+
+    private var waitMinutes: Int? {
+        switch chosenSign {
+        case .now:    return waitNow
+        case .other:  return otherWait == 0 ? nil : otherWait
+        case .unsure: return nil
+        }
+    }
+
+    private var whenText: String? {
+        guard Calendar.current.isDateInToday(riddenAt) else { return nil }
+        return "Today, \(riddenAt.formatted(date: .omitted, time: .shortened))"
+    }
 
     private var isNearRopeDrop: Bool {
         guard let park = viewModel.currentParks.first(where: { $0.id == ride.parkId }) else { return false }
@@ -27,96 +65,104 @@ struct LogRideSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Ride") {
-                    LabeledContent("Attraction", value: ride.name)
-                    LabeledContent("Park", value: parkName)
-                    DatePicker("Date & Time", selection: $riddenAt, displayedComponents: [.date, .hourAndMinute])
-                }
-
-                Section("Wait Time (optional)") {
-                    if let current = ride.waitMinutes, ride.isOperating {
-                        HStack {
-                            Text("Current wait: \(current) min")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Use this") { waitMinutes = current }
-                                .font(.caption)
-                        }
-                    }
-
-                    Stepper(
-                        waitMinutes.map { "\($0) minutes" } ?? "Not recorded",
-                        value: Binding(
-                            get: { waitMinutes ?? 0 },
-                            set: { waitMinutes = $0 == 0 ? nil : $0 }
-                        ),
-                        in: 0...300,
-                        step: 5
-                    )
-                }
-
-                Section("Notes (optional)") {
-                    TextField("e.g. front row, single rider…", text: $notes, axis: .vertical)
-                        .lineLimit(3...5)
-                }
-
-                Section("Photo (optional)") {
-                    if let photoImage {
-                        HStack {
-                            Image(uiImage: photoImage)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 60, height: 60)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Spacer()
-                            Button("Remove", role: .destructive) {
-                                self.photoImage = nil
-                                photoItem = nil
-                            }
-                        }
-                    } else {
-                        PhotosPicker(selection: $photoItem, matching: .images) {
-                            Label("Add a Photo", systemImage: "photo.badge.plus")
-                        }
-                    }
-                }
+        RideSheetPage(title: "Rode It", subtitle: ride.name) {
+            RideSheetRow(title: "When") {
+                DatePick(label: "When", date: $riddenAt, parts: [.date, .hourAndMinute], text: whenText)
             }
-            .navigationTitle("Log Ride")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { saveLog() }
-                        .fontWeight(.semibold)
-                }
-            }
-            .overlay {
-                if saved {
-                    VStack {
-                        Spacer()
-                        Label("Ride logged!", systemImage: "checkmark.circle.fill")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .padding()
-                            .background(.green, in: Capsule())
-                            .padding(.bottom, 32)
-                    }
+            .rideSheetCard()
+            waitChoice
+            memories
+        } footer: {
+            Button("Save Ride") { saveLog() }
+                .buttonStyle(.wideGold)
+                .disabled(saved)
+                .accessibilityIdentifier("saveRide")
+        }
+        .overlay(alignment: .bottom) {
+            if saved {
+                Label("Ride logged!", systemImage: "checkmark.circle.fill")
+                    .type(17, .semibold)
+                    .foregroundStyle(Theme.gain)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 50)
+                    .background(Theme.card.shadow(.drop(color: .black.opacity(0.15), radius: 8, y: 2)), in: Capsule())
+                    .padding(.bottom, 76)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(.spring(response: 0.4), value: saved)
-                }
             }
-            .saveFailureAlert($saveFailure)
+        }
+        .saveFailureAlert($saveFailure)
+        .onChange(of: riddenAt) {
+            if sign == .now, waitNow == nil { sign = .unsure }
         }
         .onChange(of: photoItem) { _, newItem in
             Task {
                 guard let data = try? await newItem?.loadTransferable(type: Data.self) else { return }
                 photoImage = UIImage(data: data)
             }
+        }
+    }
+
+    private var waitChoice: some View {
+        let chosen = chosenSign
+        return VStack(alignment: .leading, spacing: 10) {
+            PageSection("What did the wait sign say?")
+            WrappingRow(spacing: 8) {
+                if let waitNow { ChoiceChip(title: "\(waitNow) min now", isSelected: chosen == .now) { sign = .now } }
+                ChoiceChip(title: "Another Wait", isSelected: chosen == .other) { sign = .other }
+                ChoiceChip(title: "Not Sure", isSelected: chosen == .unsure) { sign = .unsure }
+            }
+            if chosen == .other {
+                RideSheetRow(title: "Wait") {
+                    RoundStepper(label: "Wait on the sign", value: $otherWait, range: 0...300, step: 5) { $0 == 0 ? "Not Sure" : "\($0) min" }
+                }
+                .rideSheetCard()
+            }
+        }
+    }
+
+    private var memories: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            PageSection("Anything to remember?")
+            HStack(alignment: .top, spacing: 10) {
+                TextField("Note, like front row", text: $notes, axis: .vertical)
+                    .type(17)
+                    .lineLimit(1...5)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+                    .background(Theme.card, in: Self.box)
+                    .overlay(Self.box.strokeBorder(Theme.hairline))
+                PhotosPicker(selection: $photoItem, matching: .images) { photoTile }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(photoImage == nil ? "Add a Photo" : "Change the Photo")
+            }
+            if photoImage != nil {
+                Button("Remove Photo") {
+                    photoImage = nil
+                    photoItem = nil
+                }
+                .type(15, .semibold)
+                .buttonStyle(TextButtonStyle())
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private static let box = RoundedRectangle(cornerRadius: 16, style: .continuous)
+
+    @ViewBuilder private var photoTile: some View {
+        if let photoImage {
+            Image(uiImage: photoImage).resizable().scaledToFill().frame(width: 88, height: 88).clipShape(Self.box).contentShape(Self.box)
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "camera").font(.system(size: 22))
+                Text("Photo").type(14, .semibold).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(Theme.accentText)
+            .padding(.horizontal, 6)
+            .frame(width: 88, height: 88)
+            .background(Theme.card, in: Self.box)
+            .overlay(Self.box.strokeBorder(Theme.hairline))
+            .contentShape(Self.box)
         }
     }
 
@@ -142,7 +188,7 @@ struct LogRideSheet: View {
         }
         RideMilestoneService.checkMilestones(rideId: ride.id, rideName: ride.name, resort: resort, context: context)
 
-        withAnimation { saved = true }
+        withAnimation(.spring(response: 0.4)) { saved = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { dismiss() }
     }
 }

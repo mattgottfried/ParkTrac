@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import PhotosUI
 
 /// Bucket List → Characters: a checklist of character meet-and-greets, seeded from
 /// `allCharacterAppearances` (`CharacterData.swift`) the same way restaurants and hotels are
@@ -9,9 +8,12 @@ struct CharacterMeetListView: View {
     @Binding var selectedTab: BucketTab
     @Environment(AppState.self) private var appState
     @Query(sort: \CharacterMeet.character) private var allCharacters: [CharacterMeet]
+    @State private var isSearching = false
     @State private var searchText: String = ""
     @State private var selected: CharacterMeet?
     @State private var metFilter: BucketVisitedFilter = .all
+    /// nil = every park
+    @State private var park: String?
     @State private var showAddSheet = false
 
     private var resortCharacters: [CharacterMeet] {
@@ -28,129 +30,95 @@ struct CharacterMeetListView: View {
                 case .notVisited: return !$0.isMet
                 }
             }
+            .filter { park == nil || $0.park == park }
     }
 
-    private var hasActiveFilters: Bool { metFilter != .all }
+    /// The resort's parks that have someone to meet, then any other place you've added
+    private func parks(_ characters: [CharacterMeet]) -> [String] {
+        let used = Set(characters.map(\.park)).subtracting([""])
+        let known = PassPark.parks(at: appState.selectedResort).map(\.name).filter(used.contains)
+        return known + used.subtracting(known).sorted()
+    }
 
     var body: some View {
         // Worked out once per redraw, not at each place they're used
         let resortCharacters = resortCharacters
         let filtered = filtered(resortCharacters)
         List {
-            BucketListHeader(selectedTab: $selectedTab)
-
-            if !searchText.isEmpty && filtered.isEmpty {
-                ContentUnavailableView.search(text: searchText)
-                    .frame(maxWidth: .infinity, minHeight: 280)
-                    .bucketHeaderRow()
-            } else if resortCharacters.isEmpty {
-                // Nothing at this resort yet (the seeded list is Orlando-only)
-                ContentUnavailableView {
-                    Label("No Characters Yet", systemImage: "star.circle")
-                } description: {
-                    Text("Add the characters you want to meet at \(appState.selectedResort.shortName).")
-                } actions: {
-                    Button("Add Character") { showAddSheet = true }
-                        .buttonStyle(.borderedProminent)
-                }
-                .frame(maxWidth: .infinity, minHeight: 280)
-                .bucketHeaderRow()
-            } else if filtered.isEmpty {
-                ContentUnavailableView {
-                    Label("No Matches", systemImage: "line.3.horizontal.decrease.circle")
-                } description: {
-                    Text("No characters match the current filter.")
-                } actions: {
-                    Button("Clear Filters") { metFilter = .all }
-                        .buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity, minHeight: 280)
-                .bucketHeaderRow()
-            } else {
-                ForEach(filtered) { character in
-                    CharacterMeetRow(character: character)
-                        .contentShape(Rectangle())
-                        .onTapGesture { selected = character }
-                        .listRowBackground(Color.clear)
-                }
+            Section {
+                BucketListTop(tab: $selectedTab, resort: appState.selectedResort, showsCard: !isSearching).onPage()
+                if !resortCharacters.isEmpty { chips(parks(resortCharacters)).onPage() }
+                if filtered.isEmpty { nothing(isListEmpty: resortCharacters.isEmpty).onPage() }
             }
-        }
-        .listStyle(.plain)
-        .canvasBackground()
-        .searchable(text: $searchText, prompt: "Search characters")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Show", selection: $metFilter) {
-                        ForEach(BucketVisitedFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            if !filtered.isEmpty {
+                Section {
+                    ForEach(filtered) { character in
+                        Button { selected = character } label: { CharacterMeetRow(character: character, showsPark: park == nil) }
+                            .bucketListRow()
                     }
-                } label: {
-                    Image(systemName: hasActiveFilters
-                        ? "line.3.horizontal.decrease.circle.fill"
-                        : "line.3.horizontal.decrease.circle")
                 }
-                .accessibilityLabel("Filter")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showAddSheet = true
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("Add character")
             }
         }
+        .bucketList()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if isSearching { BucketSearchField(text: $searchText, prompt: "Search characters") }
+        }
+        .pageTitle("Bucket List") {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) { isSearching.toggle() }
+                if !isSearching { searchText = "" }
+            } label: { RoundButtonLabel("magnifyingglass", isOn: isSearching) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isSearching ? "Close search" : "Search")
+            Button { showAddSheet = true } label: { RoundButtonLabel("plus") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add character")
+        }
+        .onChange(of: appState.selectedResort) { _, _ in park = nil }
         .sheet(item: $selected) { CharacterMeetDetailView(character: $0) }
-        .sheet(isPresented: $showAddSheet) {
-            AddCharacterMeetSheet(resort: appState.selectedResort.rawValue)
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showAddSheet) { AddCharacterMeetSheet(resort: appState.selectedResort) }
+    }
+
+    private func chips(_ parks: [String]) -> some View {
+        ChipRow {
+            ChoiceChip(title: "Not Met", isSelected: metFilter == .notVisited) { metFilter = metFilter == .notVisited ? .all : .notVisited }
+            ForEach(parks, id: \.self) { name in
+                ChoiceChip(title: BucketPlace.shortName(name), isSelected: park == name) { park = park == name ? nil : name }
+            }
+            ChoiceChip(title: "Met", isSelected: metFilter == .visited) { metFilter = metFilter == .visited ? .all : .visited }
+        }
+    }
+
+    @ViewBuilder
+    private func nothing(isListEmpty: Bool) -> some View {
+        if !searchText.isEmpty {
+            ContentUnavailableView.search(text: searchText).frame(maxWidth: .infinity, minHeight: 280)
+        } else if isListEmpty {
+            // Nothing at this resort yet (the seeded list is Orlando-only)
+            BucketEmptyNote(title: "No Characters Yet", symbol: "star.circle",
+                            text: "Add the characters you want to meet at \(appState.selectedResort.shortName).",
+                            button: "Add Character", isGold: true) { showAddSheet = true }
+        } else {
+            BucketEmptyNote(title: "No Matches", symbol: "line.3.horizontal.decrease.circle",
+                            text: "No characters match the current filters.", button: "Clear Filters") {
+                metFilter = .all
+                park = nil
+            }
         }
     }
 }
 
 private struct CharacterMeetRow: View {
     let character: CharacterMeet
+    /// Not needed while the list is one park's
+    let showsPark: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: character.isMet ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(character.isMet ? Color.green : Color.secondary)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(character.character)
-                    .font(.subheadline.weight(.medium))
-                    .strikethrough(character.isMet, color: .secondary)
-                HStack(spacing: 6) {
-                    Text(character.park)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if !character.location.isEmpty {
-                        Text("·").foregroundStyle(.secondary)
-                        Text(character.location)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                if character.isMet, let date = character.metDate {
-                    Text(date, style: .date)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer()
-
-            // Checking for photos loads them, so only look where there can be some
-            if character.isMet && !character.photoData.isEmpty {
-                Image(systemName: "photo.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
+        let isMet = character.isMet
+        BucketRow(isDone: isMet, state: isMet ? "Met" : "Not met", title: character.character,
+                  detail: BucketText.joined([showsPark ? character.park : nil, character.location, isMet ? character.metDate.map(BucketText.day) : nil]),
+                  // Checking for photos loads them, so only look where there can be some
+                  hasPhotos: isMet && !character.photoData.isEmpty)
     }
 }
 
@@ -163,10 +131,13 @@ struct CharacterMeetDetailView: View {
 
     @State private var isMet: Bool
     @State private var metDate: Date
+    @State private var dateChanged = false
     @State private var notes: String
-    @State private var selectedPhotos: [PhotosPickerItem] = []
-    @State private var photoImages: [UIImage]
-    @State private var photosChanged = false
+    @State private var savedPhotos: [Data] = []
+    @State private var addedPhotos: [Data] = []
+    @State private var isLoadingPhotos = false
+    @State private var isAskingToClose = false
+    @State private var isAskingToRemove = false
     @State private var saveFailure: SaveFailure?
 
     init(character: CharacterMeet) {
@@ -174,96 +145,79 @@ struct CharacterMeetDetailView: View {
         _isMet = State(initialValue: character.isMet)
         _metDate = State(initialValue: character.metDate ?? .now)
         _notes = State(initialValue: character.notes)
-        _photoImages = State(initialValue: character.photoData.compactMap { UIImage(data: $0) })
+    }
+
+    private var hasChanges: Bool {
+        isMet != character.isMet || dateChanged || isLoadingPhotos || !addedPhotos.isEmpty || notes != character.notes
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(character.character).font(.headline)
-                        Text(character.park).font(.caption).foregroundStyle(.secondary)
-                        if !character.location.isEmpty {
-                            Text(character.location).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                Section("Met") {
-                    Toggle("Met This Character", isOn: $isMet)
-                    if isMet {
-                        DatePicker("Date", selection: $metDate, displayedComponents: .date)
-                    }
-                }
-
-                if isMet {
-                    Section("Notes") {
-                        TextEditor(text: $notes)
-                            .frame(minHeight: 80)
-                    }
-
-                    Section("Photos") {
-                        if !photoImages.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(photoImages.indices, id: \.self) { i in
-                                        Image(uiImage: photoImages[i])
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 100, height: 100)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    }
-                                }
-                            }
-                        }
-                        PhotosPicker(selection: $selectedPhotos, matching: .images) {
-                            Label("Add Photos", systemImage: "photo.badge.plus")
-                        }
-                    }
-                }
+        let hasChanges = hasChanges
+        SheetPage(title: character.character, subtitle: BucketText.joined([character.park, character.location]),
+                  onClose: { if hasChanges { isAskingToClose = true } else { dismiss() } }) {
+            if isMet { metPage } else { Text("Not met yet").type(17, .semibold) }
+        } footer: {
+            if isMet {
+                Button(isLoadingPhotos ? "Adding Photos" : "Save", action: save).buttonStyle(.wideGold).disabled(isLoadingPhotos)
+            } else {
+                Button("We Met Them") { withAnimation(.snappy(duration: 0.25)) { isMet = true } }.buttonStyle(.wideGold)
             }
-            .navigationTitle("Character")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                }
-            }
-            .onChange(of: selectedPhotos) { _, newItems in
-                Task { await loadPhotos(from: newItems) }
-            }
-            .saveFailureAlert($saveFailure)
         }
+        .onAppear { if savedPhotos.isEmpty { savedPhotos = character.photoData } }
+        .onChange(of: metDate) { _, _ in dateChanged = true }
+        .confirmationDialog("Remove the tick?", isPresented: $isAskingToRemove, titleVisibility: .visible) {
+            Button("Remove Tick", role: .destructive, action: removeTick)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The date is cleared. Your photos and notes are kept.")
+        }
+        .askBeforeClosing(hasChanges: hasChanges, isAsking: $isAskingToClose)
+        .saveFailureAlert($saveFailure)
+        .bucketSheetSize(isDone: isMet, title: character.character, short: 240, full: .fraction(0.66))
     }
 
-    private func loadPhotos(from items: [PhotosPickerItem]) async {
-        guard !items.isEmpty else { return }
-        for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self),
-               let image = UIImage(data: data) {
-                photoImages.append(image)
-                photosChanged = true
-            }
+    @ViewBuilder
+    private var metPage: some View {
+        // Ticked long ago without a date? Then there isn't one until you pick it.
+        let hasDate = dateChanged || character.metDate != nil || !character.isMet
+        BucketDoneRow(title: "Met") {
+            DatePick(label: "Date", date: $metDate, text: hasDate ? nil : "Add Date")
         }
-        selectedPhotos = []
+        .cardStyle()
+        BucketPhotosCard(saved: savedPhotos, added: $addedPhotos, isLoading: $isLoadingPhotos)
+        BucketNotesCard(notes: $notes)
+        HStack {
+            Spacer(minLength: 0)
+            Button("Remove Tick") {
+                // Not saved yet? Then there's nothing to take back.
+                if character.isMet { isAskingToRemove = true } else { withAnimation(.snappy(duration: 0.25)) { isMet = false } }
+            }
+            .buttonStyle(BucketLinkStyle(isQuiet: true))
+            .disabled(isLoadingPhotos)
+        }
     }
 
     private func save() {
+        store(isMet: true, date: dateChanged || !character.isMet ? metDate : character.metDate) { save() }
+    }
+
+    private func removeTick() { store(isMet: false, date: nil) { removeTick() } }
+
+    private func store(isMet: Bool, date: Date?, retry: @escaping @MainActor () -> Void) {
+        let before = (character.isMet, character.metDate, character.notes)
+        let photos = addedPhotos.isEmpty ? [] : character.photoData
         character.isMet = isMet
-        character.metDate = isMet ? metDate : nil
+        character.metDate = date
         character.notes = notes
-        if photosChanged {
-            character.photoData = photoImages.compactMap { $0.jpegData(compressionQuality: 0.7) }
-        }
+        if !addedPhotos.isEmpty { character.photoData = photos + addedPhotos }
         do {
             try RecordSaving.save(context)
             dismiss()
         } catch {
-            saveFailure = SaveFailure("Your changes", error) { save() }
+            // As it was, in case you give up. The sheet keeps what you entered.
+            (character.isMet, character.metDate, character.notes) = before
+            if !addedPhotos.isEmpty { character.photoData = photos }
+            saveFailure = SaveFailure("Your changes", error, retry: retry)
         }
     }
 }
@@ -271,51 +225,41 @@ struct CharacterMeetDetailView: View {
 // MARK: - Add Custom Character
 
 private struct AddCharacterMeetSheet: View {
-    let resort: String
+    let resort: ParkGroup
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
     @State private var saveFailure: SaveFailure?
+    @State private var isAskingToClose = false
     @State private var character = ""
-    @State private var park = ""
+    @State private var place: BucketPlacePick?
+    @State private var typedPlace = ""
     @State private var location = ""
 
+    private var hasChanges: Bool { ![character, typedPlace, location].allSatisfy { BucketText.trimmed($0).isEmpty } }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $character)
-                    TextField("Park", text: $park)
-                    TextField("Location (optional)", text: $location)
-                } header: {
-                    Text("Character")
-                } footer: {
-                    Text("Added to your \(resort) character checklist.")
-                }
-            }
-            .navigationTitle("Add Character")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") { save() }
-                        .fontWeight(.semibold)
-                        .disabled(character.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .saveFailureAlert($saveFailure)
+        SheetPage(title: "Add a Character", subtitle: BucketText.addingTo(resort),
+                  onClose: { if hasChanges { isAskingToClose = true } else { dismiss() } }) {
+            TextField("Name", text: $character).fieldBox()
+            CardTitle("Which park?")
+            BucketPlaceChips(places: BucketPlace.mainParks(at: resort), pick: $place, typed: $typedPlace)
+            TextField("Where in the park, if you know", text: $location).fieldBox()
+        } footer: {
+            Button("Add to Bucket List", action: save).buttonStyle(.wideGold).disabled(BucketText.trimmed(character).isEmpty)
         }
+        .askBeforeClosing(hasChanges: hasChanges, isAsking: $isAskingToClose)
+        .saveFailureAlert($saveFailure)
+        .presentationDetents([.fraction(0.66), .large])
     }
 
     private func save() {
         let meet = CharacterMeet(
-            character: character.trimmingCharacters(in: .whitespaces),
-            park: park.trimmingCharacters(in: .whitespaces),
-            resort: resort,
-            location: location.trimmingCharacters(in: .whitespaces)
+            character: BucketText.trimmed(character),
+            park: place?.name(typed: typedPlace) ?? "",
+            resort: resort.rawValue,
+            location: BucketText.trimmed(location)
         )
         do {
             try context.insertAndSave(meet)

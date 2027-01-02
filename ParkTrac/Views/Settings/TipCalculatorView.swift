@@ -22,55 +22,69 @@ struct TipCalculatorView: View {
 
     private static let quickPercents: [Double] = [15, 18, 20, 25]
 
-    private var bill: Double { Double(billText) ?? 0 }
+    private var bill: Double { Double(billText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
     private var result: TipCalculator { TipCalculator(bill: bill, tipPercent: tipPercent, people: people) }
     private var currencyCode: String { appState.selectedResort.currencyCode }
 
-    var body: some View {
-        Form {
-            Section("Bill") {
-                HStack {
-                    Text("$")
-                        .foregroundStyle(.secondary)
-                    TextField("0", text: $billText)
-                        .keyboardType(.decimalPad)
-                        .font(.title2.weight(.semibold))
-                }
-            }
+    /// The stepper counts in whole percents
+    private var wholePercent: Binding<Int> { Binding(get: { Int(tipPercent) }, set: { tipPercent = Double($0) }) }
 
-            Section("Tip") {
-                Picker("Tip", selection: $tipPercent) {
-                    ForEach(Self.quickPercents, id: \.self) { pct in
-                        Text("\(Int(pct))%").tag(pct)
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: currencyCode)) }
+
+    var body: some View {
+        SettingsScroll(title: "Tip Calculator") {
+            answer
+            VStack(alignment: .leading, spacing: 12) {
+                CardTitle("Bill")
+                HStack(spacing: 6) {
+                    Text("$").foregroundStyle(.secondary).accessibilityHidden(true)
+                    TextField("0.00", text: $billText).keyboardType(.decimalPad).accessibilityLabel("Bill")
+                }
+                .type(30, .bold, .rounded)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 60)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hairline))
+            }
+            .cardStyle()
+            VStack(alignment: .leading, spacing: 12) {
+                CardTitle("Tip")
+                WrappingRow {
+                    ForEach(Self.quickPercents, id: \.self) { percent in
+                        ChoiceChip(title: "\(Int(percent))%", isSelected: tipPercent == percent) { tipPercent = percent }
                     }
                 }
-                .pickerStyle(.segmented)
-                Stepper("Custom: \(Int(tipPercent))%", value: $tipPercent, in: 0...100, step: 1)
-            }
-
-            Section("Split") {
-                Stepper("\(people) \(people == 1 ? "person" : "people")", value: $people, in: 1...20)
-            }
-
-            Section {
-                resultRow(label: "Tip", value: result.tipAmount)
-                resultRow(label: "Total", value: result.total, bold: true)
-                if people > 1 {
-                    resultRow(label: "Per Person", value: result.perPerson, bold: true, color: .blue)
+                SideBySide {
+                    Text("Another amount").type(16)
+                } trailing: {
+                    RoundStepper(label: "Tip percent", value: wholePercent, range: 0...100, text: { "\($0)%" })
                 }
             }
+            .cardStyle()
+            SideBySide {
+                Text("Split").type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+            } trailing: {
+                RoundStepper(label: "Split", value: $people, range: 1...20, text: { $0 == 1 ? "1 person" : "\($0) people" })
+            }
+            .cardStyle()
         }
-        .navigationTitle("Tip Calculator")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func resultRow(label: String, value: Double, bold: Bool = false, color: Color = .primary) -> some View {
-        HStack {
-            Text(label).foregroundStyle(bold ? .primary : .secondary)
-            Spacer()
-            Text(value, format: .currency(code: currencyCode))
-                .font(bold ? .title3.weight(.bold) : .body)
-                .foregroundStyle(color)
+    /// What each person pays, or the whole total when it isn't split
+    private var answer: some View {
+        let result = result
+        let isSplit = people > 1
+        return HeroPanel {
+            Text(isSplit ? "Each person pays" : "Total with tip").type(15, .semibold).foregroundStyle(Theme.gold)
+            Text(money(isSplit ? result.perPerson : result.total))
+                .type(46, .bold, .rounded).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                .contentTransition(.numericText())
+            HStack {
+                HeroStat(money(result.tipAmount), "Tip")
+                if isSplit { HeroStat(money(result.total), "Total with tip") } else { HeroStat(money(result.bill), "Bill") }
+                HeroStat("\(people)", people == 1 ? "Person" : "People")
+            }
+            .padding(.top, 4)
         }
     }
 }

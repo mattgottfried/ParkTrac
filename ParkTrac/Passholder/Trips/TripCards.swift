@@ -168,8 +168,9 @@ private struct UpcomingCard: View {
     @Query private var reservations: [DiningReservation]
 
     init() {
-        let now = Date()
-        _reservations = Query(filter: #Predicate<DiningReservation> { $0.date >= now && !$0.isCompleted }, sort: \.date)
+        // From a day back: a mobile order is dated when it was placed, before its pickup time
+        let start = Date().addingTimeInterval(-86_400)
+        _reservations = Query(filter: #Predicate<DiningReservation> { $0.date >= start && !$0.isCompleted }, sort: \.date)
     }
 
     var body: some View {
@@ -177,8 +178,7 @@ private struct UpcomingCard: View {
         let countdown = TripService.shared.trip.flatMap { $0.resorts.contains(resort) ? TripService.shared.countdownText : nil }
         let todayKey = EpicDay.key(.now)
         let epic = resort != .universal ? nil : EpicReservationService.shared.reservations.filter { $0.day >= todayKey }.min { $0.day < $1.day }
-        // The query's "now" is when the app opened; drop what has passed since
-        let reservations = reservations.filter { $0.date > .now && $0.resort == resort.rawValue }
+        let reservations = reservations.filter { $0.resort == resort.rawValue && $0.isComingUp() }
         if countdown != nil || epic != nil || !reservations.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 CardTitle("Coming Up")
@@ -205,7 +205,7 @@ private struct UpcomingCard: View {
 
     private func detail(_ reservation: DiningReservation) -> String {
         let day = Calendar.current.isDateInToday(reservation.date) ? "Today" : reservation.date.formatted(.dateTime.weekday().month().day())
-        return "\(day) at \(reservation.date.formatted(date: .omitted, time: .shortened)) · \(reservation.partySize) \(reservation.partySize == 1 ? "person" : "people")"
+        return "\(day) at \(reservation.date.formatted(date: .omitted, time: .shortened))" + (reservation.isMobileOrder ? ", mobile order" : ", party of \(reservation.partySize)")
     }
 }
 
@@ -277,7 +277,7 @@ private struct ParkHoursCard: View {
         guard let day = viewModel.todaySchedule(for: park).first(where: { $0.type == "OPERATING" || $0.type == nil }),
               let open = day.openingDate, let close = day.closingDate else { return "No hours posted for today" }
         let time = ParkTime.formatter("h:mm a", zone)
-        return "\(time.string(from: open)) – \(time.string(from: close))"
+        return "\(time.string(from: open)) to \(time.string(from: close))"
     }
 }
 

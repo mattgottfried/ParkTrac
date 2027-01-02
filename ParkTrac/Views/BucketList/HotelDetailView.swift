@@ -1,161 +1,187 @@
 import SwiftUI
 import SwiftData
-import PhotosUI
 
+/// Nightly rates while you haven't stayed there; the dates, stars, photos and notes once you have.
 struct HotelDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
-    @Environment(AppState.self) private var appState
     let hotel: HotelStay
 
     @State private var isVisited: Bool
     @State private var checkIn: Date
     @State private var checkOut: Date
+    @State private var datesChanged = false
     @State private var roomType: String
-    @State private var mattRating: Int
-    @State private var heatherRating: Int
+    @State private var ratingOne: Double
+    @State private var ratingTwo: Double
     @State private var notes: String
-    @State private var selectedPhotos: [PhotosPickerItem] = []
-    @State private var photoImages: [UIImage] = []
-    @State private var photosChanged = false
+    @State private var savedPhotos: [Data] = []
+    @State private var addedPhotos: [Data] = []
+    @State private var isLoadingPhotos = false
+    @State private var purchase: PocketDraft?
+    @State private var showsRates = false
+    @State private var isAskingToClose = false
+    @State private var isAskingToRemove = false
     @State private var saveFailure: SaveFailure?
 
     init(hotel: HotelStay) {
         self.hotel = hotel
+        let first = hotel.checkIn ?? .now
         _isVisited = State(initialValue: hotel.isVisited)
-        _checkIn = State(initialValue: hotel.checkIn ?? .now)
-        _checkOut = State(initialValue: hotel.checkOut ?? Calendar.current.date(byAdding: .day, value: 1, to: .now)!)
+        _checkIn = State(initialValue: first)
+        _checkOut = State(initialValue: hotel.checkOut ?? Self.nextDay(first))
         _roomType = State(initialValue: hotel.roomType)
-        _mattRating = State(initialValue: hotel.mattRating)
-        _heatherRating = State(initialValue: hotel.wifeRating)
+        _ratingOne = State(initialValue: Double(hotel.mattRating))
+        _ratingTwo = State(initialValue: Double(hotel.wifeRating))
         _notes = State(initialValue: hotel.notes)
-        _photoImages = State(initialValue: hotel.photoData.compactMap { UIImage(data: $0) })
+    }
+
+    private static func nextDay(_ date: Date) -> Date { Calendar.current.date(byAdding: .day, value: 1, to: date) ?? date }
+
+    private var hasChanges: Bool {
+        isVisited != hotel.isVisited || datesChanged || isLoadingPhotos || !addedPhotos.isEmpty || notes != hotel.notes
+            || roomType != hotel.roomType || Int(ratingOne) != hotel.mattRating || Int(ratingTwo) != hotel.wifeRating
+    }
+
+    /// Dates on screen that are (or will be) saved
+    private var keepsDates: Bool { datesChanged || !hotel.isVisited }
+
+    private var nights: Int? {
+        guard keepsDates || (hotel.checkIn != nil && hotel.checkOut != nil) else { return nil }
+        return Calendar.current.dateComponents([.day], from: checkIn, to: checkOut).day
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(hotel.hotelName).font(.headline)
-                        HStack {
-                            Text(hotel.resort).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(hotel.tier)
-                                .font(.caption.bold())
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(tierColor.opacity(0.15))
-                                .foregroundStyle(tierColor)
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
-
-                if let resort = HotelMatch.resort(hotel.resort) {
-                    HotelAvailabilitySection(hotelName: hotel.hotelName, resort: resort)
-                }
-                if let resort = ParkGroup(rawValue: hotel.resort) {
-                    PocketLogButton("Log Hotel Spending", draft: .purchase(.at(hotel, resort: resort)))
-                }
-
-                Section("Stay") {
-                    Toggle("Stayed Here", isOn: $isVisited)
-                    if isVisited {
-                        DatePicker("Check-In", selection: $checkIn, displayedComponents: .date)
-                        DatePicker("Check-Out", selection: $checkOut, in: checkIn..., displayedComponents: .date)
-                        TextField("Room Type", text: $roomType)
-                    }
-                }
-
-                if isVisited {
-                    Section("Ratings") {
-                        StarRatingView(label: appState.raterOneLabel, rating: $mattRating)
-                        StarRatingView(label: appState.raterTwoLabel, rating: $heatherRating)
-                    }
-
-                    Section("Notes") {
-                        TextEditor(text: $notes)
-                            .frame(minHeight: 80)
-                    }
-
-                    Section("Photos") {
-                        if !photoImages.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(photoImages.indices, id: \.self) { i in
-                                        Image(uiImage: photoImages[i])
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 100, height: 100)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    }
-                                }
-                            }
-                        }
-                        PhotosPicker(selection: $selectedPhotos, matching: .images) {
-                            Label("Add Photos", systemImage: "photo.badge.plus")
-                        }
-                    }
-                }
+        let hasChanges = hasChanges
+        let name = HotelKind.fullName(hotel.hotelName)
+        let subtitle = BucketText.joined([hotel.resort, hotel.tier])
+        let rates = HotelMatch.resort(hotel.resort)
+        SheetPage(title: name, subtitle: subtitle,
+                  onClose: { if hasChanges { isAskingToClose = true } else { dismiss() } }, spacing: isVisited ? 14 : 16) {
+            if isVisited { stayedPage(hasRates: rates != nil) } else {
+                Text("Not stayed yet").type(17, .semibold)
+                if let rates { HotelAvailabilitySection(hotelName: hotel.hotelName, resort: rates) }
             }
-            .navigationTitle("Hotel")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
-                }
+        } footer: {
+            if isVisited {
+                Button(isLoadingPhotos ? "Adding Photos" : "Save", action: save).buttonStyle(.wideGold).disabled(isLoadingPhotos)
+            } else {
+                Button("We Stayed Here") { withAnimation(.snappy(duration: 0.25)) { isVisited = true } }.buttonStyle(.wideGold)
+                if resort != nil { Button("Log Hotel Spending", action: logSpending).buttonStyle(.wideWhite) }
             }
-            .onChange(of: selectedPhotos) { _, newItems in
-                Task { await loadPhotos(from: newItems) }
+        }
+        .onAppear { if savedPhotos.isEmpty { savedPhotos = hotel.photoData } }
+        .onChange(of: checkIn) { _, new in
+            datesChanged = true
+            if checkOut <= new { checkOut = Self.nextDay(new) }
+        }
+        .onChange(of: checkOut) { _, _ in datesChanged = true }
+        .pocketDraftSheet(item: $purchase)
+        .sheet(isPresented: $showsRates) {
+            if let rates {
+                SheetPage(title: name, subtitle: subtitle) { HotelAvailabilitySection(hotelName: hotel.hotelName, resort: rates) }
+                    .presentationDetents([.fraction(0.75), .large])
             }
-            .saveFailureAlert($saveFailure)
+        }
+        .confirmationDialog("Remove the tick?", isPresented: $isAskingToRemove, titleVisibility: .visible) {
+            Button("Remove Tick", role: .destructive, action: removeTick)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The dates are cleared. Your stars, room type, photos and notes are kept.")
+        }
+        .askBeforeClosing(hasChanges: hasChanges, isAsking: $isAskingToClose)
+        .saveFailureAlert($saveFailure)
+        .bucketSheetSize(isDone: isVisited, title: name, short: rates == nil ? 300 : 730)
+    }
+
+    private var resort: ParkGroup? { ParkGroup(rawValue: hotel.resort) }
+
+    @ViewBuilder
+    private func stayedPage(hasRates: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            BucketDoneRow(title: "Stayed") {
+                if let nights { Text(BucketText.nights(nights)).type(17, .bold, .rounded).monospacedDigit() }
+            }
+            RowDivider()
+            HStack(alignment: .top) {
+                day("Check in", $checkIn, range: .distantPast ... .distantFuture, isSet: keepsDates || hotel.checkIn != nil)
+                Spacer(minLength: 8)
+                day("Check out", $checkOut, range: checkIn ... .distantFuture, isSet: keepsDates || hotel.checkOut != nil)
+            }
+            RowDivider()
+            HStack(spacing: 12) {
+                Text("Room type").type(16).foregroundStyle(.secondary)
+                TextField("Add one", text: $roomType).type(16).multilineTextAlignment(.trailing)
+                    .frame(minHeight: 32)
+                    .accessibilityLabel("Room type")
+            }
+        }
+        .cardStyle()
+        BucketStarsCard(one: $ratingOne, two: $ratingTwo)
+        BucketPhotosCard(saved: savedPhotos, added: $addedPhotos, isLoading: $isLoadingPhotos)
+        BucketNotesCard(notes: $notes)
+        ViewThatFits(in: .horizontal) {
+            HStack { links(hasRates: hasRates, isRow: true) }
+            VStack(alignment: .leading, spacing: 0) { links(hasRates: hasRates, isRow: false) }
         }
     }
 
-    private var tierColor: Color {
-        switch hotel.tier {
-        case "Deluxe", "Premier":    return .purple
-        case "Disney Vacation Club": return .blue
-        case "Preferred":            return .green
-        case "Moderate", "Standard": return .orange
-        default:                     return .gray
+    private func day(_ title: String, _ date: Binding<Date>, range: ClosedRange<Date>, isSet: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).type(13.5).foregroundStyle(.secondary)
+            DatePick(label: title, date: date, range: range, text: isSet ? nil : "Add Date").padding(.vertical, -6)
         }
     }
 
-    private func loadPhotos(from items: [PhotosPickerItem]) async {
-        guard !items.isEmpty else { return }
-        // Append so newly picked photos join the already-saved ones
-        for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self),
-               let image = UIImage(data: data) {
-                photoImages.append(image)
-                photosChanged = true
-            }
+    @ViewBuilder
+    private func links(hasRates: Bool, isRow: Bool) -> some View {
+        if resort != nil { Button("Log Spending", action: logSpending).buttonStyle(BucketLinkStyle()) }
+        if isRow { Spacer(minLength: 8) }
+        if hasRates {
+            Button("Nightly Rates") { showsRates = true }.buttonStyle(BucketLinkStyle())
+            if isRow { Spacer(minLength: 8) }
         }
-        selectedPhotos = []
+        Button("Remove Tick") {
+            // Not saved yet? Then there's nothing to take back.
+            if hotel.isVisited { isAskingToRemove = true } else { withAnimation(.snappy(duration: 0.25)) { isVisited = false } }
+        }
+        .buttonStyle(BucketLinkStyle(isQuiet: true))
+        .disabled(isLoadingPhotos)
     }
 
-    private func save() async {
+    private func logSpending() {
+        guard let resort else { return }
+        purchase = .purchase(.at(hotel, resort: resort))
+    }
+
+    private func save() {
+        store(isVisited: true, checkIn: keepsDates ? checkIn : hotel.checkIn, checkOut: keepsDates ? checkOut : hotel.checkOut) { save() }
+    }
+
+    private func removeTick() { store(isVisited: false, checkIn: nil, checkOut: nil) { removeTick() } }
+
+    private func store(isVisited: Bool, checkIn: Date?, checkOut: Date?, retry: @escaping @MainActor () -> Void) {
+        let stay = (hotel.isVisited, hotel.checkIn, hotel.checkOut, hotel.roomType)
+        let words = (hotel.mattRating, hotel.wifeRating, hotel.notes)
+        let photos = addedPhotos.isEmpty ? [] : hotel.photoData
         hotel.isVisited = isVisited
-        hotel.checkIn = isVisited ? checkIn : nil
-        hotel.checkOut = isVisited ? checkOut : nil
+        hotel.checkIn = checkIn
+        hotel.checkOut = checkOut
         hotel.roomType = roomType
-        hotel.mattRating = isVisited ? mattRating : 0
-        hotel.wifeRating = isVisited ? heatherRating : 0
+        hotel.mattRating = Int(ratingOne)
+        hotel.wifeRating = Int(ratingTwo)
         hotel.notes = notes
-        // Re-encode only when photos changed — repeated JPEG passes degrade quality
-        if photosChanged {
-            hotel.photoData = photoImages.compactMap { $0.jpegData(compressionQuality: 0.7) }
-        }
+        // New photos join the saved ones, which are never encoded again
+        if !addedPhotos.isEmpty { hotel.photoData = photos + addedPhotos }
         do {
             try RecordSaving.save(context)
             dismiss()
         } catch {
-            saveFailure = SaveFailure("Your changes", error) { Task { await save() } }
+            // As it was, in case you give up. The sheet keeps what you entered.
+            (hotel.isVisited, hotel.checkIn, hotel.checkOut, hotel.roomType) = stay
+            (hotel.mattRating, hotel.wifeRating, hotel.notes) = words
+            if !addedPhotos.isEmpty { hotel.photoData = photos }
+            saveFailure = SaveFailure("Your changes", error, retry: retry)
         }
     }
 }
@@ -164,43 +190,65 @@ struct HotelDetailView: View {
 /// (up to ~4 months out) — Parky's daily check of Disney's / Universal's booking sites.
 struct HotelAvailabilitySection: View {
     let hotelName: String
+    /// "wdw" or "uor"
     let resort: String
     @State private var from = Date.now
     @State private var nights: [HotelNight] = []
     @State private var loaded = false
+    @State private var range = Date.now...Date.now.addingTimeInterval(118 * 86_400)
 
     var body: some View {
-        Section {
-            DatePicker("First Night", selection: $from,
-                       in: Date.now...Date.now.addingTimeInterval(118 * 86_400), displayedComponents: .date)
-            if nights.isEmpty {
-                Text(loaded ? "No availability data for this hotel." : "Checking…")
-                    .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Nightly rates").type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                DatePick(label: "First night", date: $from, range: range, text: "From \(from.formatted(Self.style.month(.abbreviated).day()))")
+                    .environment(\.timeZone, EpicDay.timeZone)
+                    .padding(.vertical, -8)
             }
-            ForEach(nights) { n in
-                LabeledContent(label(n.night)) {
-                    Text(n.summary)
-                        .font(.caption)
-                        .foregroundStyle(n.available ? Color.primary : Color.red)
+            if nights.isEmpty {
+                Text(loaded ? "No rates for this hotel right now." : "Checking rates").type(16).foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(nights) { night in
+                        if night.id != nights.first?.id { RowDivider() }
+                        row(night)
+                    }
                 }
             }
-            Link(ParkyCredit.text, destination: ParkyCredit.url).font(.caption2)
-        } header: {
-            Text("Availability")
-        } footer: {
-            Text("Lowest rate for two adults as the booking site showed it on Parky's last daily check — book on Disney's or Universal's site.")
+            SmallPrint("Lowest rate for two adults, checked daily. Book on \(resort == "uor" ? "Universal's" : "Disney's") site.")
+            Link(ParkyCredit.text, destination: ParkyCredit.url).type(13.5, .semibold).foregroundStyle(Theme.accentText)
         }
+        .cardStyle()
         .task(id: EpicDay.key(from)) {
             loaded = false
-            nights = HotelMatch.nights(for: hotelName, in: await ParkyClient.shared.hotels(resort: resort, date: EpicDay.key(from)))
+            let found = HotelMatch.nights(for: hotelName, in: await ParkyClient.shared.hotels(resort: resort, date: EpicDay.key(from)))
+            guard !Task.isCancelled else { return }
+            nights = found
             loaded = true
         }
     }
 
-    private func label(_ night: String) -> String {
-        guard let d = EpicDay.date(night) else { return night }
-        var style = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
-        style.timeZone = EpicDay.timeZone
-        return d.formatted(style)
+    private func row(_ night: HotelNight) -> some View {
+        HStack(spacing: 8) {
+            Text(label(night.night)).type(16).layoutPriority(1)
+            Spacer(minLength: 4)
+            if night.available {
+                if let left = night.roomsLeft, left <= 5 { Text("\(left) left").type(13.5, .semibold).foregroundStyle(Theme.loss).fixedSize() }
+                if let room = night.roomType, !room.isEmpty { Text(room).type(13.5).foregroundStyle(.secondary).lineLimit(1) }
+                Text(night.rate.map { $0.formatted(.currency(code: "USD").precision(.fractionLength(0))) } ?? "Available")
+                    .type(17, .bold, .rounded).monospacedDigit().fixedSize()
+                    .frame(minWidth: 46, alignment: .trailing)
+            } else {
+                Text("Sold Out").type(16, .semibold).foregroundStyle(Theme.loss)
+            }
+        }
+        .frame(minHeight: 37)
+        .accessibilityElement(children: .combine)
     }
+
+    private static let style = Date.FormatStyle(timeZone: EpicDay.timeZone)
+    private static let nightStyle = style.weekday(.abbreviated).month(.abbreviated).day()
+
+    private func label(_ night: String) -> String { EpicDay.date(night).map { $0.formatted(Self.nightStyle) } ?? night }
 }

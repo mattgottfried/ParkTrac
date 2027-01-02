@@ -83,19 +83,15 @@ struct UndoToast: View {
     var body: some View {
         if let message = center.message {
             HStack(spacing: 12) {
-                Image(systemName: "trash")
-                    .foregroundStyle(.secondary)
-                Text(message)
-                    .font(.subheadline)
-                    .lineLimit(1)
+                Image(systemName: "trash").type(17).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(message).type(15, .semibold).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 8)
-                Button("Undo") { center.undo() }
-                    .font(.subheadline.weight(.semibold))
+                Button("Undo") { center.undo() }.buttonStyle(TextButtonStyle()).type(16, .semibold)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 52)
+            .background(Theme.card.shadow(.drop(color: .black.opacity(0.15), radius: 8, y: 2)), in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline))
             .padding(.horizontal, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .sensoryFeedback(.impact(weight: .light), trigger: message)

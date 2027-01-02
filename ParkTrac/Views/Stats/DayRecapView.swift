@@ -201,7 +201,6 @@ struct DayRecapView: View {
     let date: Date
     let resort: ParkGroup
 
-    @Environment(\.dismiss) private var dismiss
     @Query private var logs: [RideLog]
     @Query private var purchases: [PurchaseLog]
     @State private var steps: (steps: Int, meters: Double?)?
@@ -209,9 +208,20 @@ struct DayRecapView: View {
     /// Shared with the pass year recap: leave it off and no amounts are shown or shared
     @AppStorage("recapIncludesMoney") private var includesMoney = true
 
+    /// Only this day's records are read, not a lifetime of them
+    init(date: Date, resort: ParkGroup) {
+        self.date = date
+        self.resort = resort
+        let start = Calendar.current.startOfDay(for: date)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        _logs = Query(filter: #Predicate<RideLog> { $0.riddenAt >= start && $0.riddenAt < end }, sort: \.riddenAt)
+        _purchases = Query(filter: #Predicate<PurchaseLog> { $0.date >= start && $0.date < end })
+    }
+
     private var recap: DayRecap {
+        let shown = logs.filter { !UndoDeleteCenter.shared.isHidden($0) }
         var r = DayRecapBuilder.make(
-            date: date, resort: resort, logs: logs.map(\.recapRow),
+            date: date, resort: resort, logs: shown.map(\.recapRow),
             purchases: purchases.map { DayRecapBuilder.Purchase(amount: $0.amount, date: $0.date, resort: $0.resort) })
         r.steps = steps?.steps
         r.distanceMeters = steps?.meters
@@ -221,59 +231,43 @@ struct DayRecapView: View {
             .filter { $0.resort == resort.rawValue && !$0.park.isEmpty && Calendar.current.isDate($0.date, inSameDayAs: date) }
             .sorted { $0.date < $1.date }
             .map(\.park).filter { seen.insert($0).inserted }
+        if r.parks.isEmpty {
+            // No visit logged: the parks you rode in
+            r.parks = shown.filter { $0.resort == resort.rawValue && !$0.parkName.isEmpty }.map(\.parkName).filter { seen.insert($0).inserted }
+        }
         r.value = book.day(date, resorts: [resort.rawValue])
         return includesMoney ? r : r.withoutMoney
     }
 
     var body: some View {
         let recap = recap
-        ScrollView {
-            VStack(spacing: 16) {
-                RecapCard(recap: recap)
-                Toggle("Include Money", isOn: $includesMoney)
-                    .padding(.horizontal, 4)
+        LookBackPage(title: Calendar.current.isDateInToday(date) ? "Today's Recap" : "Day Recap", spacing: 11) {
+            RecapCard(recap: recap)
 
-                if !recap.rides.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Rides").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        ForEach(Array(recap.rides.enumerated()), id: \.offset) { _, ride in
-                            HStack {
-                                Text(ride.at.formatted(date: .omitted, time: .shortened))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 64, alignment: .leading)
-                                Text(ride.name).font(.subheadline).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(waitText(ride)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 10) {
+                if let shareImage {
+                    ShareLink(item: shareImage, preview: SharePreview("My ThrillTrack day", image: shareImage)) { Text("Share Card") }
+                        .buttonStyle(.wideGold)
                 }
-
-                HStack(spacing: 10) {
-                    if let shareImage {
-                        ShareLink(item: shareImage, preview: SharePreview("My ThrillTrack day", image: shareImage)) {
-                            Label("Share Card", systemImage: "photo")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                    ShareLink(item: summaryText) {
-                        Label("Share Text", systemImage: "text.alignleft")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .controlSize(.large)
+                ShareLink(item: summaryText(recap)) { Text("Share Text") }
+                    .buttonStyle(.wideWhite)
             }
-            .padding()
+
+            Toggle("Include Money", isOn: $includesMoney)
+                .type(17)
+                .tint(Theme.gain)
+                .padding(.horizontal, 16)
+
+            if !recap.rides.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    CardTitle("Rides")
+                    ForEach(Array(recap.rides.enumerated()), id: \.offset) { _, ride in
+                        RecapRideRow(time: LookBackWords.time(ride.at), name: ride.name, wait: waitText(ride))
+                    }
+                }
+                .cardStyle(padding: 14)
+            }
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle(Calendar.current.isDateInToday(date) ? "Today's Recap" : "Day Recap")
-        .navigationBarTitleDisplayMode(.inline)
         .task {
             steps = await StepCounter.steps(on: date)
             renderShareImage()
@@ -285,15 +279,14 @@ struct DayRecapView: View {
 
     private func waitText(_ ride: DayRecap.Ride) -> String {
         switch (ride.posted, ride.actual) {
-        case let (p?, a?): return "\(a) min · posted \(p)"
-        case let (p?, nil): return "posted \(p) min"
+        case let (p?, a?): return "\(a) min, posted \(p)"
+        case let (p?, nil): return "posted \(p)"
         case let (nil, a?): return "\(a) min"
         case (nil, nil): return ""
         }
     }
 
-    private var summaryText: String {
-        let recap = recap
+    private func summaryText(_ recap: DayRecap) -> String {
         var text = DaySummary.text(date: date, resort: resort.rawValue,
                                    rides: recap.rides.map { DaySummary.Ride(name: $0.name, postedWait: $0.posted, actualWait: $0.actual) },
                                    planDone: 0, planTotal: 0, spent: recap.spent, currencyCode: recap.currencyCode)
@@ -304,100 +297,106 @@ struct DayRecapView: View {
 
     @MainActor
     private func renderShareImage() {
-        let renderer = ImageRenderer(content: RecapCard(recap: recap).frame(width: 360).padding(12)
+        let renderer = ImageRenderer(content: RecapCard(recap: recap, isShared: true).frame(width: 380).padding(12)
             .background(Color.black))
         renderer.scale = 3
         if let ui = renderer.uiImage { shareImage = Image(uiImage: ui) }
     }
 }
 
+private struct RecapRideRow: View {
+    let time: String
+    let name: String
+    let wait: String
+    @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 68
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(time).type(14).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: timeWidth, alignment: .leading)
+            Text(name).type(15, .medium).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Text(wait).type(14).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The shareable card
 struct RecapCard: View {
     let recap: DayRecap
+    /// Signed with the app's name when it's sent to someone
+    var isShared = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(recap.date.formatted(date: .complete, time: .omitted))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.75))
-                Text(recap.parks.isEmpty ? recap.resortName : NameList.format(recap.parks))
-                    .font(.title2.bold())
-                    .foregroundStyle(.white)
-            }
-
-            HStack(spacing: 10) {
-                stat("\(recap.rideCount)", "rides", icon: "figure.jumprope")
-                stat(hours(recap.minutesInLine), "in line", icon: "clock.fill")
-                if let steps = recap.steps {
-                    stat(steps.formatted(.number.notation(.compactName)), "steps", icon: "shoeprints.fill")
-                } else if recap.spent > 0 {
-                    stat(recap.spent.formatted(.currency(code: recap.currencyCode).precision(.fractionLength(0))),
-                         "spent", icon: "creditcard.fill")
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                if recap.value.totalValue > 0 {
-                    line(icon: "ticket.fill", text: "\(Money.text(recap.value.totalValue)) of pass value")
-                }
-                if recap.value.confirmedDiscounts > 0 {
-                    line(icon: "checkmark.seal.fill", text: "\(Money.text(recap.value.confirmedDiscounts)) in confirmed discounts")
-                }
-                if let beat = recap.beatPostedBy {
-                    line(icon: beat >= 0 ? "arrow.down.circle.fill" : "arrow.up.circle.fill",
-                         text: beat >= 0 ? "Beat the posted waits by \(beat) min" : "Waited \(-beat) min longer than posted")
-                }
-                if let best = recap.bestRide {
-                    line(icon: "star.fill", text: "Best timing: \(best.name) — \(best.text)")
-                }
-                if let most = recap.mostRidden {
-                    line(icon: "repeat", text: "\(most.name) × \(most.count)")
-                }
-                if let meters = recap.distanceMeters, meters > 0 {
-                    line(icon: "figure.walk",
-                         text: "Walked \(Measurement(value: meters, unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road)))")
-                }
-                if recap.steps != nil && recap.spent > 0 {
-                    line(icon: "creditcard.fill",
-                         text: "Spent \(recap.spent.formatted(.currency(code: recap.currencyCode)))")
-                }
-                if let perRide = recap.costPerRide {
-                    line(icon: "divide.circle.fill",
-                         text: "\(perRide.formatted(.currency(code: recap.currencyCode))) per ride today")
-                }
-                if recap.rides.isEmpty && recap.parks.isEmpty {
-                    line(icon: "info.circle", text: "Log rides with Rode It! and they'll show up here.")
-                }
-            }
-
+        HeroPanel(spacing: 9) {
+            LookBackEyebrow(recap.date.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))
+            Text(recap.parks.isEmpty ? recap.resortName : NameList.format(recap.parks))
+                .type(28, .bold, .serif).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Spacer()
-                Text("ThrillTrack").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.6))
+                HeroStat("\(recap.rideCount)", recap.rideCount == 1 ? "Ride" : "Rides")
+                HeroStat(hours(recap.minutesInLine), "In line")
+                if let steps = recap.steps {
+                    HeroStat(steps.formatted(.number.notation(.compactName)), "Steps")
+                } else if recap.spent > 0 {
+                    HeroStat(recap.spent.formatted(.currency(code: recap.currencyCode).precision(.fractionLength(0))), "Spent")
+                }
+            }
+            .padding(.vertical, 2)
+
+            if let best = recap.bestRide {
+                line("star.fill", "Best timing: \(best.name), \(best.text.prefix(1).lowercased() + best.text.dropFirst())")
+            }
+            if let beat = recap.beatPostedBy {
+                line(beat >= 0 ? "arrow.down.circle.fill" : "arrow.up.circle.fill",
+                     beat >= 0 ? "Beat the posted waits by \(beat) min" : "Waited \(-beat) min longer than posted")
+            }
+            if let text = repeatAndWalk { line(recap.mostRidden == nil ? "figure.walk" : "repeat", text) }
+            if let text = spentText { line("creditcard.fill", text) }
+            if let text = valueText { line("ticket.fill", text) }
+            if recap.rides.isEmpty && recap.parks.isEmpty {
+                line("info.circle", "Log rides with Rode It and they show up here")
+            }
+            if isShared {
+                Text("ThrillTrack").type(13, .bold).opacity(0.7).frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { HeroBackground() }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private func stat(_ value: String, _ label: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Image(systemName: icon).font(.caption).foregroundStyle(.white.opacity(0.7))
-            Text(value).font(.title2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.caption2).foregroundStyle(.white.opacity(0.7))
+    private func line(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).type(14).foregroundStyle(Theme.gold).frame(width: 20).accessibilityHidden(true)
+            Text(text).type(15, .medium).fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func line(icon: String, text: String) -> some View {
-        Label(text, systemImage: icon)
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(.white)
+    /// "Rode Living with the Land twice, walked 7.9 mi"
+    private var repeatAndWalk: String? {
+        let ridden = recap.mostRidden.map { "Rode \($0.name) \($0.count == 2 ? "twice" : "\($0.count) times")" }
+        let walked = recap.distanceMeters.flatMap { meters -> String? in
+            guard meters > 0 else { return nil }
+            return Measurement(value: meters, unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road))
+        }
+        switch (ridden, walked) {
+        case let (ridden?, walked?): return "\(ridden), walked \(walked)"
+        case let (ridden?, nil):     return ridden
+        case let (nil, walked?):     return "Walked \(walked)"
+        case (nil, nil):             return nil
+        }
+    }
+
+    private var spentText: String? {
+        guard recap.spent > 0 else { return nil }
+        let spent = "Spent \(recap.spent.formatted(.currency(code: recap.currencyCode)))"
+        guard let perRide = recap.costPerRide else { return spent }
+        return "\(spent), or \(perRide.formatted(.currency(code: recap.currencyCode))) a ride"
+    }
+
+    private var valueText: String? {
+        guard recap.value.totalValue > 0 else { return nil }
+        let total = "\(Money.text(recap.value.totalValue)) of pass value"
+        guard recap.value.confirmedDiscounts > 0 else { return total }
+        return "\(total), \(Money.text(recap.value.confirmedDiscounts)) of it in discounts"
     }
 
     /// 95 → "1h 35m", 40 → "40m"
@@ -406,7 +405,7 @@ struct RecapCard: View {
     }
 }
 
-// MARK: - Year in Review screen
+// MARK: - Year in review
 
 struct YearRecapView: View {
     let year: Int
@@ -414,37 +413,55 @@ struct YearRecapView: View {
 
     @Query private var logs: [RideLog]
     @Query private var purchases: [PurchaseLog]
-    @State private var shareImage: Image?
 
     private var recap: YearRecap {
-        YearRecapBuilder.make(year: year, resort: resort, logs: logs.map(\.recapRow),
+        YearRecapBuilder.make(year: year, resort: resort, logs: logs.filter { !UndoDeleteCenter.shared.isHidden($0) }.map(\.recapRow),
                               purchases: purchases.map { DayRecapBuilder.Purchase(amount: $0.amount, date: $0.date, resort: $0.resort) })
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                YearRecapCard(recap: recap)
-
-                ShareLink(item: summaryText) {
-                    Label("Share Text", systemImage: "text.alignleft")
-                        .frame(maxWidth: .infinity)
+        let recap = recap
+        LookBackPage(title: "\(String(year)) in Review") {
+            HeroPanel(spacing: 12) {
+                LookBackEyebrow(recap.resortName)
+                LookBackCount(value: "\(recap.rideCount)", word: recap.rideCount == 1 ? "ride" : "rides", size: 56, wordSize: 22)
+                HStack {
+                    HeroStat("\(recap.daysVisited)", recap.daysVisited == 1 ? "Day" : "Days")
+                    HeroStat("\(recap.tripCount)", recap.tripCount == 1 ? "Trip" : "Trips")
+                    HeroStat("\(recap.uniqueRides)", recap.uniqueRides == 1 ? "Different ride" : "Different rides")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                if recap.rideCount == 0 { Text("No rides logged this year yet").type(15, .medium) }
             }
-            .padding()
+            if recap.topRide != nil || recap.spent > 0 {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let top = recap.topRide {
+                        CardRow(symbol: "trophy.fill", title: top.name, detail: "Your top ride of \(String(year))") {
+                            figure(LookBackWords.count(top.count, "time"))
+                        }
+                    }
+                    if recap.topRide != nil && recap.spent > 0 { RowDivider(inset: 48) }
+                    if recap.spent > 0 {
+                        CardRow(symbol: "creditcard.fill", title: "Spent", detail: "Everything you logged in \(String(year))") {
+                            figure(recap.spent.formatted(.currency(code: recap.currencyCode)))
+                        }
+                    }
+                }
+                .cardStyle()
+            }
+            ShareLink(item: summaryText(recap)) { Text("Share Text") }
+                .buttonStyle(.wideGold)
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("\(String(year)) in Review")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var summaryText: String {
-        var lines = ["\(recap.resortName) — \(recap.year) in Review",
-                     "\(recap.rideCount) rides across \(recap.daysVisited) day\(recap.daysVisited == 1 ? "" : "s")"]
-        if recap.tripCount > 0 { lines.append("\(recap.tripCount) trip\(recap.tripCount == 1 ? "" : "s")") }
-        if let top = recap.topRide { lines.append("Top ride: \(top.name) × \(top.count)") }
+    private func figure(_ text: String) -> some View {
+        Text(text).type(17, .bold, .rounded).monospacedDigit().fixedSize()
+    }
+
+    private func summaryText(_ recap: YearRecap) -> String {
+        var lines = ["\(recap.resortName), \(String(recap.year)) in Review",
+                     "\(LookBackWords.count(recap.rideCount, "ride")) in \(LookBackWords.count(recap.daysVisited, "day"))"]
+        if recap.tripCount > 0 { lines.append(LookBackWords.count(recap.tripCount, "trip")) }
+        if let top = recap.topRide { lines.append("Top ride: \(top.name), \(LookBackWords.count(top.count, "time"))") }
         if recap.spent > 0 {
             lines.append("Spent \(recap.spent.formatted(.currency(code: recap.currencyCode)))")
         }
@@ -452,111 +469,93 @@ struct YearRecapView: View {
     }
 }
 
-private struct YearRecapCard: View {
-    let recap: YearRecap
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(String(recap.year)) in Review")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.75))
-                Text(recap.resortName)
-                    .font(.title2.bold())
-                    .foregroundStyle(.white)
-            }
-
-            HStack(spacing: 10) {
-                stat("\(recap.rideCount)", "rides", icon: "figure.jumprope")
-                stat("\(recap.daysVisited)", "days", icon: "calendar")
-                stat("\(recap.tripCount)", "trips", icon: "airplane")
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                if let top = recap.topRide {
-                    Label("Top ride: \(top.name) × \(top.count)", systemImage: "trophy.fill")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.white)
-                }
-                Label("\(recap.uniqueRides) unique rides", systemImage: "list.star")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.white)
-                if recap.spent > 0 {
-                    Label("Spent \(recap.spent.formatted(.currency(code: recap.currencyCode)))",
-                          systemImage: "creditcard.fill")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.white)
-                }
-                if recap.rideCount == 0 {
-                    Label("No rides logged this year yet.", systemImage: "info.circle")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.white)
-                }
-            }
-
-            HStack {
-                Spacer()
-                Text("ThrillTrack").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.6))
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { HeroBackground() }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private func stat(_ value: String, _ label: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Image(systemName: icon).font(.caption).foregroundStyle(.white.opacity(0.7))
-            Text(value).font(.title2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.caption2).foregroundStyle(.white.opacity(0.7))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
-// MARK: - Past recaps (Stats)
+// MARK: - Every recap
 
 struct DayRecapListView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \RideLog.riddenAt, order: .reverse) private var logs: [RideLog]
 
     var body: some View {
         let resort = appState.selectedResort
-        let calendar = Calendar.current
-        let rides = Dictionary(grouping: logs.filter { $0.resort == resort.rawValue }) { calendar.startOfDay(for: $0.riddenAt) }.mapValues(\.count)
-        // A day you logged a visit counts even if you logged no rides
-        let visited = SavingsStore.shared.book.visits.filter { $0.resort == resort.rawValue }.map { calendar.startOfDay(for: $0.date) }
-        let days = Set(rides.keys).union(visited).sorted(by: >)
-        let years = YearRecapBuilder.years(logs: logs.map(\.recapRow), resort: resort)
-        List {
-            if days.isEmpty {
-                ContentUnavailableView("No Park Days Yet", systemImage: "sparkles",
-                                       description: Text("Log a visit or a ride and the day gets a recap here."))
+        let list = RecapDays(logs: logs, resort: resort)
+        LookBackPage(title: "Recaps") {
+            if list.days.isEmpty {
+                LookBackEmpty(symbol: "sparkles", title: "No park days yet", detail: "Log a visit or a ride and the day gets a recap here.",
+                              button: "Log a Visit") { DeepLinkRouter.shared.open(.log(.visit)) }
             }
-            if !years.isEmpty {
-                Section("Year in Review") {
-                    ForEach(years, id: \.self) { year in
-                        NavigationLink {
-                            YearRecapView(year: year, resort: resort)
-                        } label: {
-                            Label("\(String(year)) in Review", systemImage: "sparkles")
+            if !list.years.isEmpty {
+                PageSection("Year in review")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+                    ForEach(list.years, id: \.year) { item in
+                        NavigationLink { YearRecapView(year: item.year, resort: resort) } label: { tile(item.year, rides: item.rides) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+            if !list.days.isEmpty {
+                PageSection("Days")
+                LazyVStack(alignment: .leading, spacing: 9) {
+                    ForEach(list.days, id: \.date) { day in
+                        NavigationLink { DayRecapView(date: day.date, resort: resort) } label: {
+                            LookBackDayRow(title: LookBackWords.day(day.date), parks: day.parks, count: LookBackWords.count(day.rides, "ride"))
                         }
+                        .buttonStyle(.plain)
+                        if day.date != list.days.last?.date { RowDivider() }
                     }
                 }
-            }
-            ForEach(days, id: \.self) { day in
-                NavigationLink {
-                    DayRecapView(date: day, resort: resort)
-                } label: {
-                    HStack {
-                        Text(day.formatted(date: .abbreviated, time: .omitted))
-                        Spacer()
-                        let count = rides[day] ?? 0
-                        Text("\(count) ride\(count == 1 ? "" : "s")").foregroundStyle(.secondary)
-                    }
-                }
+                .cardStyle()
             }
         }
-        .navigationTitle("Day Recaps")
+    }
+
+    private func tile(_ year: Int, rides: Int) -> some View {
+        let isThisYear = year == Calendar.current.component(.year, from: .now)
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(year)).type(22, .bold, .serif)
+                Text(LookBackWords.count(rides, "ride") + (isThisYear ? " so far" : "")).type(13.5).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            RowChevron()
+        }
+        .cardStyle(padding: 14, radius: 18)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Every day and year with something to look back on, newest first, worked out once per redraw
+private struct RecapDays {
+    struct Day {
+        let date: Date
+        let parks: String
+        let rides: Int
+    }
+
+    let days: [Day]
+    let years: [(year: Int, rides: Int)]
+
+    @MainActor init(logs: [RideLog], resort: ParkGroup) {
+        let calendar = Calendar.current
+        var rides: [Date: Int] = [:], parks: [Date: [String]] = [:], visited: [Date: [String]] = [:]
+        for log in logs where log.resort == resort.rawValue && !UndoDeleteCenter.shared.isHidden(log) {
+            let day = calendar.startOfDay(for: log.riddenAt), park = log.parkName
+            rides[day, default: 0] += 1
+            if !park.isEmpty, !parks[day, default: []].contains(park) { parks[day, default: []].append(park) }
+        }
+        // A day you logged a visit counts even if you logged no rides
+        for visit in SavingsStore.shared.book.visits where visit.resort == resort.rawValue {
+            let day = calendar.startOfDay(for: visit.date)
+            var names = visited[day] ?? []
+            if !visit.park.isEmpty, !names.contains(visit.park) { names.append(visit.park) }
+            visited[day] = names
+        }
+        days = Set(rides.keys).union(visited.keys).sorted(by: >).map { day in
+            let names = visited[day].flatMap { $0.isEmpty ? nil : $0 } ?? (parks[day] ?? []).reversed()
+            return Day(date: day, parks: names.joined(separator: ", "), rides: rides[day] ?? 0)
+        }
+        var byYear: [Int: Int] = [:]
+        for (day, count) in rides { byYear[calendar.component(.year, from: day), default: 0] += count }
+        years = byYear.sorted { $0.key > $1.key }.map { (year: $0.key, rides: $0.value) }
     }
 }

@@ -86,7 +86,14 @@ struct PocketSetupView: View {
             if preset == .custom { ToolbarItem(placement: .primaryAction) { EditButton() } }
         }
         .pocketScreen()
-        .sheet(isPresented: $showsParty) { EditPartyView() }
+        .sheet(isPresented: $showsParty) {
+            // Its title row has the way out
+            EditPartyView()
+                .safeAreaPadding(.top, 16)
+                .background(Theme.canvas.ignoresSafeArea())
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.canvas)
+        }
         .sheet(isPresented: $showsBudget) { TripBudgetSheet(resort: appState.selectedResort) }
         // Seeing this screen is enough: the setup card doesn't need to ask again
         .onDisappear { preferences.setupDone = true }

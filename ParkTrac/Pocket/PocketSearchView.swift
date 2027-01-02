@@ -119,7 +119,7 @@ enum PocketSettingLink: String, CaseIterable, Identifiable {
         switch self {
         case .passes:      return "Annual Passes"
         case .savings:     return "Pass Savings"
-        case .offers:      return "AP Offers"
+        case .offers:      return "Pass Offers"
         case .spending:    return "Spending"
         case .epic:        return "Epic Universe Reservations"
         case .crowds:      return "Crowd Calendar"

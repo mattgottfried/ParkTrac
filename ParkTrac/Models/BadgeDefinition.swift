@@ -337,7 +337,7 @@ let allBadges: [BadgeDefinition] = [
         title: "Century Rider",
         description: "Logged 100 total rides.",
         howToEarn: "Log 100 rides with Rode It!",
-        systemImage: "100.circle.fill",
+        systemImage: "trophy.fill",
         color: .orange,
         isEarned: { _, _, rides in rides.count >= 100 }
     ),

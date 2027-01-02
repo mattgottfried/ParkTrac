@@ -14,7 +14,6 @@ enum RopeDropPlan {
 }
 
 struct RopeDropPlanView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var appState
     @Environment(WaitTimesViewModel.self) private var viewModel
 
@@ -32,83 +31,97 @@ struct RopeDropPlanView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if appState.wishList.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Must-Dos Yet", systemImage: "star")
-                    } description: {
-                        Text("Star a few rides as Must-Do and they'll show up here, timed from park open.")
-                    }
-                } else if !hasLoaded {
-                    ThinkingOrb(size: 24)
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                } else if let openTime {
-                    Section {
-                        Label("\(parkName) opens at \(openTime.formatted(date: .omitted, time: .shortened))",
-                              systemImage: "sunrise.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.orange)
-                        if let level = crowdLevelToday {
-                            let arrival = ArrivalAdvisor.suggestedArrival(openTime: openTime, level: level)
-                            Label("\(level.rawValue) crowds expected — arrive by \(arrival.formatted(date: .omitted, time: .shortened)) to beat the rope-drop line",
-                                  systemImage: "figure.walk.motion")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(level.color)
-                        }
-                        Text("Waits are lowest right at open — the earlier you're through the gate, the more of this holds. This route is by walking distance, not predicted wait, since everything's short this early.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .task { await crowdHistory.refreshIfNeeded(resort: resort) }
-                    if stops.isEmpty {
-                        ContentUnavailableView {
-                            Label("Nothing to Plan", systemImage: "questionmark.circle")
-                        } description: {
-                            Text("Your Must-Dos may be at a different park, or already sold out for today.")
-                        }
-                    } else {
-                        Section("Rope Drop Order") {
-                            ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
-                                stopRow(index: index, stop: stop)
-                            }
-                        }
-                    }
+        SheetPage(title: "Rope Drop Plan", subtitle: "Your Must-Dos, in walking order") {
+            if appState.wishList.isEmpty {
+                EmptyStateCard(title: "No Must-Dos yet",
+                               detail: "Star a few rides as Must-Do and they show up here, timed from when the park opens.", symbol: "star")
+            } else if !hasLoaded {
+                ThinkingOrb(size: 24).frame(maxWidth: .infinity, minHeight: 200)
+            } else if let openTime {
+                gateCard(openTime)
+                if stops.isEmpty {
+                    EmptyStateCard(title: "Nothing to plan",
+                                   detail: "Your Must-Dos may be at a different park, or already sold out for today.", symbol: "questionmark.circle")
                 } else {
-                    ContentUnavailableView {
-                        Label("No Hours Yet", systemImage: "clock")
-                    } description: {
-                        Text("Today's opening time for \(parkName.isEmpty ? "this park" : parkName) isn't published yet.")
+                    stopsCard
+                    SmallPrint("Waits are shortest right at opening, so this order is about walking, not waits.")
+                    if creditsParky {
+                        Link(ParkyCredit.text, destination: ParkyCredit.url).type(13.5, .semibold).foregroundStyle(Theme.accentText)
                     }
                 }
+            } else {
+                EmptyStateCard(title: "No hours yet",
+                               detail: "Today's opening time for \(parkName.isEmpty ? "this park" : shortParkName) isn't published yet.", symbol: "clock")
             }
-            .navigationTitle("Rope Drop Plan")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .task { await build() }
         }
+        .presentationDetents([.fraction(0.72), .large])
+        .task { await crowdHistory.refreshIfNeeded(resort: resort) }
+        .task { await build() }
+    }
+
+    /// "Disney's Hollywood Studios" → "Hollywood Studios"
+    private var shortParkName: String {
+        let name = ParkLine.name(parkName)
+        return name.hasPrefix("Disney's ") ? String(name.dropFirst("Disney's ".count)) : name
+    }
+
+    private var creditsParky: Bool {
+        viewModel.currentParks.contains { viewModel.parkyParkIds.contains($0.id) }
+            || stops.contains { !ParkyStore.shared.predicted(rideId: $0.rideId ?? "", day: .now).isEmpty }
+    }
+
+    private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+
+    /// The one time that matters; without a crowd forecast, that's when the park opens
+    private func gateCard(_ openTime: Date) -> some View {
+        let level = crowdLevelToday
+        let arrival = level.map { ArrivalAdvisor.suggestedArrival(openTime: openTime, level: $0) }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(arrival == nil ? "\(shortParkName) opens at" : "Be at the gate by").type(15).foregroundStyle(.secondary)
+            Text(clock(arrival ?? openTime)).type(38, .bold, .rounded).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            if let level {
+                Text("\(shortParkName) opens at \(clock(openTime)), \(crowdWords(level))").type(15).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("The earlier you're through the gate, the better.").type(15).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func crowdWords(_ level: CrowdLevel) -> String {
+        level == .ghost ? "hardly any crowds" : "\(level.rawValue.lowercased()) crowds"
+    }
+
+    private var stopsCard: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
+                if index > 0 { RowDivider(inset: 44) }
+                stopRow(index: index, stop: stop)
+            }
+        }
+        .cardStyle()
     }
 
     private func stopRow(index: Int, stop: PlannedStop) -> some View {
-        HStack(spacing: 12) {
-            Text("\(index + 1)")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(Color.orange, in: Circle())
+        // A stop starts with the walk there; the time shown is when you get in line
+        let inLine = stop.start.addingTimeInterval(Double(stop.walkMinutes) * 60)
+        let walk = index > 0 && stop.walkMinutes > 0 ? ", \(stop.walkMinutes) min walk" : ""
+        return HStack(spacing: 12) {
+            Text("\(index + 1)").type(16, .bold, .rounded).foregroundStyle(Theme.accentText)
+                .frame(width: 32, height: 32)
+                .background(Theme.gold.opacity(0.25), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text(stop.title).font(.subheadline.weight(.semibold))
-                Text("\(stop.start.formatted(date: .omitted, time: .shortened)) · ~\(stop.waitMinutes) min wait"
-                    + (index > 0 ? " · \(stop.walkMinutes) min walk" : ""))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(stop.title).type(16, .semibold).lineLimit(2)
+                Text(clock(inLine) + walk).type(13.5).foregroundStyle(.secondary).monospacedDigit()
             }
-            Spacer()
+            Spacer(minLength: 4)
+            WaitSquare(minutes: stop.waitMinutes, size: 42)
         }
-        .padding(.vertical, 2)
+        .frame(minHeight: 50)
+        .accessibilityElement(children: .combine)
     }
 
     @MainActor

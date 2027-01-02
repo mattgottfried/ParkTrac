@@ -12,6 +12,11 @@ struct ScheduledSlot: Identifiable {
     let startTime: Date
     let estimatedWaitMinutes: Int
     let totalDurationMinutes: Int  // wait + ride + walk
+    /// Walking here from the stop before, at the start of the slot
+    var walkMinutes = 0
+
+    /// When you get in line, or when the show or meal starts
+    var lineTime: Date { startTime.addingTimeInterval(Double(walkMinutes) * 60) }
 }
 
 // MARK: - Smart Planner View
@@ -30,7 +35,6 @@ struct SmartPlannerView: View {
     /// The day being planned (today, or up to 60 days ahead)
     @State private var planDay: Date = Calendar.current.startOfDay(for: .now)
     private var isFuture: Bool { !Calendar.current.isDateInToday(planDay) }
-    private var dayTitle: String { FutureDay.title(planDay) }
     private var planWeekday: Int { Calendar.current.component(.weekday, from: planDay) }
 
     /// Optional extras for Apple Intelligence ("dinner at 6:30, snack break at 3")
@@ -119,20 +123,26 @@ struct SmartPlannerView: View {
                 case .result:     resultView
                 }
             }
-            .navigationTitle("Smart Planner")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                if phase == .result {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(isFuture ? "Save" : "Start Plan") { startPlan() }
-                            .fontWeight(.semibold)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: PickPage.self) { page in
+                Group {
+                    switch page {
+                    case .rides:
+                        PickRidesPage(groups: rideGroups, showsWaits: !isFuture, creditsParky: showsParkyWaits,
+                                      mustDos: appState.wishList, picked: $selectedRideIds)
+                    case .shows:
+                        PickShowsPage(shows: availableShows.map { ShowChoice(id: $0.id, name: $0.name, time: showTime($0)) },
+                                      picked: $selectedShowIds)
+                    case .interests:
+                        PickInterestsPage(picked: $interests)
                     }
                 }
+                .safeAreaPadding(.top, 16)
+                .background(Theme.canvas.ignoresSafeArea())
             }
         }
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.canvas)
         .saveFailureAlert($saveFailure)
         .task(id: planDay) {
             await ParkyStore.shared.loadPredictions(parkIds: viewModel.currentParks.map(\.id), day: planDay)
@@ -145,9 +155,7 @@ struct SmartPlannerView: View {
             startTime = effectiveStartTime()
             let savedInterests = (UserDefaults.standard.stringArray(forKey: Self.interestsKey) ?? []).compactMap(Interest.init(rawValue:))
             interests = Set(ItineraryService.shared.active(for: appState.selectedResort)?.interests ?? savedInterests)
-            for ride in availableRides where appState.wishList.contains(ride.id) {
-                selectedRideIds.insert(ride.id)
-            }
+            pickMustDos()
             // Siri: "Plan my day" — pick the rides/shows it names, then plan straight away
             if let initialRequest, !initialRequest.trimmingCharacters(in: .whitespaces).isEmpty {
                 notes = initialRequest
@@ -161,290 +169,292 @@ struct SmartPlannerView: View {
         .onChange(of: planDay) { _, _ in
             startTime = effectiveStartTime()
             selectedShowIds = []
+            // Tonight's closed rides can be planned on another day
+            if selectedRideIds.isEmpty { pickMustDos() }
         }
+    }
+
+    private func pickMustDos() {
+        for ride in availableRides where appState.wishList.contains(ride.id) { selectedRideIds.insert(ride.id) }
+    }
+
+    /// Whether any wait on screen came from Parky, which has to be credited
+    private var showsParkyWaits: Bool { viewModel.currentParks.contains { viewModel.parkyParkIds.contains($0.id) } }
+
+    /// The rides to pick from, park by park
+    private var rideGroups: [RideGroup] {
+        let byPark = Dictionary(grouping: availableRides, by: \.parkId)
+        return viewModel.currentParks.compactMap { park in
+            guard let rides = byPark[park.id], !rides.isEmpty else { return nil }
+            return RideGroup(id: park.id, park: Self.shortName(park.name), rides: rides)
+        }
+    }
+
+    /// "Disney's Hollywood Studios" → "Hollywood Studios"
+    private static func shortName(_ park: String) -> String {
+        let name = ParkLine.name(park)
+        return name.hasPrefix("Disney's ") ? String(name.dropFirst("Disney's ".count)) : name
     }
 
     // MARK: - Picking phase
 
     private var pickingView: some View {
-        List {
-            Section {
-                DatePicker("Day", selection: $planDay,
-                           in: Calendar.current.startOfDay(for: .now)...(Calendar.current.date(byAdding: .day, value: 60, to: .now) ?? .now),
-                           displayedComponents: .date)
-                if isFuture {
-                    DatePicker("Start time", selection: $startTime, displayedComponents: .hourAndMinute)
-                } else {
-                    DatePicker("Start time", selection: $startTime, in: Date()..., displayedComponents: .hourAndMinute)
-                }
-            } footer: {
-                if isFuture {
-                    Text("Planning \(dayTitle): waits are estimated from typical \(planDay.formatted(.dateTime.weekday(.wide)))s — your visits and everyone's recorded waits. Show times are copied from today's schedule. On the day, Next Up takes over and re-plans live.")
-                }
+        SheetPage(title: "Smart Planner", subtitle: "Pick rides and shows, get them in order", onClose: { dismiss() }, spacing: 14) {
+            whenCard
+            if isFuture {
+                SmallPrint("Waits are estimates from typical \(planDay.formatted(.dateTime.weekday(.wide)))s, from your visits and everyone's recorded waits. Show times are copied from today's schedule.")
             }
-
-            // Park chip picker
-            if !viewModel.currentParks.isEmpty {
-                Section("Park") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(viewModel.currentParks) { park in
-                                Button(park.name) {
-                                    viewModel.filterPark = park
-                                    selectedRideIds = []
-                                    selectedShowIds = []
-                                }
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(viewModel.filterPark?.id == park.id
-                                    ? appState.selectedResort.theme.primaryColor
-                                    : Color(.systemFill))
-                                .foregroundStyle(viewModel.filterPark?.id == park.id ? .white : .primary)
-                                .clipShape(Capsule())
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                }
-            }
-
-            // Rides
-            if viewModel.isLoading {
-                Section("Rides") {
-                    HStack(spacing: 10) {
-                        ThinkingOrb(size: 12)
-                        Text("Loading wait times…").foregroundStyle(.secondary)
-                    }
-                }
-            } else if !availableRides.isEmpty {
-                Section {
-                    ForEach(availableRides) { ride in
-                        HStack {
-                            Image(systemName: selectedRideIds.contains(ride.id)
-                                  ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selectedRideIds.contains(ride.id) ? .green : .secondary)
-                                .font(.title3)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(ride.name).font(.subheadline)
-                                if !isFuture, let m = ride.waitMinutes {
-                                    Text("\(m) min wait now").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            if appState.wishList.contains(ride.id) {
-                                Image(systemName: "star.fill")
-                                    .font(.caption).foregroundStyle(.yellow)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if selectedRideIds.contains(ride.id) { selectedRideIds.remove(ride.id) }
-                            else { selectedRideIds.insert(ride.id) }
-                        }
-                    }
-                } header: {
-                    Text("Rides (\(selectedRideIds.count) selected)")
-                }
-            }
-
-            // Shows
-            if !availableShows.isEmpty {
-                Section {
-                    ForEach(availableShows) { show in
-                        HStack {
-                            Image(systemName: selectedShowIds.contains(show.id)
-                                  ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selectedShowIds.contains(show.id) ? .blue : .secondary)
-                                .font(.title3)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(show.name).font(.subheadline)
-                                if let next = showTime(show) {
-                                    Text(next, style: .time).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if selectedShowIds.contains(show.id) { selectedShowIds.remove(show.id) }
-                            else { selectedShowIds.insert(show.id) }
-                        }
-                    }
-                } header: {
-                    Text("Shows (\(selectedShowIds.count) selected)")
-                }
-            }
-
-            Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], alignment: .leading, spacing: 8) {
-                    ForEach(Interest.allCases) { interest in
-                        let on = interests.contains(interest)
-                        Button {
-                            if on { interests.remove(interest) } else { interests.insert(interest) }
-                        } label: {
-                            Label(interest.label, systemImage: interest.systemImage)
-                                .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(on ? appState.selectedResort.theme.primaryColor : Color(.systemFill),
-                                            in: Capsule())
-                                .foregroundStyle(on ? Color.white : Color.primary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("Interests")
-            } footer: {
-                Text("Your plan suggests rides like these when they're short.")
-            }
-
+            if !viewModel.currentParks.isEmpty { parkChips }
+            ridesCard
+            moreCard
             if PlannerAI.isAvailable {
-                Section {
-                    TextField("e.g. Dinner at 6:30, Rise right before close, we love coasters", text: $notes, axis: .vertical)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Anything else?").type(15).foregroundStyle(.secondary)
+                    TextField("Dinner at 6:30, Rise right before close", text: $notes, axis: .vertical)
                         .lineLimit(1...4)
-                } header: {
-                    Text("Anything Else? (Optional)")
-                } footer: {
-                    Text("Apple Intelligence plans your picks around these, that day's dining reservations and the shows you chose — all on this iPhone.")
+                        .padding(.vertical, 12)
+                        .fieldBox()
+                        .accessibilityLabel("Anything else, optional")
+                    SmallPrint("Apple Intelligence plans around this, your dining reservations and your shows, all on this iPhone.")
                 }
             }
-
-            Section {
-                Button {
-                    Task { await generate() }
-                } label: {
-                    Label(PlannerAI.isAvailable ? "Plan with Apple Intelligence" : "Build My Schedule",
-                          systemImage: PlannerAI.isAvailable ? "apple.intelligence" : "wand.and.stars")
-                        .frame(maxWidth: .infinity)
-                        .font(.headline)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(appState.selectedResort.theme.primaryColor)
+            if !isFuture, showsParkyWaits { ParkyLine() }
+        } footer: {
+            Button("Make My Plan") { Task { await generate() } }
+                .buttonStyle(.wideGold)
                 .disabled(selectedRideIds.isEmpty && selectedShowIds.isEmpty)
-                .listRowBackground(Color.clear)
+                .accessibilityIdentifier("makePlan")
+        }
+    }
+
+    private var whenCard: some View {
+        let today = Calendar.current.startOfDay(for: .now)
+        let last = Calendar.current.date(byAdding: .day, value: 60, to: .now) ?? .now
+        let earliest: Date = isFuture ? .distantPast : min(.now, startTime)
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Day").type(13).foregroundStyle(.secondary)
+                DatePick(label: "Day", date: $planDay, range: today...last,
+                         text: isFuture ? planDay.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) : "Today")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Start").type(13).foregroundStyle(.secondary)
+                DatePick(label: "Start time", date: $startTime, parts: .hourAndMinute, range: earliest ... .distantFuture)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .cardStyle(padding: 14)
+    }
+
+    private var parkChips: some View {
+        ChipRow {
+            ForEach(viewModel.currentParks) { park in
+                let isOn = viewModel.filterPark?.id == park.id
+                ChoiceChip(title: Self.shortName(park.name), isSelected: isOn) {
+                    // Tapping the chosen park again goes back to every park
+                    viewModel.filterPark = isOn ? nil : park
+                    selectedRideIds = []
+                    selectedShowIds = []
+                    pickMustDos()
+                }
             }
         }
+    }
+
+    /// Must-Dos and whatever else is picked; the rest are a tap away
+    private var ridesCard: some View {
+        let rides = availableRides
+        let mustDos = appState.wishList
+        let shown = rides.filter { mustDos.contains($0.id) } + rides.filter { !mustDos.contains($0.id) && selectedRideIds.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Rides").type(20, .bold, .serif).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("\(selectedRideIds.count) picked").type(15, .semibold).foregroundStyle(.secondary)
+            }
+            if viewModel.isLoading {
+                HStack(spacing: 10) {
+                    ThinkingOrb(size: 12)
+                    Text("Loading wait times").type(15).foregroundStyle(.secondary)
+                }
+                .frame(minHeight: 44)
+            } else if rides.isEmpty {
+                Text("No rides are running right now. Pick another day to plan ahead.")
+                    .type(15).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
+            } else {
+                if shown.isEmpty {
+                    Text("Nothing picked yet.").type(15).foregroundStyle(.secondary).frame(minHeight: 44)
+                }
+                ForEach(shown) { ride in
+                    PickRow(title: ride.name, isMustDo: mustDos.contains(ride.id), isOn: selectedRideIds.contains(ride.id),
+                            detail: isFuture ? nil : ride.waitMinutes.map { "\($0) min" }) {
+                        selectedRideIds.formSymmetricDifference([ride.id])
+                    }
+                }
+                RowDivider().padding(.top, 4)
+                NavigationLink(value: PickPage.rides) {
+                    HStack {
+                        Text("See All Rides").type(16, .semibold).foregroundStyle(Theme.accentText)
+                        Spacer()
+                        RowChevron()
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .cardStyle()
+    }
+
+    private var moreCard: some View {
+        let shows = availableShows
+        return VStack(spacing: 7) {
+            if !shows.isEmpty {
+                NavigationLink(value: PickPage.shows) {
+                    CardRow(symbol: "theatermasks.fill", title: "Shows", detail: showsDetail(shows))
+                }
+                RowDivider(inset: 48)
+            }
+            NavigationLink(value: PickPage.interests) {
+                CardRow(symbol: "heart.fill", title: "Interests", detail: interestsDetail)
+            }
+        }
+        .buttonStyle(.plain)
+        .cardStyle(padding: 14)
+    }
+
+    private func showsDetail(_ shows: [DisplayShow]) -> String {
+        let picked = shows.filter { selectedShowIds.contains($0.id) }
+        guard let first = picked.first else { return "None picked" }
+        guard picked.count == 1 else { return NameList.format(picked.map(\.name)) }
+        guard let time = showTime(first) else { return first.name }
+        return "\(first.name), \(time.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private var interestsDetail: String {
+        let picked = Interest.allCases.filter { interests.contains($0) }.map(\.label)
+        return picked.isEmpty ? "None picked" : picked.joined(separator: ", ")
     }
 
     // MARK: - Generating phase
 
     private var generatingView: some View {
-        VStack(spacing: 18) {
-            ThinkingOrb(size: 28)
-            Text(PlannerAI.isAvailable ? "Apple Intelligence is planning your day…" : "Building your schedule…")
-                .font(.subheadline).foregroundStyle(.secondary)
+        SheetPage(title: "Smart Planner", onClose: { dismiss() }) {
+            VStack(spacing: 18) {
+                ThinkingOrb(size: 28)
+                Text(PlannerAI.isAvailable ? "Apple Intelligence is planning your day" : "Putting your day in order")
+                    .type(16).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 360)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Result phase
 
     private var resultView: some View {
-        List {
-            if isFuture {
-                Section {
-                    Label("Plan for \(planDay.formatted(.dateTime.weekday(.wide).month(.wide).day()))", systemImage: "calendar")
-                        .font(.headline)
-                }
-            }
-            Section {
-                if let aiSummary {
-                    Label(aiSummary, systemImage: "apple.intelligence")
-                        .font(.subheadline)
-                } else {
-                    Text("Rides are placed when they're usually shortest (from your past visits and live waits), with walking time between them. Shows, dining reservations and meals stay at their set times.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if let planNote {
-                    Text(planNote).font(.caption).foregroundStyle(.orange)
-                }
-                if !isFuture, let rain = RainForecastService.shared.headline(for: appState.selectedResort) {
-                    RainHeadsUp(text: rain)
-                }
-                if !isFuture, let heat = HeatForecastService.shared.headline(for: appState.selectedResort) {
-                    HeatHeadsUp(text: heat)
-                }
-            }
-
-            changeSection
-
+        SheetPage(title: isFuture ? "Your \(planDay.formatted(.dateTime.weekday(.wide))) Plan" : "Your Plan for Today",
+                  subtitle: resultSubtitle, onClose: { dismiss() }, spacing: 14) {
+            summaryCard
             if !unscheduled.isEmpty {
-                Section {
-                    Text("Didn't fit before the park closes: \(unscheduled.joined(separator: ", "))")
-                        .font(.caption).foregroundStyle(.orange)
-                }
+                InlineNotice(text: "Didn't fit before the park closes: \(unscheduled.joined(separator: ", "))", kind: .warning)
             }
-
-            ForEach(Array(schedule.enumerated()), id: \.element.id) { index, slot in
-                HStack(spacing: 12) {
-                    VStack(spacing: 2) {
-                        Text(slot.startTime, style: .time)
-                            .font(.caption.weight(.semibold))
-                            .monospacedDigit()
-                        Text(slotEndTime(slot), style: .time)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    .frame(width: 52, alignment: .trailing)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(slot.title)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(2)
-                        HStack(spacing: 6) {
-                            Image(systemName: kindIcon(slot.kind))
-                                .font(.caption2).foregroundStyle(.secondary)
-                            if slot.estimatedWaitMinutes > 0 {
-                                Text("~\(slot.estimatedWaitMinutes)m predicted wait")
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-
-                    Spacer()
-
-                    waitBadge(slot)
-                }
-                .padding(.vertical, 2)
-
-                if index < schedule.count - 1 {
-                    gapRow(after: slot, before: schedule[index + 1])
-                }
-            }
-
-            Section {
-                Button {
-                    startPlan()
-                } label: {
-                    Label(isFuture ? "Save Plan for \(dayTitle)" : "Start Plan — Updates Live",
-                          systemImage: isFuture ? "calendar.badge.checkmark" : "sparkles")
-                        .frame(maxWidth: .infinity)
-                        .font(.headline)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(appState.selectedResort.theme.primaryColor)
-                .listRowBackground(Color.clear)
-            } footer: {
-                Text(isFuture
-                     ? "Saved in My Day → Coming Up. On \(dayTitle), Next Up starts it and re-plans from live waits."
-                     : "Next Up re-plans all day from where you are and live waits; rides you log drop off.")
-            }
-
-            Section {
-                Button("Add to My Day as a Fixed List") { saveToMyDay() }
-                    .frame(maxWidth: .infinity)
+            if !schedule.isEmpty { stopsCard }
+            changeSection
+            SmallPrint(isFuture
+                       ? "Save Plan keeps it in My Day under Coming Up. On \(planDay.formatted(.dateTime.weekday(.wide))) it starts by itself and updates with live waits."
+                       : "Start Plan updates all day from where you are and live waits. Rides you log drop off.")
+            if resultCreditsParky { ParkyLine() }
+        } footer: {
+            Button(isFuture ? "Save Plan" : "Start Plan") { startPlan() }
+                .buttonStyle(.wideGold)
+            HStack {
+                Button("Save as a Fixed List") { saveToMyDay() }
+                    .foregroundStyle(Theme.accentText)
+                Spacer()
                 Button("Start Over") {
                     schedule = []
                     phase = .picking
                 }
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
+            }
+            .type(16, .semibold)
+            .buttonStyle(PlainWords())
+        }
+    }
+
+    private var resultSubtitle: String {
+        let day = planDay.formatted(.dateTime.month(.wide).day())
+        let parks = Set(schedule.filter { $0.kind == "ride" }.map(\.parkName))
+        let park = viewModel.filterPark?.name ?? (parks.count == 1 ? parks.first : nil)
+        return park.map { "\(Self.shortName($0)), \(day)" } ?? day
+    }
+
+    private var resultCreditsParky: Bool {
+        showsParkyWaits || lastRides.contains { !ParkyStore.shared.predicted(rideId: $0.id, day: planDay).isEmpty }
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                figure("\(schedule.filter { $0.kind == "ride" }.count)", "Rides")
+                figure(Self.duration(waitTotal), "In line")
+                figure(Self.duration(walkTotal), "Walking")
+            }
+            RowDivider()
+            if let aiSummary {
+                note("sparkles", Theme.accentText, aiSummary)
+            } else {
+                SmallPrint("Rides go where they're usually shortest, with walking time between them. Shows, reservations and meals stay at their set times.")
+            }
+            if let planNote { note("exclamationmark.triangle.fill", .orange, planNote) }
+            if !isFuture, let rain = RainForecastService.shared.headline(for: appState.selectedResort) {
+                note("cloud.rain.fill", Theme.upcoming, "\(rain.replacingOccurrences(of: "–", with: " to ")), indoor rides planned then")
+            }
+            if !isFuture, let heat = HeatForecastService.shared.headline(for: appState.selectedResort) {
+                note("sun.max.fill", .orange, "\(heat.replacingOccurrences(of: "–", with: " to ")), indoor rides planned then")
             }
         }
+        .cardStyle(padding: 14)
+    }
+
+    private func figure(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).type(20, .bold, .rounded).monospacedDigit().contentTransition(.numericText())
+            Text(label).type(13).foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func note(_ symbol: String, _ tint: Color, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .type(14.5)
+    }
+
+    /// "3 hr 45 min"
+    private static func duration(_ minutes: Int) -> String {
+        guard minutes >= 60 else { return "\(minutes) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) hr" : "\(minutes / 60) hr \(minutes % 60) min"
+    }
+
+    private var stopsCard: some View {
+        VStack(spacing: 2) {
+            ForEach(Array(schedule.enumerated()), id: \.element.id) { index, slot in
+                if index > 0 { RowDivider(inset: PlanRowMetrics.inset) }
+                StopRow(slot: slot, symbol: kindIcon(slot.kind), showsWalk: index > 0)
+                if index < schedule.count - 1 {
+                    gapRow(after: slot, before: schedule[index + 1])
+                }
+            }
+        }
+        .cardStyle(padding: 14)
     }
 
     // MARK: - Names in Siri's request
@@ -575,7 +585,7 @@ struct SmartPlannerView: View {
         schedule = plan.stops.map { stop in
             ScheduledSlot(title: stop.title, kind: stop.kind, rideId: stop.rideId, parkName: stop.parkName,
                           startTime: stop.start, estimatedWaitMinutes: stop.waitMinutes,
-                          totalDurationMinutes: stop.totalMinutes)
+                          totalDurationMinutes: stop.totalMinutes, walkMinutes: stop.walkMinutes)
         }
         unscheduled = plan.unscheduled
         walkTotal = plan.stops.dropFirst().reduce(0) { $0 + $1.walkMinutes }
@@ -664,74 +674,65 @@ struct SmartPlannerView: View {
             refineText = ""
         } catch {
             refinements.append(Refinement(request: request,
-                                          reply: "Apple Intelligence couldn't change the plan this time — try rewording it."))
+                                          reply: "Apple Intelligence couldn't change the plan this time. Try other words."))
         }
     }
 
+    @ViewBuilder
     private var changeSection: some View {
-        Section {
-            if walkTotal > 0 {
-                Label("About \(walkTotal) min of walking between stops", systemImage: "figure.walk")
-                    .font(.subheadline)
+        ChipRow {
+            ChoiceChip(title: "Less Walking", isSelected: false) {
+                quickChange("Less walking") { PlanOrdering.lessWalking($0) }
             }
-            if waitTotal > 0 {
-                Label("About \(waitTotal) min standing in line today", systemImage: "hourglass")
-                    .font(.subheadline)
-                    .foregroundStyle(.orange)
+            ChoiceChip(title: "Must-Dos First", isSelected: false) {
+                quickChange("Must-Dos first") { PlanOrdering.mustDosFirst($0, mustDo: appState.wishList) }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button {
-                        quickChange("Less walking") { PlanOrdering.lessWalking($0) }
-                    } label: {
-                        Label("Less Walking", systemImage: "figure.walk")
-                    }
-                    Button {
-                        quickChange("Must-Dos first") { PlanOrdering.mustDosFirst($0, mustDo: appState.wishList) }
-                    } label: {
-                        Label("Must-Dos First", systemImage: "star.fill")
-                    }
-                    Button {
-                        quickChange("Shortest waits") { shortestWaitsOrder($0) }
-                    } label: {
-                        Label("Shortest Waits", systemImage: "clock")
-                    }
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
-                .disabled(isRefining || lastRides.isEmpty)
+            ChoiceChip(title: "Short Waits", isSelected: false) {
+                quickChange("Short waits") { shortestWaitsOrder($0) }
             }
-            ForEach(refinements) { r in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(r.request).font(.subheadline.weight(.semibold))
-                    Text(r.reply).font(.caption).foregroundStyle(.secondary)
+        }
+        .disabled(isRefining || lastRides.isEmpty)
+        .opacity(isRefining || lastRides.isEmpty ? 0.5 : 1)
+        if !refinements.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(refinements) { r in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(r.request).type(16, .semibold)
+                        Text(r.reply).type(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            if lastInput != nil {
-                HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Tell Apple Intelligence what to change…", text: $refineText, axis: .vertical)
+            .cardStyle(padding: 14)
+        }
+        if lastInput != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 8) {
+                    TextField("Ask for a change", text: $refineText, axis: .vertical)
                         .lineLimit(1...4)
                         .submitLabel(.send)
                         .onSubmit { Task { await refine() } }
+                        .padding(.vertical, 12)
                     if isRefining {
                         ThinkingOrb(size: 12)
                     } else {
+                        let isBlank = refineText.trimmingCharacters(in: .whitespaces).isEmpty
                         Button {
                             Task { await refine() }
                         } label: {
-                            Image(systemName: "arrow.up.circle.fill").font(.title2)
+                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 26)).foregroundStyle(Theme.accentText)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
-                        .disabled(refineText.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .buttonStyle(.plain)
+                        .disabled(isBlank)
+                        .opacity(isBlank ? 0.5 : 1)
                         .accessibilityLabel("Send to Apple Intelligence")
+                        .padding(.trailing, -8)
                     }
                 }
-            }
-        } header: {
-            Text("Change the Plan")
-        } footer: {
-            if lastInput != nil {
-                Text("e.g. \u{201C}keep rides close together\u{201D}, \u{201C}TRON last\u{201D}, \u{201C}lunch at noon\u{201D}. Times re-work automatically.")
+                .fieldBox()
+                SmallPrint("Like \u{201C}keep rides close together\u{201D}, \u{201C}TRON last\u{201D} or \u{201C}lunch at noon\u{201D}.")
             }
         }
     }
@@ -768,7 +769,7 @@ struct SmartPlannerView: View {
         let items = schedule.enumerated().map { i, slot in
             PlanItem(
                 date: Calendar.current.startOfDay(for: planDay),
-                scheduledTime: slot.startTime,
+                scheduledTime: slot.lineTime,   // the time the plan shows
                 title: slot.title,
                 kind: slot.kind,
                 rideId: slot.rideId,
@@ -801,21 +802,22 @@ struct SmartPlannerView: View {
                 .filter { !plannedIds.contains($0.id) }
                 .map { (name: $0.name, waitMinutes: $0.wait(at: gap.start)) }
             let suggestion = PlanGapFinder.fill(gap: gap, candidates: candidates)
-            HStack(spacing: 12) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.caption).foregroundStyle(.blue)
-                    .frame(width: 52, alignment: .trailing)
+            RowDivider(inset: PlanRowMetrics.inset)
+            HStack(spacing: 10) {
+                Image(systemName: "clock").type(16, .semibold).foregroundStyle(Theme.gain)
+                    .frame(width: PlanRowMetrics.time, alignment: .leading)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(gap.minutes) min free")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.blue)
+                    Text("\(Self.duration(gap.minutes)) free").type(16, .semibold).foregroundStyle(Theme.gain)
                     if let suggestion {
-                        Text("Try \(suggestion.name) — ~\(suggestion.waitMinutes)m wait")
-                            .font(.caption2).foregroundStyle(.secondary)
+                        Text("Try \(suggestion.name), about \(suggestion.waitMinutes) min wait")
+                            .type(13.5).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 2)
+            .frame(minHeight: 46)
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -824,21 +826,181 @@ struct SmartPlannerView: View {
         case "ride":   return "figure.jumprope"
         case "show":   return "theatermasks.fill"
         case "dining": return "fork.knife"
+        case "break":  return "cup.and.saucer.fill"
         default:       return "note.text"
         }
     }
+}
 
-    @ViewBuilder
-    private func waitBadge(_ slot: ScheduledSlot) -> some View {
-        if slot.kind == "show" {
-            Image(systemName: "theatermasks.fill")
-                .font(.caption).foregroundStyle(.blue)
-        } else if slot.estimatedWaitMinutes > 0 {
-            Text("\(slot.estimatedWaitMinutes)m")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(slot.estimatedWaitMinutes < 30 ? .green
-                                 : slot.estimatedWaitMinutes < 60 ? .orange : .red)
-        }
+// MARK: - Pieces
+
+/// The pages behind the rows on the first screen
+private enum PickPage: Hashable { case rides, shows, interests }
+
+private struct RideGroup: Identifiable {
+    let id: String
+    let park: String
+    let rides: [DisplayRide]
+}
+
+private struct ShowChoice: Identifiable {
+    let id: String
+    let name: String
+    let time: Date?
+}
+
+private enum PlanRowMetrics {
+    static let time: CGFloat = 76
+    static let inset: CGFloat = 86
+}
+
+/// Parky has to be credited wherever its waits show
+private struct ParkyLine: View {
+    var body: some View {
+        Link(ParkyCredit.text, destination: ParkyCredit.url).type(13.5, .semibold).foregroundStyle(Theme.accentText)
     }
+}
 
+/// Words you can tap, in the color they're given
+private struct PlainWords: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.frame(minHeight: 44).contentShape(Rectangle()).opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+
+/// One stop of the finished plan
+private struct StopRow: View {
+    let slot: ScheduledSlot
+    let symbol: String
+    let showsWalk: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(slot.lineTime.formatted(date: .omitted, time: .shortened))
+                .type(15, .bold, .rounded).monospacedDigit().foregroundStyle(Theme.accentText)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(width: PlanRowMetrics.time, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(slot.title.replacingOccurrences(of: "Dining: ", with: "")).type(16, .semibold).lineLimit(2)
+                if showsWalk, slot.walkMinutes > 0 {
+                    Text("\(slot.walkMinutes) min walk").type(13.5).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+            if slot.kind == "ride" {
+                WaitSquare(minutes: slot.estimatedWaitMinutes, size: 38)
+            } else {
+                Image(systemName: symbol).type(16, .semibold).foregroundStyle(Theme.accentText).frame(width: 38)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: 46)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A ride or show with a gold tick
+private struct PickRow: View {
+    let title: String
+    var isMustDo = false
+    let isOn: Bool
+    var detail: String?
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 10) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 24))
+                    .foregroundStyle(isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.tertiary))
+                Text(title).type(15.5, .semibold).lineLimit(2).multilineTextAlignment(.leading)
+                if isMustDo {
+                    Image(systemName: "star.fill").type(13).foregroundStyle(Theme.accent).accessibilityLabel("Must-Do")
+                }
+                Spacer(minLength: 4)
+                if let detail { Text(detail).type(14).monospacedDigit().foregroundStyle(.secondary) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+private struct PickRidesPage: View {
+    let groups: [RideGroup]
+    let showsWaits: Bool
+    let creditsParky: Bool
+    let mustDos: Set<String>
+    @Binding var picked: Set<String>
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                SmallPrint(showsWaits ? "Waits are what's posted now." : "Your plan uses typical waits for that day.")
+                ForEach(groups) { group in
+                    VStack(alignment: .leading, spacing: 4) {
+                        CardTitle(group.park)
+                        ForEach(group.rides) { ride in
+                            PickRow(title: ride.name, isMustDo: mustDos.contains(ride.id), isOn: picked.contains(ride.id),
+                                    detail: showsWaits ? ride.waitMinutes.map { "\($0) min" } : nil) {
+                                picked.formSymmetricDifference([ride.id])
+                            }
+                        }
+                    }
+                    .cardStyle()
+                }
+                if showsWaits, creditsParky { ParkyLine() }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
+        }
+        .pageTitle("Rides")
+    }
+}
+
+private struct PickShowsPage: View {
+    let shows: [ShowChoice]
+    @Binding var picked: Set<String>
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(shows) { show in
+                    PickRow(title: show.name, isOn: picked.contains(show.id),
+                            detail: show.time?.formatted(date: .omitted, time: .shortened)) {
+                        picked.formSymmetricDifference([show.id])
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardStyle()
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
+        }
+        .pageTitle("Shows")
+    }
+}
+
+private struct PickInterestsPage: View {
+    @Binding var picked: Set<Interest>
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                WrappingRow {
+                    ForEach(Interest.allCases) { interest in
+                        ChoiceChip(title: interest.label, symbol: interest.systemImage, isSelected: picked.contains(interest)) {
+                            picked.formSymmetricDifference([interest])
+                        }
+                    }
+                }
+                SmallPrint("Your plan suggests rides like these when they're short.")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
+        }
+        .pageTitle("Interests")
+    }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
-import PhotosUI
 
+/// A short sheet while you haven't eaten there; the date, stars, photos and notes once you have.
 struct BucketRestaurantDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -10,163 +10,141 @@ struct BucketRestaurantDetailView: View {
 
     @State private var isVisited: Bool
     @State private var visitDate: Date
-    @State private var mattRating: Int
-    @State private var heatherRating: Int
+    @State private var dateChanged = false
+    /// Halves are kept until someone taps a star
+    @State private var ratingOne: Double
+    @State private var ratingTwo: Double
     @State private var notes: String
-    @State private var selectedPhotos: [PhotosPickerItem] = []
-    @State private var photoImages: [UIImage]
-    @State private var photosChanged = false
+    @State private var savedPhotos: [Data] = []
+    @State private var addedPhotos: [Data] = []
+    @State private var isLoadingPhotos = false
+    @State private var purchase: PocketDraft?
+    @State private var isAskingToClose = false
+    @State private var isAskingToRemove = false
     @State private var saveFailure: SaveFailure?
 
     init(restaurant: BucketRestaurant) {
         self.restaurant = restaurant
         _isVisited = State(initialValue: restaurant.isVisited)
         _visitDate = State(initialValue: restaurant.visitDate ?? .now)
-        _mattRating = State(initialValue: Int(restaurant.mattRating.rounded()))
-        _heatherRating = State(initialValue: Int(restaurant.wifeRating.rounded()))
+        _ratingOne = State(initialValue: restaurant.mattRating)
+        _ratingTwo = State(initialValue: restaurant.wifeRating)
         _notes = State(initialValue: restaurant.notes)
-        _photoImages = State(initialValue: restaurant.photoData.compactMap { UIImage(data: $0) })
     }
+
+    private var hasChanges: Bool {
+        isVisited != restaurant.isVisited || dateChanged || isLoadingPhotos || !addedPhotos.isEmpty || notes != restaurant.notes
+            || ratingOne != restaurant.mattRating || ratingTwo != restaurant.wifeRating
+    }
+
+    private var resort: ParkGroup? { restaurant.isClosed ? nil : ParkGroup(rawValue: restaurant.resort) }
+
+    private var noticeRoom: CGFloat { (restaurant.isClosed ? 90 : 0) + (restaurant.countsTowardList ? 0 : 110) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if restaurant.isClosed {
-                    Section {
-                        Label("This restaurant has permanently closed. Your rating and notes are kept, but it can't be visited anymore.", systemImage: "xmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
-                }
-                if !restaurant.countsTowardList {
-                    Section {
-                        Label("Carts, stands and Starbucks don't count toward your Bucket List. Anything you've saved here is kept.", systemImage: "info.circle")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Section {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(restaurant.name).font(.headline)
-                            Text(restaurant.park).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(restaurant.category)
-                            .font(.caption.bold())
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(categoryColor.opacity(0.15))
-                            .foregroundStyle(categoryColor)
-                            .clipShape(Capsule())
-                    }
-                }
-
-                Section("Visit") {
-                    Toggle("Visited", isOn: $isVisited)
-                    if isVisited {
-                        DatePicker("Date", selection: $visitDate, displayedComponents: .date)
-                    }
-                    if !restaurant.isClosed, let resort = ParkGroup(rawValue: restaurant.resort) {
-                        PocketLogButton("Log a Purchase Here", draft: .purchase(.at(restaurant, resort: resort)))
-                    }
-                }
-
-                if isVisited {
-                    Section("Ratings") {
-                        StarRatingView(label: appState.raterOneLabel, rating: $mattRating)
-                        StarRatingView(label: appState.raterTwoLabel, rating: $heatherRating)
-                    }
-
-                    Section("Notes") {
-                        TextEditor(text: $notes)
-                            .frame(minHeight: 80)
-                    }
-
-                    Section("Photos") {
-                        if !photoImages.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(photoImages.indices, id: \.self) { i in
-                                        Image(uiImage: photoImages[i])
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 100, height: 100)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    }
-                                }
-                            }
-                        }
-                        PhotosPicker(selection: $selectedPhotos, matching: .images) {
-                            Label("Add Photos", systemImage: "photo.badge.plus")
-                        }
-                    }
-                }
+        let hasChanges = hasChanges
+        SheetPage(title: restaurant.name, subtitle: BucketText.joined([restaurant.park, restaurant.category]),
+                  onClose: { if hasChanges { isAskingToClose = true } else { dismiss() } }) {
+            if restaurant.isClosed {
+                InlineNotice(text: "This restaurant has closed for good. Your rating and notes are kept.", kind: .warning)
             }
-            .navigationTitle("Restaurant")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                }
+            if !restaurant.countsTowardList {
+                InlineNotice(text: "Carts, stands and Starbucks don't count toward your Bucket List. Anything you've saved here is kept.")
             }
-            .onChange(of: selectedPhotos) { _, newItems in
-                Task { await loadPhotos(from: newItems) }
+            if isVisited { triedPage } else { Text("Not tried yet").type(17, .semibold) }
+        } footer: {
+            if isVisited {
+                Button(isLoadingPhotos ? "Adding Photos" : "Save", action: save).buttonStyle(.wideGold).disabled(isLoadingPhotos)
+            } else {
+                Button("We Ate Here") { withAnimation(.snappy(duration: 0.25)) { isVisited = true } }.buttonStyle(.wideGold)
+                if resort != nil { Button("Log a Purchase", action: logPurchase).buttonStyle(.wideWhite) }
             }
-            .saveFailureAlert($saveFailure)
+        }
+        .onAppear { if savedPhotos.isEmpty { savedPhotos = restaurant.photoData } }
+        .onChange(of: visitDate) { _, _ in dateChanged = true }
+        .pocketDraftSheet(item: $purchase)
+        .confirmationDialog("Remove the tick?", isPresented: $isAskingToRemove, titleVisibility: .visible) {
+            Button("Remove Tick", role: .destructive, action: removeTick)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The date is cleared. Your stars, photos and notes are kept.")
+        }
+        .askBeforeClosing(hasChanges: hasChanges, isAsking: $isAskingToClose)
+        .saveFailureAlert($saveFailure)
+        .bucketSheetSize(isDone: isVisited, title: restaurant.name, short: 300 + noticeRoom)
+    }
+
+    @ViewBuilder
+    private var triedPage: some View {
+        // Ticked long ago without a date? Then there isn't one until you pick it.
+        let hasDate = dateChanged || restaurant.visitDate != nil || !restaurant.isVisited
+        BucketDoneRow(title: "Tried") {
+            DatePick(label: "Date", date: $visitDate, text: hasDate ? nil : "Add Date")
+        }
+        .cardStyle()
+        BucketStarsCard(one: $ratingOne, two: $ratingTwo)
+        BucketPhotosCard(saved: savedPhotos, added: $addedPhotos, isLoading: $isLoadingPhotos)
+        BucketNotesCard(notes: $notes)
+        HStack {
+            if resort != nil { Button("Log a Purchase", action: logPurchase).buttonStyle(BucketLinkStyle()) }
+            Spacer(minLength: 8)
+            Button("Remove Tick") {
+                // Not saved yet? Then there's nothing to take back.
+                if restaurant.isVisited { isAskingToRemove = true } else { withAnimation(.snappy(duration: 0.25)) { isVisited = false } }
+            }
+            .buttonStyle(BucketLinkStyle(isQuiet: true))
+            .disabled(isLoadingPhotos)
         }
     }
 
-    private func loadPhotos(from items: [PhotosPickerItem]) async {
-        guard !items.isEmpty else { return }
-        for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self),
-               let image = UIImage(data: data) {
-                photoImages.append(image)
-                photosChanged = true
-            }
-        }
-        selectedPhotos = []
-    }
-
-    private var categoryColor: Color {
-        switch restaurant.category {
-        case "Signature Dining": return .purple
-        case "Character Dining": return .blue
-        case "Table Service":    return .green
-        case "Dinner Show":      return .orange
-        default:                 return .gray
-        }
+    private func logPurchase() {
+        guard let resort else { return }
+        purchase = .purchase(.at(restaurant, resort: resort))
     }
 
     private func save() {
+        store(isVisited: true, date: dateChanged || !restaurant.isVisited ? visitDate : restaurant.visitDate) { save() }
+    }
+
+    private func removeTick() { store(isVisited: false, date: nil) { removeTick() } }
+
+    private func store(isVisited: Bool, date: Date?, retry: @escaping @MainActor () -> Void) {
+        let before = (restaurant.isVisited, restaurant.visitDate, restaurant.mattRating, restaurant.wifeRating, restaurant.notes)
+        let photos = addedPhotos.isEmpty ? [] : restaurant.photoData
         restaurant.isVisited = isVisited
-        restaurant.visitDate = isVisited ? visitDate : nil
-        if isVisited {
-            // The stars edit whole numbers but the model stores halves (e.g. 4.5
-            // from seed data) — only overwrite a rating the user actually changed
-            if mattRating != Int(restaurant.mattRating.rounded()) {
-                restaurant.mattRating = Double(mattRating)
-            }
-            if heatherRating != Int(restaurant.wifeRating.rounded()) {
-                restaurant.wifeRating = Double(heatherRating)
-            }
-        } else {
-            restaurant.mattRating = 0
-            restaurant.wifeRating = 0
-        }
+        restaurant.visitDate = date
+        restaurant.mattRating = ratingOne
+        restaurant.wifeRating = ratingTwo
         restaurant.notes = notes
-        if photosChanged {
-            restaurant.photoData = photoImages.compactMap { $0.jpegData(compressionQuality: 0.7) }
-        }
+        if !addedPhotos.isEmpty { restaurant.photoData = photos + addedPhotos }
         do {
             try RecordSaving.save(context)
             dismiss()
         } catch {
-            saveFailure = SaveFailure("Your changes", error) { save() }
+            // As it was, in case you give up. The sheet keeps what you entered.
+            (restaurant.isVisited, restaurant.visitDate, restaurant.mattRating, restaurant.wifeRating, restaurant.notes) = before
+            if !addedPhotos.isEmpty { restaurant.photoData = photos }
+            saveFailure = SaveFailure("Your changes", error, retry: retry)
         }
+    }
+}
+
+/// Stars for each of you
+struct BucketStarsCard: View {
+    @Binding var one: Double
+    @Binding var two: Double
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        VStack(spacing: 8) {
+            StarRatingView(label: appState.raterOneLabel, rating: whole($one), exact: one)
+            RowDivider()
+            StarRatingView(label: appState.raterTwoLabel, rating: whole($two), exact: two)
+        }
+        .cardStyle()
+    }
+
+    private func whole(_ rating: Binding<Double>) -> Binding<Int> {
+        Binding(get: { Int(rating.wrappedValue.rounded()) }, set: { rating.wrappedValue = Double($0) })
     }
 }

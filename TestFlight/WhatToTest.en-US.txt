@@ -1,47 +1,39 @@
-YOUR THREE IDEAS. Nothing you've saved or logged changes.
-• The map is just the map. Tap a ride's pin for its card; the pin turns gold and stays the same size. Swipe up from the bottom for All rides.
-• "Did you eat here?" on the Bucket List: after a reservation or a meal you logged, rate the restaurant and tick it off. Your phone reminds you too (Settings has a switch).
-• The park icons go away when you zoom in.
+THE OLD SCREENS HAVE THE NEW LOOK. Nothing you've saved or logged changes.
+Nearly every screen now has the same light cards, big titles and gold buttons. They were checked in pictures on a computer, so your phone is the first real use.
 
-PARKING, ON DRAWN LOTS
+What moved:
+• Settings is shorter. Passes, Your Party, Instant Alerts and Your Data have pages of their own. The two names beside the stars are in Your Party.
+• My Day: Smart Planner, Rope Drop, Recap and Edit are under the ··· button.
+• Stats shows your top three rides. Next badges are on the Badges page, and the crowd calendar is a link.
+• Bucket List: search, filter and add are at the top. Six Disney hotels and two Universal hotels are under "Other".
 
-Log > Parking now saves your spot too:
-• Your lot is at the top, drawn in the same style as the park maps. At your car it finds the section and row from where you're standing. Check it against the sign; tap another row, or use the menus, if it's off.
-• Save Spot and Log Parking does both at once. Undo takes back both.
-• If parking is already counted that day, or you're at a free lot like Disney Springs, it only saves the spot. A switch lets you log it anyway.
-• Parking type and price are on one short card. Tap the price to change it.
+What works differently:
+• Taking a tick off a restaurant, hotel or character keeps its stars, photos and notes. Only the date goes.
+• Spending: "Where it went" counts this trip only.
+• Pass Offers shows only offers running now.
+• A wait alert only offers waits shorter than the one posted.
+• Plan times are when you get in line.
+• Lightning Lane and ride watches only show at their own resort.
 
-Garages are stacked floors: tap yours. CityWalk shows each floor's character. GPS can't tell floors apart, so it never guesses one.
-
-My Car (the car on the map, or ··· > Find my car) shows the same drawing with your row lit up, and Walk There in Maps.
-
-NEW ON THE MAIN MAP: the parking lots are in color, with their section names. Zoom in on a lot for its row numbers. Magic Kingdom, EPCOT, Hollywood Studios, Animal Kingdom and Epic Universe have them.
-
-Valet:
-• At Universal, choose Valet under Parking type. It's free with Platinum and half off with Gold, and the form fills that in. It starts at $76, Universal's lowest price for over 2 hours (up to 2 hours is $38), so match it to your receipt. There's no spot to save, so the lot goes away.
-• Disney's parks have no valet, so it's no longer a choice there. Anything you logged as Disney valet stays as it was.
-• Silver now counts half of Universal's self-parking.
-
-PRICES CHECKED AGAINST THE PARKS
-Anything you've already logged keeps its amount.
-• Disney parking starts at $35 (was $30).
-• Typical pass prices, used in Should I Upgrade: Disney Pixie Dust $499, Pirate $909, Sorcerer $1,139, Incredi-Pass $1,749. SeaWorld $198, $279, $315 and $549 before any sale.
-• Universal tickets in 2027: with no connection, the app now suggests $135 to $190, depending on the date. It used to suggest too little.
+Ride heights are still being corrected from the parks' pages. Until the next build, go by the sign at the ride.
 
 Please try:
-• Swipe up from different spots at the bottom of the map. Does the list open every time, and never by accident?
-• Zoom in slowly on a park. Do the icons leave at the right moment?
-• Add a reservation, or log a meal. Did the reminder come, about the right place?
-• Save your spot at the car in any lot. Was the section right? Was the row right, or counted from the wrong end? Until you've saved a spot or two in a section, which end the numbers start from is a guess.
-• Are any sections drawn in the wrong place, or missing? Hollywood Studios' BB-8 isn't drawn yet; pick it from the menu.
-• Walk back with My Car. Did it lead you to the right place?
-• Log parking a second time the same day. Nothing should be counted twice.
-• SeaWorld and the water parks have menus and no drawing. Is that enough?
+• Open your usual screens, in light and in dark. Is anything cut off, hard to read or missing?
+• Bucket List: tick off a restaurant, rate it, add a photo. Search for one, and add your own.
+• Open a ride, then Wait alert, My Day, Return time and Rode It. Does each one save?
+• Plan a day in Smart Planner and follow it. Are the times sensible?
+• Log a purchase, then check Spending and Savings.
+• Look at your passes in Settings. Are the tiers, prices and dates still right for each of you?
+• Check the Lock Screen cards: a wait timer, a return time, a plan.
+• Can you always get back, with the arrow or by swiping from the left edge?
 
 STILL WORTH A LOOK, from the last build:
-• Turn and zoom the park map. Names should turn with it and stay easy to read. Is it smooth?
-• Savings: a ring for each pass, and a receipt from what you paid down to what's left. Is the answer right for each of you?
-• Log a visit and lunch. Were the ticket value and the discount right on your receipt?
+• The map: tap a pin for its card, swipe up for All rides. Park icons go away as you zoom in.
+• "Did you eat here?" on the Bucket List after a reservation or a logged meal.
+• Log > Parking: does it find the right section and row? Which end the row numbers start from is a guess until you've saved a spot or two there.
+• Did My Car lead you back to the right place?
+• Log parking twice in a day. Nothing should be counted twice.
+• Disney parking starts at $35, and typical pass prices match the parks' pages.
 • Switch resorts on each tab. Does anything from another resort show up?
 
-If something looks wrong, tell me the screen, what you tapped, and what you expected. For a wrong section or row, tell me the lot and what the sign said.
+If something looks wrong, tell me the screen, what you tapped, and what you expected. A screenshot helps.

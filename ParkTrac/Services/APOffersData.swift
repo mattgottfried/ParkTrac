@@ -35,11 +35,11 @@ let allAPOffers: [APOffer] = [
     APOffer(id: "seaworld_merch",     resort: "SeaWorld Orlando",    tier: "Bronze Pass",     title: "Merchandise discount",             detail: "Bronze 5%, Silver 10%, Gold 20%, Platinum 30%. Exclusions apply.",                  validMonths: []),
     APOffer(id: "seaworld_dining",    resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Dining discount",                  detail: "Silver 5%, Gold 10%, Platinum 15%. Show your pass before ordering.",                validMonths: []),
     APOffer(id: "seaworld_parking",   resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Free general parking",             detail: "Show your pass at the toll plaza.",                                                  validMonths: []),
-    APOffer(id: "seaworld_guests",    resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Guest tickets",                    detail: "Free tickets for friends — how many depends on your tier. See your pass account.",    validMonths: []),
+    APOffer(id: "seaworld_guests",    resort: "SeaWorld Orlando",    tier: "Silver Pass",     title: "Guest tickets",                    detail: "Free tickets for friends. How many depends on your pass. See your pass account.",    validMonths: []),
     APOffer(id: "seaworld_preferred", resort: "SeaWorld Orlando",    tier: "Gold Pass",       title: "Free preferred parking",           detail: "Gold and Platinum, when it's available.",                                            validMonths: []),
     APOffer(id: "seaworld_quickqueue",resort: "SeaWorld Orlando",    tier: "Gold Pass",       title: "Free Quick Queue ride",            detail: "One single-ride Quick Queue each quarter.",                                          validMonths: []),
     APOffer(id: "seaworld_vip",       resort: "SeaWorld Orlando",    tier: "Platinum Pass",   title: "VIP parking once a year",          detail: "One complimentary VIP parking upgrade per pass year.",                               validMonths: []),
-    APOffer(id: "seaworld_rewards",   resort: "SeaWorld Orlando",    tier: "Platinum Pass",   title: "Monthly rewards",                  detail: "A new reward each month — check your pass account.",                                  validMonths: []),
+    APOffer(id: "seaworld_rewards",   resort: "SeaWorld Orlando",    tier: "Platinum Pass",   title: "Monthly rewards",                  detail: "A new reward each month, listed in your pass account.",                                  validMonths: []),
 ]
 
 // MARK: - Tier Ordering Helpers
@@ -67,8 +67,8 @@ extension APOffer {
         return (order.firstIndex(of: held) ?? 0) >= needed
     }
 
-    /// True if the offer is valid this month (or year-round).
-    var isValidThisMonth: Bool {
-        validMonths.isEmpty || validMonths.contains(Calendar.current.component(.month, from: .now))
+    /// Whether the offer runs in this month (1 to 12). No months listed = all year.
+    func runs(inMonth month: Int) -> Bool {
+        validMonths.isEmpty || validMonths.contains(month)
     }
 }

@@ -493,7 +493,7 @@ struct WaitSquare: View {
 
     private var color: Color {
         guard let minutes else { return .gray }
-        return minutes < 30 ? Theme.gain : minutes < 60 ? Color(rgb: 0xB07818) : Theme.loss
+        return minutes < 30 ? Color(rgb: 0x147D54) : minutes < 60 ? Color(rgb: 0xB07818) : Color(rgb: 0xB3352B)   // dark enough for white figures, day and night
     }
 
     var body: some View {

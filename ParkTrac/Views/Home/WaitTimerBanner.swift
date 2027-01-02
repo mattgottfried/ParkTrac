@@ -20,56 +20,22 @@ struct WaitTimerBanner: View {
         return String(format: "%d:%02d", m, s)
     }
 
+    private var line: String {
+        let posted = appState.timerPostedMinutes
+        return "In line \(elapsedDisplay)" + (posted > 0 ? ", posted \(posted) min" : "")
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "timer")
-                .foregroundStyle(.orange)
-                .font(.body.weight(.semibold))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(appState.timerRideName)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text("Posted: \(appState.timerPostedMinutes)m")
-                    Text("·")
-                    Text(elapsedDisplay)
-                        .monospacedDigit()
-                        .foregroundStyle(.orange)
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+        NoticeRow(symbol: "stopwatch.fill", title: appState.timerRideName, detail: line,
+                  hint: "Opens ride details", open: { DeepLinkRouter.shared.open(.activeTimer) }) {
+            HStack(spacing: 4) {
+                Button("Done") { finish() }.buttonStyle(.smallQuiet).fixedSize()
+                Button { appState.clearTimer() } label: { NoticeCross() }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel timer")
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Timing \(appState.timerRideName)")
-            .accessibilityValue("Posted \(appState.timerPostedMinutes) minutes, waited \(Int(elapsed) / 60) minutes \(Int(elapsed) % 60) seconds")
-            .accessibilityHint("Opens ride details")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { DeepLinkRouter.shared.open(.activeTimer) }
-
-            Spacer()
-
-            Button("Done") { finish() }
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(.green, in: Capsule())
-                .foregroundStyle(.white)
-                .buttonStyle(.plain)
-
-            Button { appState.clearTimer() } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cancel timer")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
-        .contentShape(Rectangle())
-        .onTapGesture { DeepLinkRouter.shared.open(.activeTimer) }
+        .accessibilityElement(children: .contain)
         .onReceive(ticker) { now = $0 }
     }
 

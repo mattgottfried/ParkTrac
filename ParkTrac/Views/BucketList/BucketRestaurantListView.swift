@@ -5,6 +5,7 @@ struct BucketRestaurantListView: View {
     @Binding var selectedTab: BucketTab
     @Environment(AppState.self) private var appState
     @Query(sort: \BucketRestaurant.name) private var allRestaurants: [BucketRestaurant]
+    @State private var isSearching = false
     @State private var searchText: String = ""
     @State private var selectedRestaurant: BucketRestaurant?
     @State private var visitedFilter: BucketVisitedFilter = .all
@@ -50,126 +51,110 @@ struct BucketRestaurantListView: View {
         }
     }
 
-    private var hasActiveFilters: Bool {
-        visitedFilter != .all || categoryFilter != nil || place != nil || sortOrder != .name
-    }
-
     var body: some View {
         // Worked out once per redraw, not at each place they're used
         let resortRestaurants = resortRestaurants
         let filtered = filtered(resortRestaurants)
         List {
-            BucketListHeader(selectedTab: $selectedTab)
-
-            if searchText.isEmpty {
-                MealReminderCard(resort: appState.selectedResort, restaurants: resortRestaurants, open: $rating)
-                    .id(appState.selectedResort)
-                    .bucketHeaderRow()
+            Section {
+                BucketListTop(tab: $selectedTab, resort: appState.selectedResort, showsCard: !isSearching).onPage()
+                if searchText.isEmpty {
+                    MealReminderCard(resort: appState.selectedResort, restaurants: resortRestaurants, open: $rating)
+                        .id(appState.selectedResort)
+                        .onPage()
+                }
+                quickFilters.onPage()
+                if filtered.isEmpty { nothing(isListEmpty: resortRestaurants.isEmpty).onPage() }
             }
-
-            quickFilters.padding(.bottom, 8)
-                .bucketHeaderRow()
-
-            if !searchText.isEmpty && filtered.isEmpty {
-                ContentUnavailableView.search(text: searchText)
-                    .frame(maxWidth: .infinity, minHeight: 280)
-                    .bucketHeaderRow()
-            } else if resortRestaurants.isEmpty {
-                // Nothing at this resort yet
-                ContentUnavailableView {
-                    Label("No Restaurants Yet", systemImage: "fork.knife")
-                } description: {
-                    Text("Add the places you want to try at \(appState.selectedResort.shortName).")
-                } actions: {
-                    Button("Add Restaurant") { showAddSheet = true }
-                        .buttonStyle(.borderedProminent)
-                }
-                .frame(maxWidth: .infinity, minHeight: 280)
-                .bucketHeaderRow()
-            } else if filtered.isEmpty {
-                ContentUnavailableView {
-                    Label("No Matches", systemImage: "line.3.horizontal.decrease.circle")
-                } description: {
-                    Text("No restaurants match the current filters.")
-                } actions: {
-                    Button("Clear Filters") {
-                        visitedFilter = .all
-                        categoryFilter = nil
-                        place = nil
+            if !filtered.isEmpty {
+                Section {
+                    ForEach(filtered) { restaurant in
+                        Button { selectedRestaurant = restaurant } label: { BucketRestaurantRow(restaurant: restaurant) }
+                            .bucketListRow()
                     }
-                    .buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity, minHeight: 280)
-                .bucketHeaderRow()
-            } else {
-                ForEach(filtered) { restaurant in
-                    BucketRestaurantRow(restaurant: restaurant)
-                        .contentShape(Rectangle())
-                        .onTapGesture { selectedRestaurant = restaurant }
-                        .listRowInsets(EdgeInsets(top: 4, leading: Theme.Space.gutter, bottom: 4, trailing: Theme.Space.gutter))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
                 }
             }
         }
-        .listStyle(.plain)
-        .environment(\.defaultMinListRowHeight, 0)   // no gap when there's no meal to ask about
-        .canvasBackground()
+        .bucketList()
         .modifier(MealLink(resort: appState.selectedResort, restaurants: resortRestaurants, open: $rating))
-        .searchable(text: $searchText, prompt: "Search restaurants or parks")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Show", selection: $visitedFilter) {
-                        ForEach(BucketVisitedFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    Picker("Category", selection: $categoryFilter) {
-                        Text("All Categories").tag(String?.none)
-                        ForEach(Self.categories, id: \.self) { Text($0).tag(String?.some($0)) }
-                    }
-                    Picker("Sort By", selection: $sortOrder) {
-                        ForEach(BucketSortOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                } label: {
-                    Image(systemName: hasActiveFilters
-                        ? "line.3.horizontal.decrease.circle.fill"
-                        : "line.3.horizontal.decrease.circle")
-                }
-                .accessibilityLabel("Filter and sort")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showAddSheet = true
-                } label: {
-                    Image(systemName: "plus")
-                }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if isSearching { BucketSearchField(text: $searchText, prompt: "Search restaurants or parks") }
+        }
+        .pageTitle("Bucket List") {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) { isSearching.toggle() }
+                if !isSearching { searchText = "" }
+            } label: { RoundButtonLabel("magnifyingglass", isOn: isSearching) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isSearching ? "Close search" : "Search")
+            filterMenu
+            Button { showAddSheet = true } label: { RoundButtonLabel("plus") }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Add restaurant")
-            }
+        }
+        .onChange(of: appState.selectedResort) { _, _ in
+            // A park is only at its own resort
+            if place != BucketPlace.park.rawValue, place != BucketPlace.hotel.rawValue { place = nil }
         }
         .sheet(item: $selectedRestaurant) { BucketRestaurantDetailView(restaurant: $0) }
-        .sheet(isPresented: $showAddSheet) {
-            AddBucketRestaurantSheet(resort: appState.selectedResort.rawValue)
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showAddSheet) { AddBucketRestaurantSheet(resort: appState.selectedResort) }
+    }
+
+    /// Gold when it's holding something back that no chip shows
+    private var filterMenu: some View {
+        Menu {
+            Picker("Show", selection: $visitedFilter) {
+                ForEach(BucketVisitedFilter.allCases, id: \.self) { Text($0.title("Tried")).tag($0) }
+            }
+            Picker("Category", selection: $categoryFilter) {
+                Text("All Categories").tag(String?.none)
+                ForEach(Self.categories, id: \.self) { Text($0).tag(String?.some($0)) }
+            }
+            Picker("Sort By", selection: $sortOrder) {
+                ForEach(BucketSortOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+        } label: {
+            RoundButtonLabel("line.3.horizontal.decrease", isOn: categoryFilter != nil || sortOrder != .name)
+        }
+        .accessibilityLabel("Filter and sort")
+    }
+
+    @ViewBuilder
+    private func nothing(isListEmpty: Bool) -> some View {
+        if !searchText.isEmpty {
+            ContentUnavailableView.search(text: searchText).frame(maxWidth: .infinity, minHeight: 280)
+        } else if isListEmpty {
+            // Nothing at this resort yet
+            BucketEmptyNote(title: "No Restaurants Yet", symbol: "fork.knife",
+                            text: "Add the places you want to try at \(appState.selectedResort.shortName).",
+                            button: "Add Restaurant", isGold: true) { showAddSheet = true }
+        } else {
+            BucketEmptyNote(title: "No Matches", symbol: "line.3.horizontal.decrease.circle",
+                            text: "No restaurants match the current filters.", button: "Clear Filters") {
+                visitedFilter = .all
+                categoryFilter = nil
+                place = nil
+            }
         }
     }
 
     // MARK: - Quick filters
 
     private var quickFilters: some View {
-        // Restaurants have no exact location saved, so "near" is the park you're in
+        // Restaurants have no exact location saved, so "near" is the park you're in. One already
+        // chosen stays after you leave, or there'd be no way to see what's filtering the list.
         let here = PassPark.nearest(to: LocationService.shared.userCoordinate, in: waitTimesVM.parksByGroup[appState.selectedResort] ?? [],
-                                    resort: appState.selectedResort)
+                                    resort: appState.selectedResort)?.name
+        let chosen = place.flatMap { BucketPlace(rawValue: $0) == nil ? $0 : nil }
         return ChipRow {
             ChoiceChip(title: "Not Tried", isSelected: visitedFilter == .notVisited) { visitedFilter = visitedFilter == .notVisited ? .all : .notVisited }
-            if let here {
-                ChoiceChip(title: here.name, symbol: "location.fill", isSelected: place == here.name) { place = place == here.name ? nil : here.name }
+            if let park = chosen ?? here {
+                ChoiceChip(title: BucketPlace.shortName(park), symbol: "location.fill", isSelected: place == park) { place = place == park ? nil : park }
             }
             ChoiceChip(title: "In the Parks", isSelected: place == "park") { place = place == "park" ? nil : "park" }
             ChoiceChip(title: "At Hotels", isSelected: place == "hotel") { place = place == "hotel" ? nil : "hotel" }
             ChoiceChip(title: "Tried", isSelected: visitedFilter == .visited) { visitedFilter = visitedFilter == .visited ? .all : .visited }
         }
-        .padding(.horizontal, Theme.Space.gutter)
     }
 }
 
@@ -177,121 +162,70 @@ private struct BucketRestaurantRow: View {
     let restaurant: BucketRestaurant
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: restaurant.isVisited ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(restaurant.isVisited ? Theme.gain : Color.secondary)
-                .font(.title2)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(restaurant.name)
-                        .font(.headline)
-                    if restaurant.isClosed {
-                        Text("CLOSED")
-                            .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.red.opacity(0.15), in: Capsule())
-                            .foregroundStyle(.red)
-                    }
-                    if !restaurant.countsTowardList {
-                        Text("Not counted")
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.15), in: Capsule())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                HStack(spacing: 6) {
-                    Text(restaurant.park)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("·")
-                        .foregroundStyle(.secondary)
-                    Text(restaurant.category)
-                        .font(.caption)
-                        .foregroundStyle(categoryColor(restaurant.category))
-                }
-                if restaurant.isVisited, let date = restaurant.visitDate {
-                    Text(date, style: .date)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer()
-
-            if restaurant.isVisited, let avg = restaurant.averageRating {
-                StarDisplayView(rating: avg)
-            }
-        }
-        .padding(14)
-        .background(Theme.card.shadow(.drop(color: .black.opacity(0.05), radius: 5, y: 2)),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private func categoryColor(_ category: String) -> Color {
-        switch category {
-        case "Character Dining": return .blue
-        case "Table Service":    return .green
-        default:                 return .gray
-        }
+        let isTried = restaurant.isVisited
+        BucketRow(isDone: isTried, state: isTried ? "Tried" : "Not tried", title: restaurant.name,
+                  detail: BucketText.joined([restaurant.park, restaurant.category, isTried ? restaurant.visitDate.map(BucketText.day) : nil]),
+                  rating: restaurant.averageRating,
+                  warning: restaurant.isClosed ? "Closed for good" : nil,
+                  remark: restaurant.countsTowardList ? nil : "Not counted")
     }
 }
 
 // MARK: - Add Custom Restaurant
 
 private struct AddBucketRestaurantSheet: View {
-    let resort: String
+    let resort: ParkGroup
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
     @State private var saveFailure: SaveFailure?
+    @State private var isAskingToClose = false
     @State private var name = ""
-    @State private var park = ""
+    @State private var place: BucketPlacePick?
+    @State private var typedPlace = ""
     @State private var category = "Table Service"
 
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Restaurant") {
-                    TextField("Name", text: $name)
-                    TextField("Park or location", text: $park)
-                }
-                Section {
-                    Picker("Category", selection: $category) {
-                        ForEach(BucketRestaurantListView.categories, id: \.self) { Text($0) }
-                    }
-                    .pickerStyle(.menu)
-                } header: {
-                    Text("Category")
-                } footer: {
-                    Text("Added to your \(resort) bucket list.")
-                }
-            }
-            .navigationTitle("Add Restaurant")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") { save() }
-                        .fontWeight(.semibold)
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .saveFailureAlert($saveFailure)
+    private var places: [String] {
+        switch resort {
+        case .disney:    return BucketPlace.mainParks(at: resort) + ["Disney Springs"]
+        case .universal: return BucketPlace.mainParks(at: resort) + ["CityWalk"]
+        case .seaworld:  return BucketPlace.mainParks(at: resort)
         }
+    }
+
+    private var hasChanges: Bool { !BucketText.trimmed(name).isEmpty || !BucketText.trimmed(typedPlace).isEmpty }
+
+    var body: some View {
+        SheetPage(title: "Add a Restaurant", subtitle: BucketText.addingTo(resort),
+                  onClose: { if hasChanges { isAskingToClose = true } else { dismiss() } }) {
+            TextField("Name", text: $name).fieldBox()
+            CardTitle("Where is it?")
+            BucketPlaceChips(places: places, pick: $place, typed: $typedPlace)
+            CardTitle("What kind?")
+            WrappingRow {
+                ForEach(BucketRestaurantListView.categories, id: \.self) { kind in
+                    ChoiceChip(title: Self.shortCategory(kind), isSelected: category == kind) { category = kind }
+                }
+            }
+        } footer: {
+            Button("Add to Bucket List", action: save).buttonStyle(.wideGold).disabled(BucketText.trimmed(name).isEmpty)
+        }
+        .askBeforeClosing(hasChanges: hasChanges, isAsking: $isAskingToClose)
+        .saveFailureAlert($saveFailure)
+        .presentationDetents([.fraction(0.8), .large])
+    }
+
+    /// Only the chip is shorter: "Character Dining" is what's saved
+    private static func shortCategory(_ category: String) -> String {
+        category.hasSuffix(" Dining") ? String(category.dropLast(7)) : category
     }
 
     private func save() {
         let restaurant = BucketRestaurant(
-            name: name.trimmingCharacters(in: .whitespaces),
-            park: park.trimmingCharacters(in: .whitespaces),
-            resort: resort,
+            name: BucketText.trimmed(name),
+            park: place?.name(typed: typedPlace) ?? "",
+            resort: resort.rawValue,
             category: category
         )
         do {
@@ -300,5 +234,40 @@ private struct AddBucketRestaurantSheet: View {
         } catch {
             saveFailure = SaveFailure("Your restaurant", error) { save() }
         }
+    }
+}
+
+/// Where something new is: one of the parks, or a place you type
+enum BucketPlacePick: Equatable {
+    case listed(String), typed
+
+    /// The full name to save
+    func name(typed text: String) -> String {
+        switch self {
+        case .listed(let name): return name
+        case .typed:            return BucketPlace.known(text)
+        }
+    }
+}
+
+struct BucketPlaceChips: View {
+    let places: [String]
+    @Binding var pick: BucketPlacePick?
+    @Binding var typed: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            WrappingRow {
+                ForEach(places, id: \.self) { place in
+                    chip(BucketPlace.shortName(place), .listed(place))
+                }
+                chip("Somewhere Else", .typed)
+            }
+            if pick == .typed { TextField("Where is it?", text: $typed).fieldBox() }
+        }
+    }
+
+    private func chip(_ title: String, _ value: BucketPlacePick) -> some View {
+        ChoiceChip(title: title, isSelected: pick == value) { pick = pick == value ? nil : value }
     }
 }

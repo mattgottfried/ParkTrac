@@ -122,7 +122,7 @@ enum DaySummary {
     static func text(date: Date, resort: String, rides: [Ride],
                      planDone: Int, planTotal: Int, spent: Double,
                      currencyCode: String = "USD", people: [String] = []) -> String {
-        var lines = ["🎢 ThrillTrack · \(date.formatted(date: .abbreviated, time: .omitted)) · \(resort)"]
+        var lines = ["ThrillTrack, \(date.formatted(date: .abbreviated, time: .omitted)), \(resort)"]
         if !people.isEmpty {
             lines.append("With \(NameList.format(people, maxShown: 6))")
         }
@@ -135,11 +135,11 @@ enum DaySummary {
             for ride in rides {
                 switch (ride.postedWait, ride.actualWait) {
                 case let (posted?, actual?):
-                    lines.append("• \(ride.name) — posted \(posted) min, waited \(actual)")
+                    lines.append("• \(ride.name), posted \(posted) min, waited \(actual)")
                 case let (posted?, nil):
-                    lines.append("• \(ride.name) — posted \(posted) min")
+                    lines.append("• \(ride.name), posted \(posted) min")
                 case let (nil, actual?):
-                    lines.append("• \(ride.name) — waited \(actual) min")
+                    lines.append("• \(ride.name), waited \(actual) min")
                 case (nil, nil):
                     lines.append("• \(ride.name)")
                 }
