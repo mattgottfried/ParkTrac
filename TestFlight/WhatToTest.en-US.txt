@@ -17,7 +17,7 @@ Please try:
 • Visit a second park the same day. It should add no second ticket.
 • Log lunch and pick the restaurant from the Place list. Was the discount right on your receipt?
 • Undo, right after saving.
-• Savings: do the totals look right for each pass? Tap any total to see what's in it.
+• Savings (new layout): each pass has its own card, "Paid off" or "$ to go". Is the answer right for each of you? Tap a card to see where it came from. Charts are on their own screen.
 • My Trips > Activity: find an old purchase, fix it, and check the totals change.
 • Savings > Passes: check price, tier and expiry for each of you.
 • Scan a receipt from the purchase form.

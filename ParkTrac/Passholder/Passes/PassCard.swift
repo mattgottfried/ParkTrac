@@ -19,8 +19,8 @@ struct PassCard: View {
                 }
             } trailing: {
                 VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-                    Text(Money.headline(summary.totalValue)).figureFont(26, relativeTo: .title).foregroundStyle(.white).monospacedDigit().oneLineFigure()
-                    Text("value").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Text(answer).figureFont(26, relativeTo: .title).foregroundStyle(.white).monospacedDigit().oneLineFigure()
+                    Text(answerLabel).font(.caption).foregroundStyle(.white.opacity(0.75))
                 }
             }
             if let recovered = summary.recovered {
@@ -53,10 +53,18 @@ struct PassCard: View {
         }
     }
 
+    private var answer: String {
+        guard let net = summary.netValue else { return Money.headline(summary.totalValue) }
+        return Money.headline(abs(net))
+    }
+    private var answerLabel: String {
+        guard let net = summary.netValue else { return "gotten back" }
+        return net >= 0 ? "ahead" : "to go"
+    }
+
     private var status: String {
-        let visits = "\(summary.visits) visit\(summary.visits == 1 ? "" : "s")"
-        guard let net = summary.netValue else { return "\(visits) · Add what it cost" }
-        return net >= 0 ? "\(visits) · Paid off, \(Money.headline(net)) ahead" : "\(visits) · \(Money.headline(-net)) to break even"
+        guard let cost = summary.passCost else { return "Add what it cost" }
+        return "\(Money.headline(summary.passValue)) back of \(Money.headline(cost))"
     }
 
     private var renewal: String { PassRenewal.text(expiry: pass.expiry) }

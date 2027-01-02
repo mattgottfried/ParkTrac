@@ -5,6 +5,9 @@ import SwiftUI
 enum AppRoute: Hashable {
     // Money
     case valueLines(SavingsQuery, ValuePart)
+    /// What one pass, or everyone's, got back and from what
+    case savingsBreakdown(SavingsQuery, title: String)
+    case savingsCharts(SavingsQuery, title: String)
     case passes
     case pass(ParkGroup, holder: String)
     case closedPass(id: String)
@@ -37,6 +40,8 @@ struct AppRouteView: View {
     var body: some View {
         switch route {
         case .valueLines(let query, let part): ValueLinesView(query: query, part: part)
+        case .savingsBreakdown(let query, let title): SavingsBreakdownView(query: query, title: title)
+        case .savingsCharts(let query, let title):    SavingsChartsView(query: query, title: title)
         case .passes:                          PassWalletView()
         case .pass(let resort, let holder):    PassDetailView(resort: resort, holder: holder)
         case .closedPass(let id):              ClosedPassView(passId: id)

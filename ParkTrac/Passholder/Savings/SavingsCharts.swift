@@ -42,7 +42,7 @@ struct CumulativeChart: View {
         // Flat until the next thing was logged, so draw steps and carry on to today
         let last = points.last?.total ?? 0
         let drawn = points + [CumulativePoint(day: max(Calendar.current.startOfDay(for: .now), points.last?.day ?? .now), total: last)]
-        ChartCard(title: "Value Over Time", readout: readout) {
+        ChartCard(title: "Gotten Back Over Time", readout: readout) {
             Chart {
                 ForEach(Array(drawn.enumerated()), id: \.offset) { _, point in
                     AreaMark(x: .value("Date", point.day), y: .value("Value", point.total.plot))
@@ -67,7 +67,7 @@ struct CumulativeChart: View {
             }
             .chartXSelection(value: $selected)
             .chartYAxis { AxisMarks(format: moneyAxis) }
-            .accessibilityLabel("Value over time")
+            .accessibilityLabel("Gotten back over time")
             .accessibilityValue(summaryText)
         } rows: {
             ForEach(points.suffix(12).reversed()) { point in
@@ -101,7 +101,7 @@ struct MonthlyChart: View {
     }
 
     var body: some View {
-        ChartCard(title: measure == .value ? "Value by Month" : "Visits by Month", readout: readout) {
+        ChartCard(title: measure == .value ? "Gotten Back by Month" : "Visits by Month", readout: readout) {
             Chart(months) { point in
                 BarMark(x: .value("Month", point.month, unit: .month), y: .value("Amount", amount(point)), width: .ratio(0.6))
                     .cornerRadius(4)
@@ -113,7 +113,7 @@ struct MonthlyChart: View {
                 else { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine(); AxisValueLabel(format: FloatingPointFormatStyle<Double>().precision(.fractionLength(0))) } }
             }
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { AxisValueLabel(format: .dateTime.month(.narrow)) } }
-            .accessibilityLabel(measure == .value ? "Value by month" : "Visits by month")
+            .accessibilityLabel(measure == .value ? "Gotten back by month" : "Visits by month")
             .accessibilityValue(readout)
         } rows: {
             ForEach(months.reversed()) { point in

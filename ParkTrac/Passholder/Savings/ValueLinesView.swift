@@ -81,9 +81,8 @@ struct HowValuesWorkView: View {
             Section {
                 definition("Confirmed Discounts", "Money taken off something you bought, that you checked against the receipt.", "checkmark.seal.fill")
                 definition("Estimated Benefits", "What admission and parking would have cost, and discounts suggested for the place you picked. Real value, but not money off a receipt.", "questionmark.circle")
-                definition("Total Pass Value", "Confirmed discounts plus estimated benefits.", "sum")
-                definition("Net Pass Value", "Total pass value minus what the passes cost.", "plus.forwardslash.minus")
-                definition("Cost Recovered", "Total pass value as a share of what the passes cost.", "chart.bar.fill")
+                definition("Gotten Back", "Confirmed discounts plus estimated benefits.", "sum")
+                definition("To Go or Ahead", "What you paid for the pass, set against what you've gotten back.", "plus.forwardslash.minus")
             }
             Section("What Isn't Counted Twice") {
                 Text("A second park at the same resort on the same day adds no second ticket unless you say it should.")

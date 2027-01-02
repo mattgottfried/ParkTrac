@@ -139,6 +139,7 @@ final class PassholderFlowTests: XCTestCase {
         driver.openTab("Savings")
         XCTAssertTrue(driver.find("savingsPeriod").waitForExistence(timeout: 10))
         driver.tap(id: "savingsHero")
+        driver.tap(id: "allValueLines")
         driver.expectText(containing: "EPCOT")
     }
 

@@ -1,42 +1,38 @@
 import SwiftUI
 
-/// The headline: what the pass has been worth, how much of its price has come back, and what's
-/// left. Used on Home, Savings and each pass, so the same numbers always look the same.
+/// The answer to "have I gotten enough back for what I paid?": paid off or how much is left, over
+/// what was paid and what came back. Used on Savings and on each pass, so they always agree.
 struct SavingsHero: View {
     let eyebrow: String
     let summary: SavingsSummary
     /// Shown under the figure when no pass price applies (a day, a trip)
-    var plainCaption = "in pass value"
-
-    @Environment(\.dynamicTypeSize) private var typeSize
+    var plainCaption = "gotten back"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(eyebrow.uppercased()).font(.caption.weight(.heavy)).tracking(1.5).foregroundStyle(Theme.gold)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(eyebrow).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.gold)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(Money.headline(summary.totalValue))
-                    .figureFont(46, relativeTo: .largeTitle)
-                    .foregroundStyle(.white)
+                Text(answer)
+                    .figureFont(42, relativeTo: .largeTitle)
+                    .foregroundStyle(summary.hasPaidOff ? Theme.gain : .white)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
                 Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.78))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            if let recovered = summary.recovered {
-                VStack(alignment: .leading, spacing: 8) {
-                    RecoveryBar(recovered: recovered, track: .white.opacity(0.16), fill: Theme.gold, height: 10)
-                    Label(status(recovered), systemImage: summary.hasPaidOff ? "checkmark.seal.fill" : "flag.checkered")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(summary.hasPaidOff ? Theme.gain : .white)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let cost = summary.passCost, let recovered = summary.recovered {
+                RecoveryBar(recovered: recovered, track: .white.opacity(0.16), fill: Theme.gold, height: 10)
+                SideBySide(alignment: .top) {
+                    figure(Money.headline(summary.passValue), "Gotten back", .leading)
+                } trailing: {
+                    figure(Money.headline(cost), "You paid", .trailing)
                 }
             }
-
-            pills
         }
         // Its own height, always: offered less, the figures shrink and leave a gap under the card
         .fixedSize(horizontal: false, vertical: true)
@@ -48,43 +44,26 @@ struct SavingsHero: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var answer: String {
+        guard let net = summary.netValue else { return Money.headline(summary.totalValue) }
+        return net >= 0 ? "Paid off" : "\(Money.headline(-net)) to go"
+    }
+
     private var caption: String {
-        guard let cost = summary.passCost else { return plainCaption }
-        if summary.valueWithoutPass != 0 { return "in value, \(Money.headline(summary.valueWithoutPass)) of it without a pass" }
-        return "in value from \(Money.headline(cost)) in passes"
-    }
-
-    private func status(_ recovered: Double) -> String {
-        let net = summary.netValue ?? 0
+        guard let net = summary.netValue else { return plainCaption }
         if net >= 0 {
-            let when = summary.breakEvenDate.map { " on \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? ""
-            return "Paid for itself\(when). \(Money.headline(net)) ahead"
+            let when = summary.breakEvenDate.map { ", broke even \($0.formatted(.dateTime.month(.abbreviated).day().year()))" } ?? ""
+            return net == 0 ? "You've gotten back exactly what you paid" : "\(Money.headline(net)) ahead\(when)"
         }
-        var text = "\(Money.percent(recovered)) back, \(Money.headline(-net)) to go"
-        if let visits = summary.visitsToBreakEven { text += ", about \(visits) more visit\(visits == 1 ? "" : "s")" }
-        return text
+        guard let visits = summary.visitsToBreakEven else { return "Until it pays for itself" }
+        return "About \(visits) more visit\(visits == 1 ? "" : "s") to break even"
     }
 
-    private var pills: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            if let net = summary.netValue { pill(Money.signedHeadline(net), "Net") }
-            pill("\(summary.visits)", summary.visits == 1 ? "Visit" : "Visits")
-            if let perVisit = summary.costPerVisit { pill(Money.text(perVisit), "Cost per Visit") }
-            else if let average = summary.averagePerVisit { pill(Money.text(average), "Value per Visit") }
+    private func figure(_ value: String, _ label: String, _ alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 1) {
+            Text(value).figureFont(20).foregroundStyle(.white).monospacedDigit().oneLineFigure().contentTransition(.numericText())
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.75))
         }
-    }
-
-    private func pill(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).figureFont(17).foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

@@ -159,8 +159,8 @@ private struct PassYearCard: View {
     }
 
     private var money: String {
-        guard let net = recap.summary.netValue else { return "in pass value" }
-        return net >= 0 ? "in pass value, \(Money.headline(net)) more than it cost" : "in pass value, \(Money.headline(-net)) to go"
+        guard let net = recap.summary.netValue else { return "gotten back" }
+        return net >= 0 ? "gotten back, \(Money.headline(net)) more than it cost" : "gotten back, \(Money.headline(-net)) to go"
     }
 
     private func figure(_ value: String, _ label: String) -> some View {

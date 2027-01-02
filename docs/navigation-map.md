@@ -43,7 +43,7 @@ a sidebar (iPadOS 18 and later).
 | Spending, trip budget, quick snacks | Stats → Spending | Savings → Spending & Budget; Stats |
 | Pass Savings | Stats, Settings, Spending | **Savings** and Savings → Passes |
 | Pass price, tier, expiry, renewing, upgrading, per-person passes | Settings → Annual Passes, Pass Savings | Savings → Passes → a pass; Settings → Annual Passes still works |
-| "Should I upgrade?", pass cost trend, best pass year | Pass Savings | Savings → Passes → a pass; Savings → Pass Years Compared |
+| "Should I upgrade?", pass cost trend, best pass year | Pass Savings | Savings → Passes → a pass; Savings → Charts → Pass Years Compared |
 | Logging a visit | Pass Savings → + | Log, Home, or hold down the app icon → Log a Visit |
 | Logging a purchase | Spending → + | Log, Home, or `thrilltrack://log/dining` |
 | Epic Universe reservations | Settings → Annual Passes | the same; Savings → Passes; My Trips |
@@ -57,7 +57,8 @@ a sidebar (iPadOS 18 and later).
 | Feature | Where |
 |---|---|
 | Activity: everything you've logged, with filters, search, edit, duplicate, delete and undo | My Trips → Activity; Home → See All |
-| What a total is made of | tap any total on Savings or Home |
+| What a total is made of | Savings → a pass card, or Where It Came From → any amount |
+| Savings charts | Savings → Charts |
 | Milestones, pass year recap | Savings |
 | How values are worked out, how tickets are valued | Savings → Passes → How It Works |
 | Customize Home, Appearance | Profile → Look |

@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// The Savings tab: what your passes have been worth, and every record behind it.
+/// The Savings tab: for each pass, whether you've gotten back what you paid. What that's made of
+/// and the charts are on their own screens.
 struct SavingsView: View {
     @Environment(AppState.self) private var appState
     private let store = SavingsStore.shared
 
     @State private var filters = SavingsSelection()
-    @State private var figures = SavingsFigures()
+    @State private var answers: [PassAnswer] = []
+    /// For a day, a trip or custom dates, and for entries with no pass
+    @State private var total = SavingsSummary()
     @State private var showsDates = false
 
     /// Always the resort you're in; the period and person are picked here
@@ -46,7 +49,8 @@ struct SavingsView: View {
             }
             .appDestinations()
             .onChange(of: Inputs(book: store.book, query: query), initial: true) { _, new in
-                figures = SavingsFigures(book: new.book, query: new.query)
+                answers = PassAnswer.all(book: new.book, query: new.query)
+                total = new.book.summary(new.query)
             }
         }
         .sheet(isPresented: $showsDates) { CustomDatesSheet(selection: $filters) }
@@ -55,50 +59,48 @@ struct SavingsView: View {
 
     @ViewBuilder
     private func content(_ query: SavingsQuery) -> some View {
-        let summary = figures.summary
         let here = store.book.only(appState.selectedResort)
         if !store.isLoaded {
             ThinkingOrb(size: 44).padding(.top, 60)
         } else if here.passes.isEmpty && here.visits.isEmpty && here.purchases.isEmpty {
             SavingsEmptyState(resort: appState.selectedResort)
         } else {
-            NavigationLink(value: AppRoute.valueLines(query, .total)) {
-                SavingsHero(eyebrow: eyebrow, summary: summary)
+            if answers.isEmpty {
+                card(eyebrow: "\(appState.selectedResort.shortName) · \(periodName)", summary: total, query: query)
+                    .accessibilityIdentifier("savingsHero")
+            } else {
+                ForEach(answers) { answer in
+                    card(eyebrow: eyebrow(answer), summary: answer.summary, query: answer.query)
+                        .accessibilityIdentifier(answer.id == answers.first?.id ? "savingsHero" : "savingsHero-\(answer.holder)")
+                    MissingPriceCard(passes: answer.summary.passesMissingPrice)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Shows every entry in this total")
-            .accessibilityIdentifier("savingsHero")
-
-            MissingPriceCard(passes: summary.passesMissingPrice)
             if here.passes.isEmpty { addPassCard }
-
-            breakdown(summary, query)
-            insights(summary)
-
-            if figures.cumulative.count >= 2 { CumulativeChart(points: figures.cumulative, passCost: summary.valueWithoutPass == 0 ? summary.passCost : nil) }
-            if figures.months.count >= 2 {
-                MonthlyChart(months: figures.months, measure: .value)
-                MonthlyChart(months: figures.months, measure: .visits)
-            }
-            let categories = SavingsCategory.allCases.compactMap { c -> AmountBars.Row? in
-                guard let amount = summary.byCategory[c], amount != 0 else { return nil }
-                return AmountBars.Row(name: c.rawValue, amount: amount, route: .valueLines(query, .category(c)))
-            }
-            if categories.count >= 2 { AmountBars(title: "By Category", rows: categories) }
-            if figures.years.count >= 2 {
-                PassYearBars(years: figures.years, showsHolder: Set(figures.years.map(\.pass.holder)).count > 1)
-            }
             links(query)
         }
     }
 
-    private var eyebrow: String {
-        let who = selection.holder.map(store.name) ?? (store.people.count > 1 ? "Household" : nil)
-        var period = selection.period.rawValue
-        if selection.period == .custom {
-            period = "\(selection.customStart.formatted(date: .abbreviated, time: .omitted)) – \(selection.customEnd.formatted(date: .abbreviated, time: .omitted))"
+    private func card(eyebrow: String, summary: SavingsSummary, query: SavingsQuery) -> some View {
+        NavigationLink(value: AppRoute.savingsBreakdown(query, title: eyebrow)) {
+            SavingsHero(eyebrow: eyebrow, summary: summary)
         }
-        return [who, appState.selectedResort.shortName, period].compactMap { $0 }.joined(separator: " · ")
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows where it came from")
+    }
+
+    private func eyebrow(_ answer: PassAnswer) -> String {
+        var parts = [store.name(for: answer.holder), "\(appState.selectedResort.shortName) \(answer.tierName)".trimmingCharacters(in: .whitespaces)]
+        switch answer.query.scope {
+        case .lifetime: parts.append("Lifetime")
+        case .pastYears: if let end = answer.summary.passes.first?.end { parts.append("Ended \(end.formatted(.dateTime.month(.abbreviated).year()))") }
+        default: break
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var periodName: String {
+        guard selection.period == .custom else { return selection.period.rawValue }
+        return "\(selection.customStart.formatted(date: .abbreviated, time: .omitted)) – \(selection.customEnd.formatted(date: .abbreviated, time: .omitted))"
     }
 
     private var addPassCard: some View {
@@ -106,87 +108,18 @@ struct SavingsView: View {
                        symbol: "wallet.pass.fill", action: (label: "Add Pass", run: { DeepLinkRouter.shared.savingsPath.append(.passes) }))
     }
 
-    // MARK: Breakdown
-
-    private func breakdown(_ summary: SavingsSummary, _ query: SavingsQuery) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(title: "What It's Made Of") {
-                NavigationLink("How It Works", value: AppRoute.howItWorks)
-            }
-            part(.confirmed, summary.confirmedDiscounts, "On your receipts", query, isConfirmed: true)
-            if selection.includeAdmission { part(.admission, summary.estimatedAdmission, "Tickets you didn't have to buy", query) }
-            part(.parking, summary.estimatedParking, "Parking your pass covered", query)
-            if summary.estimatedDiscounts != 0 { part(.estimatedDiscounts, summary.estimatedDiscounts, "From your pass's usual rate", query) }
-            Divider()
-            FigureRow(title: "Total Pass Value", value: Money.text(summary.totalValue), isStrong: true)
-            if let cost = summary.passCost, let net = summary.netValue {
-                if summary.valueWithoutPass != 0 {
-                    FigureRow(title: "Without a Pass", value: Money.text(-summary.valueWithoutPass), detail: "No pass here to set it against")
-                }
-                FigureRow(title: summary.passes.count == 1 ? "Pass Cost" : "Cost of \(summary.passes.count) Passes", value: Money.text(-cost))
-                FigureRow(title: "Net Pass Value", value: Money.signed(net), detail: net >= 0 ? "Your pass has paid for itself" : "Not paid back yet",
-                          valueColor: net >= 0 ? Theme.gain : .primary, isStrong: true)
-            } else if summary.passes.isEmpty, selection.period != .passYear, selection.period != .lifetime {
-                Text("Pass prices aren't taken off for \(selection.period == .pastYears ? "past years with no pass" : "part of a year").")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .cardStyle()
-    }
-
-    private func part(_ part: ValuePart, _ amount: Decimal, _ detail: String, _ query: SavingsQuery, isConfirmed: Bool = false) -> some View {
-        NavigationLink(value: AppRoute.valueLines(query, part)) {
-            HStack {
-                SideBySide {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(part.title).font(.subheadline)
-                        Text(detail).font(.caption).foregroundStyle(.secondary)
-                        CertaintyLabel(isConfirmed: isConfirmed)
-                    }
-                } trailing: {
-                    Text(Money.text(amount)).figureFont(17, weight: .semibold).monospacedDigit().oneLineFigure()
-                }
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    // MARK: Insights
-
-    @ViewBuilder
-    private func insights(_ summary: SavingsSummary) -> some View {
-        let days = summary.nextExpiry.flatMap { Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: $0).day }
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle("At a Glance")
-            FigureRow(title: "Visits", value: "\(summary.visits)", detail: "Two parks in a day is one visit")
-            if let value = summary.averagePerVisit { FigureRow(title: "Average Value per Visit", value: Money.text(value)) }
-            if let value = summary.costPerVisit { FigureRow(title: "Cost per Visit", value: Money.text(value), detail: "Pass price ÷ visits") }
-            if let date = summary.breakEvenDate {
-                FigureRow(title: "Paid for Itself", value: date.formatted(date: .abbreviated, time: .omitted))
-            } else if let visits = summary.visitsToBreakEven {
-                FigureRow(title: "To Break Even", value: "\(visits) visit\(visits == 1 ? "" : "s")", detail: "At your average so far")
-            }
-            if let projected = summary.projectedAnnual {
-                FigureRow(title: "On Pace For", value: Money.headline(projected), detail: "Over a full year, if you keep this up")
-            } else if selection.period == .passYear, !summary.passes.isEmpty {
-                Text("A yearly projection shows after \(SavingsBook.minimumProjectionVisits) visits over \(SavingsBook.minimumProjectionDays) days.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let days { FigureRow(title: "Until Renewal", value: days == 0 ? "Today" : "\(days) day\(days == 1 ? "" : "s")") }
-            FigureRow(title: "Spent", value: Money.text(summary.spent), detail: "Everything you've logged buying, after discounts")
-        }
-        .cardStyle()
-    }
-
     // MARK: Links
 
     private func links(_ query: SavingsQuery) -> some View {
         VStack(spacing: 0) {
+            link("Where It Came From", "Tickets, parking and discounts", "list.bullet.rectangle.fill",
+                 .savingsBreakdown(query, title: "\(appState.selectedResort.shortName) · \(periodName)"))
+                .accessibilityIdentifier("openBreakdown")
+            Divider().padding(.leading, 52)
+            link("Charts", "Over time, by month and by pass year", "chart.bar.fill",
+                 .savingsCharts(query, title: "\(appState.selectedResort.shortName) · \(periodName)"))
+                .accessibilityIdentifier("openSavingsCharts")
+            Divider().padding(.leading, 52)
             link("All Activity", "Every visit, purchase and ride", "clock.arrow.circlepath", .activity(ActivityFilter(
                 resorts: query.resorts ?? [], holders: query.holders ?? [])))
             Divider().padding(.leading, 52)
@@ -258,16 +191,9 @@ private struct SavingsFilters: View {
         VStack(alignment: .leading, spacing: 8) {
             ChipRow {
                 periodMenu
-                if store.people.count > 1 {
-                    ChoiceChip(title: "Household", symbol: "person.2.fill", isSelected: selection.holder == nil) { selection.holder = nil }
-                    ForEach(store.people) { person in
-                        ChoiceChip(title: person.name, symbol: "person.fill", isSelected: selection.holder == person.key) { selection.holder = person.key }
-                    }
-                }
             }
         }
         .padding(.top, 4)
-        .onChange(of: selection.holder) { _, _ in selection.pastPassId = nil }
     }
 
     private var periodMenu: some View {

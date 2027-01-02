@@ -5,7 +5,7 @@ extension SavingsMilestone {
         switch kind {
         case .firstVisit:           return "First visit logged"
         case .visits(let count):    return "\(count) visits"
-        case .saved(let amount):    return "\(Money.headline(Decimal(amount))) in pass value"
+        case .saved(let amount):    return "\(Money.headline(Decimal(amount))) gotten back"
         case .breakEven(let pass):  return "\(pass) paid for itself"
         case .anniversary(let n):   return n == 1 ? "One year as a passholder" : "\(n) years as a passholder"
         }
@@ -39,7 +39,7 @@ struct MilestonesView: View {
                     progress("\(nextVisits) visits", "ticket.fill", "\(lifetime.visits) so far", Double(lifetime.visits) / Double(nextVisits))
                 }
                 if let nextSaved {
-                    progress("\(Money.headline(Decimal(nextSaved))) in pass value", "dollarsign.circle.fill", "\(Money.headline(lifetime.totalValue)) so far",
+                    progress("\(Money.headline(Decimal(nextSaved))) gotten back", "dollarsign.circle.fill", "\(Money.headline(lifetime.totalValue)) so far",
                              Money.double(lifetime.totalValue) / Double(nextSaved))
                 }
                 if nextVisits == nil, nextSaved == nil { Text("You've passed every one.") }

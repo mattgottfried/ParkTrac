@@ -64,7 +64,7 @@ Every push to `claude/vigilant-lamport-6DitA` triggers an Xcode Cloud archive + 
 1. **Map** — `ParkMapView` — the app opens here: full-screen MapKit map with live waits, and the ride list (`RideListPanel`), whose header always shows the focused park's hours. No savings on the map: the user doesn't want that to be the first thing seen
 2. **Bucket List** — `BucketListView` — restaurants, hotels, characters
 3. **Log** — not a screen: choosing it opens Quick Log (`LogCenter.request`) over the tab you were on
-4. **Savings** — `SavingsView` — what the passes saved, what they cost, charts, and a way into passes, spending and activity
+4. **Savings** — `SavingsView` — one card per pass (`PassAnswer`, drawn by `SavingsHero`) answering "have I gotten back what I paid?": paid off, or $ to go. Don't lead with total value: the user asked for this. What it's made of is `SavingsBreakdownView` and the charts are `SavingsChartsView` (`SavingsDetails.swift`), each one tap away
 5. **My Trips** — `TripsView` — My Day, Trip Planner, dining, visit history, Stats, recaps, and the cards that were on Home (`TripCards`; reordered or hidden with `HomeLayout`/`HomeSection`, whose names are saved)
 
 **Each resort is its own area** (the user's wish: resorts must not blend together). `ResortBar` (`Passholder/Resort/`) above every tab picks Disney, Universal or SeaWorld, and every list, total, picker and search shows only `appState.selectedResort`. Don't add a resort filter, an "All Resorts" choice or a card about another resort. Change resort with `DeepLinkRouter.shared.enter(_:appState:)`, which also closes screens opened for the old one. Heroes take the resort's colors from `\.heroPalette`. Only badges still count all three resorts.

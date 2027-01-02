@@ -8,7 +8,7 @@ enum ValuePart: Hashable {
 
     var title: String {
         switch self {
-        case .total:              return "Total Pass Value"
+        case .total:              return "Gotten Back"
         case .confirmed:          return "Confirmed Discounts"
         case .admission:          return "Estimated Admission"
         case .parking:            return "Estimated Parking"
@@ -74,7 +74,40 @@ struct SavingsSelection: Equatable {
     }
 }
 
-/// Everything the Savings screen draws, worked out together when the records or the filters
+/// One pass's answer on the Savings screen: whether it has paid for itself.
+struct PassAnswer: Equatable, Identifiable {
+    let id: String
+    let holder: String
+    let tierName: String
+    /// Everything this answer counts
+    let query: SavingsQuery
+    let summary: SavingsSummary
+
+    /// One per pass, since each is bought on its own. Lifetime adds up every pass a person has
+    /// held. Empty for a day, a trip or custom dates, where a whole pass price doesn't apply.
+    static func all(book: SavingsBook, query: SavingsQuery, now: Date = .now) -> [PassAnswer] {
+        func answer(_ pass: LedgerPass, _ scope: SavingsScope, tier: String, id: String) -> PassAnswer {
+            let one = SavingsQuery(resorts: [pass.resort], holders: [pass.holder], scope: scope, includeAdmission: query.includeAdmission)
+            return PassAnswer(id: id, holder: pass.holder, tierName: tier, query: one, summary: book.summary(one, now: now))
+        }
+        switch query.scope {
+        case .today, .range:
+            return []
+        case .passYear:
+            return book.currentPasses(query).map { answer($0, .passYear, tier: $0.tierName, id: $0.id) }
+        case .pastYears(let id):
+            return book.closedPasses(query).filter { id == nil || $0.id == id }
+                .map { answer($0, .pastYears(passId: $0.id), tier: $0.tierName, id: $0.id) }
+        case .lifetime:
+            var seen = Set<String>()
+            return (book.currentPasses(query) + book.closedPasses(query))
+                .filter { seen.insert("\($0.resort)|\($0.holder)").inserted }
+                .map { answer($0, .lifetime, tier: "", id: "lifetime|\($0.resort)|\($0.holder)") }
+        }
+    }
+}
+
+/// Everything the charts screen draws, worked out together when the records or the filters
 /// change rather than on every redraw.
 struct SavingsFigures: Equatable {
     var summary = SavingsSummary()
