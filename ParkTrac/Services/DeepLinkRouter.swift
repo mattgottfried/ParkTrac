@@ -9,7 +9,7 @@ import UserNotifications
 ///
 /// URL forms: `thrilltrack://waittimes`, `thrilltrack://ride/<rideId>`,
 /// `thrilltrack://timer`, `thrilltrack://plan`, `thrilltrack://dining`, `thrilltrack://settings`,
-/// `thrilltrack://bucketlist`, `thrilltrack://parking`, `thrilltrack://planner`,
+/// `thrilltrack://bucketlist`, `thrilltrack://meal/<MealReminder key>`, `thrilltrack://parking`, `thrilltrack://planner`,
 /// `thrilltrack://home`, `thrilltrack://savings`, `thrilltrack://passes`, `thrilltrack://activity`,
 /// `thrilltrack://log`, `thrilltrack://log/<LogAction>` (`visit`, `dining`, `parking`, …),
 /// `thrilltrack://tools`, `thrilltrack://tools/<PocketTool>` (e.g. `tools/calendar`)
@@ -22,6 +22,8 @@ enum DeepLink: Equatable {
     case dining
     case settings
     case bucketList
+    /// The Bucket List, asking about one meal (`MealReminder.Ask.id`), in that restaurant's resort
+    case rateMeal(key: String)
     /// Save / find the car (sheet over whatever tab is showing)
     case parking
     /// Smart Planner (My Day), optionally with `DeepLinkRouter.plannerRequest` from Siri
@@ -51,6 +53,7 @@ enum DeepLink: Equatable {
         case "dining":    self = .dining
         case "settings":  self = .settings
         case "bucketlist": self = .bucketList
+        case "meal":      self = parts.first.map { .rateMeal(key: $0) } ?? .bucketList
         case "parking":   self = .parking
         case "planner":   self = .planner
         case "home":      self = .home
@@ -74,6 +77,9 @@ enum DeepLink: Equatable {
         case .dining:          return URL(string: "\(Self.scheme)://dining")!
         case .settings:        return URL(string: "\(Self.scheme)://settings")!
         case .bucketList:      return URL(string: "\(Self.scheme)://bucketlist")!
+        case .rateMeal(let key):
+            let safe = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            return URL(string: "\(Self.scheme)://meal/\(safe)")!
         case .parking:         return URL(string: "\(Self.scheme)://parking")!
         case .planner:         return URL(string: "\(Self.scheme)://planner")!
         case .home:            return URL(string: "\(Self.scheme)://home")!
@@ -115,6 +121,8 @@ final class DeepLinkRouter {
     var showSmartPlanner = false
     /// "Plan my day…" text from Siri, handed to the Smart Planner once
     var plannerRequest: String?
+    /// The meal the Bucket List should ask about once it's loaded
+    var rateMeal: String?
     /// Bumped when the Wait Times tab is tapped while already selected.
     var waitTimesReselectCount = 0
 

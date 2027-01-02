@@ -61,7 +61,7 @@ Every push to `claude/vigilant-lamport-6DitA` triggers an Xcode Cloud archive + 
 - When merging via the GitHub API, pass `commit_title: "Merge pull request #N … [ci skip]"`.
 
 ### Five tabs (`ContentView.swift`)
-1. **Map** — `ParkMapView` — the app opens here: a full-screen map with live waits, one swipeable ride card, and a bar that always shows the focused park's name and hours. See "Wait time screens". No savings on the map: the user doesn't want that to be the first thing seen
+1. **Map** — `ParkMapView` — the app opens here: a full-screen map with live waits, a card for the ride whose pin you tap, and a bar that always shows the focused park's name and hours. See "Wait time screens". No savings on the map: the user doesn't want that to be the first thing seen
 2. **Bucket List** — `BucketListView` — restaurants, hotels, characters
 3. **Log** — not a screen: choosing it opens Quick Log (`LogCenter.request`) over the tab you were on
 4. **Savings** — `SavingsView` — a ring per pass side by side (`PassAnswer`, `PassRings`), and the tapped one's receipt (`SavingsReceipt`): what was paid, less tickets, parking and discounts, down to what's left. It answers "have I gotten back what I paid?". Don't lead with total value: the user asked for this. Cost per visit, pace and the household total are `SavingsBreakdownView` and the charts are `SavingsChartsView` (`SavingsDetails.swift`), each one tap away
@@ -112,20 +112,24 @@ The Dec 2026 speed work fixed these causes of stutter, found by reading the code
 
 ### Wait time screens (`Passholder/Waits/`, redesigned Jan 2027)
 
-The user picked this design from mockups: navy and gold, full-screen map, one ride card, no time slider. Show a mockup before changing how it looks.
+The user picked this design from mockups: navy and gold, full-screen map, no ride shown until you tap its pin (they dropped the "Best right now" card), no time slider. Show a mockup before changing how it looks.
 
-- **Map** (`ParkMapView`): `MapTop` (resorts, profile, notices most urgent first, credits), `MapControls` (All rides · what pins show · my location · More → `MapMenu`), `RideDeck` (cards, best first), `ParkBar` (park and hours; tap for `ParkList`). `MapScreenState` (`@Observable`) is what they share; `ParkMapView` shows the sheets (`MapSheets.swift`).
+- **Map** (`ParkMapView`): `MapTop` (resorts, profile, notices most urgent first, credits), `MapControls` (All rides · what pins show · my location · More → `MapMenu`), `RideDeck` (a slim "Tap a ride" bar, or the tapped ride's card), `ParkBar` (park and hours; tap for `ParkList`). `MapScreenState` (`@Observable`) is what they share; `ParkMapView` shows the sheets (`MapSheets.swift`). Swiping up on anything at the bottom opens All rides (`SwipeUpForRides`); tapping the bar or the pill does too. **Pins are all one size**: the tapped ride's only turns gold (the user's choice).
 - **One source for every ride**: `RideBoardFeed` (invisible, the only place that gathers queries, hours, usual waits and alerts) fills `RideBoard` with `RideBrief`s. Cards, pins, list and ride page read those plain values. Don't look rides up in views.
 - **What to do about a ride** is `RideAdvice` (pure): go now, wait until an hour that's much shorter, down, closing. Every screen speaks from it, so they never disagree. `RideMainButton` turns it into one button: I'm in Line → I'm On, or Tell Me at N min. For a ride that's better later, the page and the long-press menu still offer the line timer (`RideActions.offersLineAnyway`).
-- **Order** is `RideOrder` (pure). "Best right now" must be within a 10-minute walk (the user's choice) unless nothing is.
+- **Order** is `RideOrder` (pure). All rides' "Best now" starts with rides within a 10-minute walk (the user's choice) unless nothing is.
 - **All rides** (`RideListPage`): Best now / Shortest / Nearest on the page, longest and A–Z plus filters in its menu. It is navy by day too, so `NavyPage` tells the system it's dark for a white clock and keeps the day colors for the map. A sheet opened from there would stay dark, so give each sheet on these screens `.likeTheMap(palette)`.
 - **Ride page** (`RidePage`): `WaitCurve` (slide to read any hour), the one main button, Log Ride / My Day / Return, Lightning Lane, facts. Opens over the map with that ride's pin in gold.
 
 ### Drawn park maps (`Passholder/Map/`, `tools/park-art/`)
 
-- Each park is a vector drawing, day and night, packed in `Map/Illustrated/*.parkart` and drawn by an `MKOverlayRenderer` (`ParkArt.swift`), with a plainer backdrop per resort. `ParkArtLabels.swift` places land names, landmarks and restrooms as annotations: when the map turns they move with it and stay upright, and a name that would be cut off or covered by a pin moves or hides. Satellite hides the drawing.
+- Each park is a vector drawing, day and night, packed in `Map/Illustrated/*.parkart` and drawn by an `MKOverlayRenderer` (`ParkArt.swift`), with a plainer backdrop per resort. `ParkArtLabels.swift` places land names, landmarks and restrooms as annotations: when the map turns they move with it and stay upright, and a name that would be cut off or covered by a pin moves or hides. Landmark icons stop growing at whole-park size and disappear closer in (`ParkLandmarks`), because they got in the way; a whole-resort backdrop's keep showing, since SeaWorld's parks fill the screen at 3 or 4 times that size. Satellite hides the drawing.
 - **"© OpenStreetMap contributors" must show wherever the drawing does** (`MapTop`): the shapes are theirs. Landmarks are our own; no logos or characters.
 - **Land names are the parks' official ones** (the user's choice), in `tools/park-art/parks.py`. When a land opens, closes or is renamed, edit that file and redraw (`tools/park-art/README.md`); `ParkArtTests.testOfficialLandNames` must match.
+
+### Meal reminders (`Passholder/BucketList/`)
+
+"Did you eat here?" on the Bucket List and a phone notification, after a reservation or a logged food purchase at a restaurant that isn't ticked off. `MealReminder` is the rules (pure: matching names, one question per meal, when to notify, words); `MealReminders` keeps the "no" answers in iCloud KVS and sets local notifications (`ate-…`) when the app opens or is left; `MealReminderCard.swift` has the card and `RateMealSheet`. A name that fits two restaurants isn't asked about, and stands never are. The card asks once per restaurant (`asks`); notifications cover every meal (`everyMeal`), so a later booking doesn't cancel tonight's. Anything that saves a reservation or purchase with the app closed must `await MealReminders.shared.update(context:)`. `thrilltrack://meal/<key>` opens the right resort and the sheet. Settings toggle `mealReminders` is for the notification only. Nothing was added to the saved models.
 
 ### Persistence (`PersistenceController.swift`)
 

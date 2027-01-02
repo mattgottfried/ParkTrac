@@ -63,8 +63,6 @@ final class RideBoard {
         var all: [RideBrief] = []
         /// What's running where you're looking, best first
         var deck: [RideBrief] = []
-        /// The one that earns "Best right now"
-        var bestId: String?
     }
 
     private(set) var contents = Contents()
@@ -135,6 +133,6 @@ struct RideBoardFeed: View {
             guard focus == nil || ride.ride.parkId == focus, !screen.mustDoOnly || ride.isMustDo else { return false }
             return ride.advice.call != .closed && ride.advice.call != .noSignal
         }, by: .best)
-        return .init(all: all, deck: deck, bestId: RideOrder.bestId(deck))
+        return .init(all: all, deck: deck)
     }
 }

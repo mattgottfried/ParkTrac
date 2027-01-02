@@ -14,6 +14,7 @@ struct SettingsView: View {
     @Query private var allBucketRestaurants: [BucketRestaurant]
     @Query private var allHotelStays: [HotelStay]
     @Query private var allCharacterMeets: [CharacterMeet]
+    @AppStorage(MealReminders.enabledKey) private var mealReminders = true
     @AppStorage(GoodTimeService.alertsEnabledKey) private var goodTimeAlerts = true
     @AppStorage(RainForecastService.alertsEnabledKey) private var rainAlerts = true
     @AppStorage(HeatForecastService.alertsEnabledKey) private var heatAlerts = true
@@ -225,6 +226,9 @@ struct SettingsView: View {
                     Toggle(isOn: $heatAlerts) {
                         Label("Heat Heads-Up", systemImage: "sun.max")
                     }
+                    Toggle(isOn: $mealReminders) {
+                        Label("Restaurant Reminders", systemImage: "fork.knife")
+                    }
                     Toggle(isOn: $parkDayActivity) {
                         Label("Next Up on Lock Screen", systemImage: "sparkles")
                     }
@@ -232,7 +236,7 @@ struct SettingsView: View {
                         if !on { LiveActivityManager.endParkDay() }
                     }
                 } footer: {
-                    Text("Good Time: once a day per ride, a heads-up when a Must-Do's wait is well below what it usually is at that time — from your own visits, or everyone's recorded waits. Rain: once a day, about half an hour before rain is likely at the resort; the planner already moves indoor rides into those hours. Must-Do Down: when a Must-Do stops running, and again when it's back up (instantly with Instant Alerts on). Next Up: while a Smart Planner plan is running, a Live Activity keeps your next stop and its wait on the Lock Screen and Dynamic Island.")
+                    Text("Good Time: once a day per ride, a heads-up when a Must-Do's wait is well below what it usually is at that time — from your own visits, or everyone's recorded waits. Rain: once a day, about half an hour before rain is likely at the resort; the planner already moves indoor rides into those hours. Must-Do Down: when a Must-Do stops running, and again when it's back up (instantly with Instant Alerts on). Restaurant: after a reservation or a meal you logged, a reminder to rate it and tick it off your Bucket List. Next Up: while a Smart Planner plan is running, a Live Activity keeps your next stop and its wait on the Lock Screen and Dynamic Island.")
                 }
 
                 // MARK: Disney resort hotel (bus times)

@@ -372,6 +372,7 @@ struct AddReservationSheet: View {
             return
         }
         LiveActivityManager.syncDiningActivity(context: context)
+        MealReminders.shared.askPermission()
         dismiss()
     }
 }

@@ -188,6 +188,29 @@ final class PassholderFlowTests: XCTestCase {
         XCTAssertTrue(driver.app.navigationBars["Bucket List"].waitForExistence(timeout: 15))
     }
 
+    /// Yesterday's dinner: rate it, and it's ticked off and not asked about again
+    func testRatingAMeal() {
+        let driver = AppDriver(.typical)
+        driver.launch()
+        driver.openTab("Bucket List")
+        XCTAssertTrue(driver.find("mealReminder").waitForExistence(timeout: 20))
+        let rate = driver.app.buttons["Rate Garden Grill Restaurant"].firstMatch
+        keep(driver, "meal-card")
+        driver.tap(rate, "Rate It")
+        XCTAssertTrue(driver.find("saveMeal").waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        keep(driver, "meal-sheet")
+        driver.tap(id: "saveMeal")
+        XCTAssertTrue(rate.waitForNonExistence(timeout: 10), "ticked off, so it isn't asked about again")
+    }
+
+    private func keep(_ driver: AppDriver, _ name: String) {
+        let picture = XCTAttachment(screenshot: driver.app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     func testSettingsIsOneTapFromEveryTab() {
         let driver = AppDriver(.typical)
         driver.launch()

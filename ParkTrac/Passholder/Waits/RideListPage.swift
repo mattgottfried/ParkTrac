@@ -76,6 +76,7 @@ struct RideListPage: View {
                 .padding(.bottom, tabBarRoom + 16)
             }
             .scrollDismissesKeyboard(.immediately)
+            .modifier(PullDownToClose(close: close))
             .onChange(of: screen.openRideId) { _, open in if open != nil { isTyping = false } }   // or it covers the ride's page
             .onChange(of: DeepLinkRouter.shared.waitTimesReselectCount) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
         }

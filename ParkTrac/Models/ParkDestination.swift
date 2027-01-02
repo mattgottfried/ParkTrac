@@ -45,7 +45,7 @@ enum ParkGroup: String, CaseIterable, Identifiable {
 
     /// Every resort is in Orlando
     var timeZone: TimeZone { Self.orlando }
-    private static let orlando = TimeZone(identifier: "America/New_York")!
+    static let orlando = TimeZone(identifier: "America/New_York")!
 
     var currencyCode: String { "USD" }
 

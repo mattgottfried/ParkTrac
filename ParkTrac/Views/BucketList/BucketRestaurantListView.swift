@@ -11,6 +11,8 @@ struct BucketRestaurantListView: View {
     @State private var categoryFilter: String?
     @State private var sortOrder: BucketSortOrder = .name
     @State private var showAddSheet = false
+    /// The meal being rated
+    @State private var rating: MealReminder.Ask?
     /// nil = everywhere; "park", "hotel", or the name of the park you're standing in
     @State private var place: String?
     @Environment(WaitTimesViewModel.self) private var waitTimesVM
@@ -59,6 +61,12 @@ struct BucketRestaurantListView: View {
         List {
             BucketListHeader(selectedTab: $selectedTab)
 
+            if searchText.isEmpty {
+                MealReminderCard(resort: appState.selectedResort, restaurants: resortRestaurants, open: $rating)
+                    .id(appState.selectedResort)
+                    .bucketHeaderRow()
+            }
+
             quickFilters.padding(.bottom, 8)
                 .bucketHeaderRow()
 
@@ -105,7 +113,9 @@ struct BucketRestaurantListView: View {
             }
         }
         .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 0)   // no gap when there's no meal to ask about
         .canvasBackground()
+        .modifier(MealLink(resort: appState.selectedResort, restaurants: resortRestaurants, open: $rating))
         .searchable(text: $searchText, prompt: "Search restaurants or parks")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

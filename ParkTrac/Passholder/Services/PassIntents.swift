@@ -121,6 +121,7 @@ struct LogPurchaseIntent: AppIntent {
         draft.holder = data.store.people(at: resort).first?.key ?? PassHolders.me
         draft.suggestDiscount(store: data.store)
         try ActivityLogger.savePurchase(draft, in: data.context)
+        await MealReminders.shared.update(context: data.context)
         let result = draft.breakdown
         var text = "Logged \(Money.text(result.paid)) for \(kind.action.title.lowercased())"
         if let place, !place.isEmpty { text += " at \(place)" }

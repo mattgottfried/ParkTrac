@@ -49,6 +49,8 @@ struct ParkTracApp: App {
                 // email-scraping AppIntent) and clears stale/past activities.
                 LiveActivityManager.syncDiningActivity(context: container.mainContext)
             }
+            // Opening the app, and leaving it with whatever you logged
+            if phase != .inactive { MealReminders.shared.sync(context: container.mainContext) }
         }
     }
 }

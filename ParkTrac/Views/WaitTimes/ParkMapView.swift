@@ -225,6 +225,7 @@ struct ParkMapView: View {
         // On its side the map needs the room beside them
         .frame(maxWidth: heightClass == .compact ? 440 : 560)
         .padding(.bottom, tabBarRoom)
+        .modifier(SwipeUpForRides(screen: screen))
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { controlsTop = $0 }
     }
 
@@ -375,9 +376,12 @@ struct ParkMapView: View {
         let resortSpan = rideArea(nil).map { MKCoordinateRegion($0).span.latitudeDelta } ?? .infinity
         switch MapFocus.decide(span: seen.span.latitudeDelta, center: seen.center, parks: parks, resortSpan: resortSpan) {
         case .allParks:
-            if viewModel.filterPark != nil { viewModel.filterPark = nil; screen.cardId = nil }
+            if viewModel.filterPark != nil { viewModel.filterPark = nil }
         case .park(let id):
-            if viewModel.filterPark?.id != id { viewModel.filterPark = viewModel.currentParks.first { $0.id == id }; screen.cardId = nil }
+            guard viewModel.filterPark?.id != id else { break }
+            // Zooming in on the ride you tapped keeps its card
+            if let card = screen.board.brief(screen.cardId), card.ride.parkId != id { screen.cardId = nil }
+            viewModel.filterPark = viewModel.currentParks.first { $0.id == id }
         case .keep:
             break
         }

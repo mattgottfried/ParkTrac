@@ -32,7 +32,7 @@ struct RideMap: View {
                 places[id].map { MapCloseUp(id: id, latitude: $0.latitude, longitude: $0.longitude, bottom: screen.pageHeight) }
             },
             pins: MapPins.build(rides, lens: lens, stops: stops, focusedPark: viewModel.filterPark?.id, selected: screen.openRideId ?? screen.currentId),
-            revealed: screen.cardId,
+            revealed: screen.currentId,
             route: (me.map { [$0] } ?? []) + stops.compactMap { places[$0] },
             routeStartsAtYou: me != nil,
             isSatellite: isSatellite,
@@ -45,6 +45,10 @@ struct RideMap: View {
                 let hasCard = screen.board.deck.contains { $0.id == id }
                 if hasCard { screen.cardId = id }
                 if !hasCard || screen.openRideId != nil { screen.openRideId = id }
+            },
+            onTapMap: {
+                screen.panel = nil
+                if screen.openRideId == nil { screen.cardId = nil }
             },
             makeMenu: { id in screen.openRideId == nil ? screen.board.brief(id).map(menu) : nil },
             parkingSpot: ParkingService.shared.placedSpot(for: resort),

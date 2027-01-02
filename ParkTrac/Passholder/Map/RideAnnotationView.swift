@@ -20,8 +20,8 @@ extension UIColor {
     }
 }
 
-/// A ride's pin: a chip with its number, a dot where a chip wouldn't fit, or the gold pin of the
-/// ride on the card.
+/// A ride's pin: a chip with its number, or a dot where a chip wouldn't fit. The ride you tapped is
+/// a gold chip.
 final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelegate {
     static let reuseID = "RideAnnotationView"
 
@@ -85,45 +85,28 @@ final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelega
     }
 
     private func draw(_ pin: MapPin, _ place: MapPinLayout.Place) {
-        // The gold pin lands on the ride it moved to
-        let pops = place.size == .selected && shown.map { $0.place.size != .selected } ?? false
         shown = (pin, place)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let fill = Self.fill.resolvedColor(with: traitCollection).cgColor
         label.isHidden = place.size == .dot
-        label.text = pin.text
+        label.text = pin.label
         alpha = pin.isDimmed ? 0.35 : 1
 
         switch place.size {
-        case .selected:
-            let size = MapPinLayout.selectedSize
-            bounds = CGRect(origin: .zero, size: size)
-            centerOffset = CGPoint(x: 0, y: -size.height / 2)
-            shape.path = Self.teardrop
-            shape.fillColor = UIColor(WaitsPalette.gold).cgColor
-            shape.strokeColor = UIColor.white.cgColor
-            shape.lineWidth = 2
-            shape.shadowOpacity = 0.35
-            shape.shadowRadius = 5
-            shape.shadowOffset = CGSize(width: 0, height: 4)
-            label.font = Self.rounded(pin.text.count > 3 ? 14 : 22)
-            label.textColor = UIColor(WaitsPalette.onGold)
-            label.frame = CGRect(x: 7, y: 10, width: size.width - 14, height: 36)
-            if pin.text.isEmpty { label.text = "–" }
         case .chip:
-            let box = CGSize(width: Self.chipWidth(pin.text), height: MapPinLayout.chipHeight)
+            let box = CGSize(width: Self.chipWidth(pin.label), height: MapPinLayout.chipHeight)
             bounds = CGRect(origin: .zero, size: box)
             centerOffset = place.offset
             shape.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 1.25, dy: 1.25), cornerRadius: box.height / 2 - 1.25).cgPath
-            shape.fillColor = fill
-            shape.strokeColor = pin.hue.pinColor.resolvedColor(with: traitCollection).cgColor
+            shape.fillColor = pin.isSelected ? UIColor(WaitsPalette.gold).cgColor : fill
+            shape.strokeColor = pin.isSelected ? UIColor.white.cgColor : pin.hue.pinColor.resolvedColor(with: traitCollection).cgColor
             shape.lineWidth = 2.5
             shape.shadowOpacity = 0.25
             shape.shadowRadius = 3
             shape.shadowOffset = CGSize(width: 0, height: 2)
             label.font = Self.chipFont
-            label.textColor = Self.ink
+            label.textColor = pin.isSelected ? UIColor(WaitsPalette.onGold) : Self.ink
             label.frame = bounds.insetBy(dx: 5, dy: 2)
         case .dot:
             // A small dot, with room around it for a finger
@@ -145,37 +128,15 @@ final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelega
         case .stop(let n): badge.text = "\(n)"
         }
         badge.isHidden = pin.badge == .none || place.size == .dot
-        badge.layer.borderColor = place.size == .selected ? UIColor.white.cgColor : fill
-        badge.frame = CGRect(x: place.size == .selected ? -3 : -8, y: place.size == .selected ? -3 : -9, width: 17, height: 17)
+        badge.layer.borderColor = pin.isSelected ? UIColor.white.cgColor : fill
+        badge.frame = CGRect(x: -8, y: -9, width: 17, height: 17)
         CATransaction.commit()
 
-        zPriority = MKAnnotationViewZPriority(rawValue: place.size == .selected ? 900 : place.size == .chip ? 500 : 200)
+        zPriority = MKAnnotationViewZPriority(rawValue: pin.isSelected ? 900 : place.size == .chip ? 500 : 200)
         accessibilityLabel = pin.name
         accessibilityValue = pin.spoken
         accessibilityTraits = pin.isSelected ? [.button, .selected] : .button
-
-        if pops, !UIAccessibility.isReduceMotionEnabled {
-            let size = MapPinLayout.selectedSize
-            // Grows from its tip
-            transform = CGAffineTransform(translationX: 0, y: size.height * 0.2).scaledBy(x: 0.6, y: 0.6)
-            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.65, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                self.transform = .identity
-            }
-        }
     }
-
-    /// A circle that runs down to a point
-    private static let teardrop: CGPath = {
-        let size = MapPinLayout.selectedSize, r = size.width / 2 - 1
-        let middle = CGPoint(x: size.width / 2, y: r + 1)
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: size.width / 2, y: size.height - 1))
-        path.addQuadCurve(to: CGPoint(x: middle.x - r * sin(.pi / 4), y: middle.y + r * cos(.pi / 4)), controlPoint: CGPoint(x: size.width / 2 - 5, y: size.height - 8))
-        path.addArc(withCenter: middle, radius: r, startAngle: .pi * 0.75, endAngle: .pi * 0.25, clockwise: true)
-        path.addQuadCurve(to: CGPoint(x: size.width / 2, y: size.height - 1), controlPoint: CGPoint(x: size.width / 2 + 5, y: size.height - 8))
-        path.close()
-        return path.cgPath
-    }()
 
     @objc private func tapped() { onTap?() }
 

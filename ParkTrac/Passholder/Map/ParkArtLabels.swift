@@ -75,6 +75,17 @@ enum ParkNameLayout {
     }
 }
 
+/// When the illustrated landmarks show, by how many screen points one of a drawing's units takes;
+/// 1.17 is the whole park on the screen (pure). Closer in they'd cover the paths, so they go.
+enum ParkLandmarks {
+    static let wholePark = 1.17
+    /// A backdrop shows a whole resort, and only while you're looking at all of it, so its landmarks
+    /// never need to go: SeaWorld's parks fill the screen at 3 or 4.
+    static func show(at size: Double, isBackdrop: Bool) -> Bool { size > 0.45 && (isBackdrop || size < wholePark * 1.6) }
+    /// A park's stop growing once all of it is on the screen
+    static func scale(at size: Double, isBackdrop: Bool) -> Double { min(size, isBackdrop ? wholePark * 3.5 : wholePark) }
+}
+
 /// A name, a landmark or a restroom on the drawn map. They're laid on top of the drawing, so they
 /// stay upright when the map turns.
 final class ParkLabelAnnotation: NSObject, MKAnnotation {
@@ -202,7 +213,13 @@ final class ParkLabelView: MKAnnotationView {
         }
     }
 
-    /// A landmark stands on its spot and grows with the map. While the map moves it's only
+    func show(landmark isShown: Bool) {
+        let shown: CGFloat = isShown ? 1 : 0
+        guard alpha != shown else { return }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.alpha = shown }
+    }
+
+    /// A landmark stands on its spot and grows with the map up to a point. While the map moves it's only
     /// stretched; once it settles it's drawn again at its real size, so it's sharp.
     func resize(side: CGFloat, hasSettled: Bool) {
         if hasSettled || pictureSide == 0 {

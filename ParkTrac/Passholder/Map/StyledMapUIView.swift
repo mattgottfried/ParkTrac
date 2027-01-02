@@ -57,6 +57,8 @@ struct StyledMapUIView: UIViewRepresentable {
     var top: CGFloat
     var bottom: CGFloat
     var onSelectRide: (String) -> Void
+    /// The map itself, not a pin
+    var onTapMap: () -> Void = {}
     var makeMenu: (String) -> UIMenu? = { _ in nil }
     /// Today's car spot at this resort, shown as a car pin
     var parkingSpot: ParkingSpot? = nil
@@ -93,6 +95,10 @@ struct StyledMapUIView: UIViewRepresentable {
             coordinator.frame(map, animated: false)
             coordinator.resize(map)
         }
+        let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.mapTapped))
+        tap.delegate = coordinator
+        tap.cancelsTouchesInView = false
+        map.addGestureRecognizer(tap)
         map.addSubview(map.compass)
         map.compass.addAction(UIAction { [weak map] _ in
             guard let map, let camera = map.camera.copy() as? MKMapCamera else { return }
@@ -181,7 +187,7 @@ struct StyledMapUIView: UIViewRepresentable {
 
     // MARK: Coordinator
 
-    final class Coordinator: NSObject, MKMapViewDelegate {
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: StyledMapUIView
         var isSatellite = false
         var lastRecenterRequest = 0
@@ -207,11 +213,34 @@ struct StyledMapUIView: UIViewRepresentable {
         /// Where the map was before a ride's page opened
         private var before: MKMapCamera?
         private var revealed: String?
+        /// A ride's card was up, so what covers the map is about to shrink
+        private var hadCard = false
+        /// What covered the map when that ride was brought into sight
+        private var revealedOver: CGFloat = 0
         private var nameOffsets: [String: CGPoint] = [:]
         private var heading = 0.0
         private var isZoomLimited = false
 
         init(_ parent: StyledMapUIView) { self.parent = parent }
+
+        // MARK: Tapping the map
+
+        @objc func mapTapped() { parent.onTapMap() }
+
+        /// Pins and the compass have taps of their own
+        func gestureRecognizer(_ tap: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var view = touch.view
+            while let here = view, !(here is MKMapView) {
+                if here is MKAnnotationView || here is UIControl { return false }
+                view = here.superview
+            }
+            return true
+        }
+        func gestureRecognizer(_ tap: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        /// Tapping twice zooms in
+        func gestureRecognizer(_ tap: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+            (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 2
+        }
 
         // MARK: Framing
 
@@ -220,11 +249,17 @@ struct StyledMapUIView: UIViewRepresentable {
             needsFraming = false
             hasFramed = true
             framed = (parent.top, parent.bottom)
+            hadCard = false
             show(camera.rect, on: map, animated: animated)
         }
 
         /// The cards and buttons take their places after the map does
         func reframeIfCovered(_ map: MKMapView) {
+            // A ride's card comes and goes over the map; the park stays where it is
+            if parent.revealed != nil { hadCard = true; return }
+            // Closed, but what's below hasn't shrunk back yet
+            if hadCard, let framed, abs(framed.bottom - parent.bottom) > 30 { return }
+            hadCard = false
             guard let framed, max(abs(framed.top - parent.top), abs(framed.bottom - parent.bottom)) > 30 else { return }
             needsFraming = true
             frame(map, animated: false)
@@ -264,14 +299,15 @@ struct StyledMapUIView: UIViewRepresentable {
             map.setCamera(camera, animated: animated)
         }
 
-        /// Slides the map so a ride you swiped to can be seen
+        /// Slides the map so the ride you tapped isn't under its card
         func reveal(_ id: String?, on map: MKMapView) {
-            guard id != revealed else { return }
+            // Again once its card has come up
+            guard id != revealed || parent.bottom > revealedOver + 20 else { return }
             revealed = id
+            revealedOver = parent.bottom
             guard closeUp == nil, let id, let pin = pins.first(where: { $0.id == id }), map.bounds.height > parent.top + parent.bottom + 120 else { return }
             let at = map.convert(pin.coordinate, toPointTo: map)
-            let clear = CGRect(x: 30, y: parent.top + MapPinLayout.selectedSize.height, width: map.bounds.width - 60,
-                               height: map.bounds.height - parent.top - parent.bottom - MapPinLayout.selectedSize.height - 6)
+            let clear = CGRect(x: 30, y: parent.top + 24, width: map.bounds.width - 60, height: map.bounds.height - parent.top - parent.bottom - 48)
             guard !clear.contains(at) else { return }
             framed = nil
             let middle = CGPoint(x: map.bounds.midX + at.x - clear.midX, y: map.bounds.midY + at.y - clear.midY)
@@ -339,12 +375,11 @@ struct StyledMapUIView: UIViewRepresentable {
             func onScreen(_ place: MKMapPoint) -> CGPoint { CGPoint(x: place.x / scale, y: place.y / scale).applying(turn) }
             spots = MapPinLayout.places(pins.map { pin in
                 MapPinLayout.Item(id: pin.id, point: onScreen(MKMapPoint(pin.coordinate)), isSelected: pin.isSelected,
-                                  wantsChip: !pin.text.isEmpty && !pin.isDimmed, rank: pin.rank, chipWidth: RideAnnotationView.chipWidth(pin.text))
+                                  wantsChip: !pin.text.isEmpty && !pin.isDimmed, rank: pin.rank, chipWidth: RideAnnotationView.chipWidth(pin.label))
             }, landmarks: isSatellite ? [] : near.filter { $0.isBackdrop == showsWhole }.flatMap { art in
                 let size = art.unit.width / scale
                 return art.landmarks.compactMap { spot -> CGRect? in
-                    // Close up, a landmark is bigger than a chip could move
-                    guard size > Self.landmarksFrom, let box = Self.box(of: spot, size: size, at: onScreen(art.mapPoint(spot.x, spot.y))), box.height < 70 else { return nil }
+                    guard ParkLandmarks.show(at: size, isBackdrop: art.isBackdrop), let box = Self.box(of: spot, size: size, isBackdrop: art.isBackdrop, at: onScreen(art.mapPoint(spot.x, spot.y))) else { return nil }
                     return box
                 }
             })
@@ -411,14 +446,13 @@ struct StyledMapUIView: UIViewRepresentable {
             placeLabels(on: map, hasSettled: true)
         }
 
-        /// A drawing's landmarks show from this many screen points in one of its units; 1.17 is the
-        /// whole park on the screen
-        private static let landmarksFrom = 0.45
-        private static func side(of spot: ParkArt.Spot, size: Double) -> CGFloat { 80 * spot.size * min(size, 1.17 * 3.5) }
+        private static func side(of spot: ParkArt.Spot, size: Double, isBackdrop: Bool) -> CGFloat {
+            80 * spot.size * ParkLandmarks.scale(at: size, isBackdrop: isBackdrop)
+        }
 
         /// The part of a landmark that shouldn't be covered
-        private static func box(of spot: ParkArt.Spot, size: Double, at: CGPoint) -> CGRect? {
-            let side = side(of: spot, size: size)
+        private static func box(of spot: ParkArt.Spot, size: Double, isBackdrop: Bool, at: CGPoint) -> CGRect? {
+            let side = side(of: spot, size: size, isBackdrop: isBackdrop)
             return CGRect(x: at.x - side * 0.16, y: at.y - side * 0.38, width: side * 0.32, height: side * 0.4)
         }
 
@@ -469,11 +503,8 @@ struct StyledMapUIView: UIViewRepresentable {
                     guard map.bounds.insetBy(dx: -60, dy: -60).contains(at) else { continue }
                     let spot = spots[ride.pin.id] ?? .init(size: .dot), rect: CGRect
                     switch spot.size {
-                    case .selected:
-                        let size = MapPinLayout.selectedSize
-                        rect = CGRect(x: at.x - size.width / 2, y: at.y - size.height, width: size.width, height: size.height)
                     case .chip:
-                        let width = RideAnnotationView.chipWidth(ride.pin.text)
+                        let width = RideAnnotationView.chipWidth(ride.pin.label)
                         rect = CGRect(x: at.x + spot.offset.x - width / 2, y: at.y + spot.offset.y - 14, width: width, height: 28)
                     case .dot:
                         rect = CGRect(x: at.x - 8, y: at.y - 8, width: 16, height: 16)
@@ -494,10 +525,10 @@ struct StyledMapUIView: UIViewRepresentable {
                     guard let size = parks[label.park], label.isBackdrop == showsWhole else { view.alpha = 0; continue }
                     switch label.kind {
                     case .landmark:
-                        let isShown = size > Self.landmarksFrom
-                        view.alpha = isShown ? 1 : 0
-                        view.resize(side: Self.side(of: label.spot, size: size), hasSettled: hasSettled)
-                        if isShown, let box = Self.box(of: label.spot, size: size, at: map.convert(label.coordinate, toPointTo: map)) {
+                        let isShown = ParkLandmarks.show(at: size, isBackdrop: label.isBackdrop)
+                        view.show(landmark: isShown)
+                        view.resize(side: Self.side(of: label.spot, size: size, isBackdrop: label.isBackdrop), hasSettled: hasSettled)
+                        if isShown, let box = Self.box(of: label.spot, size: size, isBackdrop: label.isBackdrop, at: map.convert(label.coordinate, toPointTo: map)) {
                             obstacles.append(.init(rect: box, weight: 0.8))
                         }
                     case .restroom:

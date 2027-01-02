@@ -68,6 +68,7 @@ struct BucketListView: View {
             }
             .navigationTitle("Bucket List")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: DeepLinkRouter.shared.rateMeal, initial: true) { _, meal in if meal != nil { selectedTab = .restaurants } }
         }
     }
 }

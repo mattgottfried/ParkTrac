@@ -91,12 +91,11 @@ final class RideAdviceTests: XCTestCase {
 }
 
 final class RideOrderTests: XCTestCase {
-    /// "Best right now" is never more than a 10 minute walk when something closer is running
+    /// "Best now" never starts with more than a 10 minute walk when something closer is running
     func testBestIsWithinTenMinutes() {
         let far = brief("Far", wait: 5, usual: 60, walk: 11), near = brief("Near", wait: 30, walk: 10)
         let order = RideOrder.sorted([far, near], by: .best)
         XCTAssertEqual(order.map(\.id), ["Near", "Far"])
-        XCTAssertEqual(RideOrder.bestId(order), "Near")
     }
 
     /// Looking at the whole resort from inside one park: the others have no walking time
@@ -104,19 +103,33 @@ final class RideOrderTests: XCTestCase {
         let elsewhere = brief("Elsewhere", wait: 5), here = brief("Here", wait: 30, walk: 4)
         let order = RideOrder.sorted([elsewhere, here], by: .best)
         XCTAssertEqual(order.map(\.id), ["Here", "Elsewhere"])
-        XCTAssertEqual(RideOrder.bestId(order), "Here")
     }
 
     func testFromHomeTheShortestIsBest() {
         let order = RideOrder.sorted([brief("Long", wait: 50), brief("Short", wait: 10)], by: .best)
-        XCTAssertEqual(RideOrder.bestId(order), "Short")
+        XCTAssertEqual(order.first?.id, "Short")
     }
 
     func testARideWorthWaitingForIsNotBest() {
         let later = brief("Later", wait: 60, hours: [16: 20], walk: 2)
-        XCTAssertNil(RideOrder.bestId(RideOrder.sorted([later], by: .best)))
         XCTAssertEqual(RideOrder.sorted([later, brief("Now", wait: 40, walk: 8)], by: .best).first?.id, "Now")
-        XCTAssertNil(RideOrder.bestId([]))
+    }
+
+    func testCountsTheShortWaits() {
+        let near = brief("Near", wait: 15, walk: 10), far = brief("Far", wait: 5, walk: 11), long = brief("Long", wait: 20, walk: 1)
+        XCTAssertEqual(RideOrder.shortWaits([near, far, long]), "1 short wait near you")
+        XCTAssertEqual(RideOrder.shortWaits([brief("A", wait: 5), brief("B", wait: 10)]), "2 short waits", "no telling what's near")
+        XCTAssertNil(RideOrder.shortWaits([long, brief("Down", wait: nil, status: "DOWN")]))
+        XCTAssertNil(RideOrder.shortWaits([]))
+    }
+
+    func testSwipes() {
+        XCTAssertEqual(SwipeUpForRides.move(CGSize(width: 5, height: -40), hasCard: false), .list)
+        XCTAssertEqual(SwipeUpForRides.move(CGSize(width: 5, height: -40), hasCard: true), .list)
+        XCTAssertEqual(SwipeUpForRides.move(CGSize(width: 5, height: 40), hasCard: true), .closeCard)
+        XCTAssertNil(SwipeUpForRides.move(CGSize(width: 5, height: 40), hasCard: false))
+        XCTAssertNil(SwipeUpForRides.move(CGSize(width: 60, height: -40), hasCard: true), "sideways")
+        XCTAssertNil(SwipeUpForRides.move(CGSize(width: 0, height: -20), hasCard: true), "barely moved")
     }
 
     func testEverySortKeepsEveryRideAndPutsClosedOnesLast() {
@@ -218,10 +231,24 @@ final class MapPinLayoutTests: XCTestCase {
         XCTAssertNotEqual(place.offset, .zero)
     }
 
-    func testTheSelectedRideAlwaysShows() {
-        let places = MapPinLayout.places([item("a", 100, 100, rank: 100_000, isSelected: true), item("b", 100, 80), item("c", 300, 80, wantsChip: false)])
-        XCTAssertEqual(places["a"]?.size, .selected)
+    func testTheSelectedRideAlwaysShowsAndIsNoBigger() {
+        let places = MapPinLayout.places([item("a", 100, 100, rank: 100_000, isSelected: true, wantsChip: false), item("b", 100, 80), item("c", 300, 80, wantsChip: false)])
+        XCTAssertEqual(places["a"], .init(size: .chip))
         XCTAssertEqual(places["b"]?.size, .dot)
         XCTAssertEqual(places["c"]?.size, .dot)
+    }
+}
+
+final class ParkLandmarkTests: XCTestCase {
+    /// They're gone before they'd cover the paths, and never bigger than with the whole park in sight
+    func testLandmarksLeaveWhenYoureClose() {
+        func shows(_ size: Double, isBackdrop: Bool = false) -> Bool { ParkLandmarks.show(at: size, isBackdrop: isBackdrop) }
+        XCTAssertTrue(shows(ParkLandmarks.wholePark))
+        XCTAssertFalse(shows(0.3))
+        XCTAssertFalse(shows(ParkLandmarks.wholePark * 2))
+        XCTAssertTrue(shows(3.5, isBackdrop: true), "all of SeaWorld")
+        XCTAssertEqual(ParkLandmarks.scale(at: 1.5, isBackdrop: false), ParkLandmarks.wholePark)
+        XCTAssertEqual(ParkLandmarks.scale(at: 0.6, isBackdrop: false), 0.6)
+        XCTAssertEqual(ParkLandmarks.scale(at: 3, isBackdrop: true), 3)
     }
 }

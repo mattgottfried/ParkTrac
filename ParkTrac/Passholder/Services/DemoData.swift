@@ -38,6 +38,10 @@ enum DemoData: String {
         context.insert(guest)
         context.insert(PassPeriod(resort: ParkGroup.disney.rawValue, tier: DisneyPassTier.pirate.rawValue, cost: 829,
                                   startDate: day(-720), endDate: day(-355)))
+        // Yesterday's dinner, to rate on the Bucket List
+        let dinner = Calendar.current.date(bySettingHour: 18, minute: 30, second: 0, of: day(-1)) ?? day(-1)
+        context.insert(BucketRestaurant(name: "Garden Grill Restaurant", park: "EPCOT", resort: ParkGroup.disney.rawValue, category: "Character Dining"))
+        context.insert(DiningReservation(restaurantName: "Garden Grill", resort: ParkGroup.disney.rawValue, date: dinner))
         context.insert(DiningReservation(restaurantName: "Le Cellier Steakhouse", resort: ParkGroup.disney.rawValue,
                                          date: Calendar.current.date(bySettingHour: 18, minute: 30, second: 0, of: day(1)) ?? day(1), partySize: 2))
     }

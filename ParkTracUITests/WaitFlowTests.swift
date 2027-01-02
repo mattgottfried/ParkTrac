@@ -17,7 +17,8 @@ final class WaitFlowTests: XCTestCase {
         if question.waitForExistence(timeout: 5) {
             question.buttons.matching(NSPredicate(format: "label CONTAINS 'While Using'")).firstMatch.tap()
         }
-        XCTAssertTrue(driver.find("rideCard").waitForExistence(timeout: 40), "no ride card")
+        XCTAssertTrue(driver.find("rideBar").waitForExistence(timeout: 40), "no bar under the map")
+        driver.expectText(containing: "Tap a ride")
     }
 
     private func snap(_ name: String) {
@@ -51,12 +52,25 @@ final class WaitFlowTests: XCTestCase {
 
     private func walkRides(_ style: String) {
         snap("\(style)-map")
-        driver.find("rideCard").swipeLeft()
-        snap("\(style)-second-card")
+        XCTAssertFalse(driver.find("rideCard").exists, "no card until you tap a ride")
+        driver.tap(button("Space Mountain"), "a pin")
+        XCTAssertTrue(driver.find("rideCard").waitForExistence(timeout: 10), "a pin shows its card")
+        snap("\(style)-card")
+        driver.tap(id: "closeCard")
+        XCTAssertTrue(driver.find("rideBar").waitForExistence(timeout: 10))
+        driver.tap(button("Space Mountain"), "a pin")
+        let card = driver.find("rideCard")
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let top = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 110)))
+        XCTAssertTrue(driver.find("rideBar").waitForExistence(timeout: 10), "swiping down puts the card away")
+        XCTAssertFalse(driver.find("rideRow").exists, "and doesn't open the list")
 
-        driver.tap(id: "allRides")
+        driver.find("rideBar").swipeUp()
         XCTAssertTrue(driver.find("rideRow").waitForExistence(timeout: 10), "no rides in the list")
-        XCTAssertTrue(driver.find("rideCard").waitForNonExistence(timeout: 5), "VoiceOver still finds the map behind the list")
+        // Only whether it's covered: XCUITest keeps listing what was hidden after it first saw it, though
+        // the accessibility tree itself no longer has it. Check VoiceOver with the simulator's inspector.
+        XCTAssertFalse(driver.find("rideBar").isHittable, "the list covers the map")
         snap("\(style)-all-rides")
         driver.tap(button("Search rides"), "search")
         driver.app.typeText("space mount")
@@ -79,7 +93,7 @@ final class WaitFlowTests: XCTestCase {
         XCTAssertTrue(driver.find("backToMap").waitForExistence(timeout: 10), "closing goes back to the list")
         driver.tap(button("Best now"), "best now")
         driver.tap(id: "backToMap")
-        XCTAssertTrue(driver.find("rideCard").waitForExistence(timeout: 10))
+        XCTAssertTrue(driver.find("rideBar").waitForExistence(timeout: 10))
         snap("\(style)-map-again")   // framed as it was
     }
 

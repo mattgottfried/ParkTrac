@@ -198,8 +198,10 @@ enum RideListSort: String, CaseIterable, Identifiable {
 
 /// Puts rides in order (pure, unit tested).
 enum RideOrder {
-    /// "Best right now" has to be this close, unless nothing is
+    /// Minutes on foot. "Best now" puts rides this close first, unless nothing is.
     static let walkLimit = 10
+    /// Minutes in line
+    static let shortWait = 15
 
     /// True when something that's running is close enough, so far rides can wait their turn
     static func limitsWalk(_ rides: [RideBrief]) -> Bool {
@@ -254,14 +256,13 @@ enum RideOrder {
             .map(\.1)
     }
 
-    /// The ride that earns "Best right now": the first, if it's worth going to now
-    static func bestId(_ ordered: [RideBrief]) -> String? {
-        guard let first = ordered.first else { return nil }
-        switch first.advice.call {
-        case .go, .unsure, .lastChance:
-            return !limitsWalk(ordered) || (first.walk ?? .max) <= walkLimit ? first.id : nil
-        default:
-            return nil
-        }
+    /// What the bar under the map says: how many rides are quick to get on, near you when we know
+    /// where you are. nil when there are none.
+    static func shortWaits(_ rides: [RideBrief]) -> String? {
+        let short = rides.filter { $0.advice.isRunning && ($0.advice.wait ?? .max) <= shortWait }
+        let isNear = rides.contains { $0.walk != nil }
+        let count = isNear ? short.filter { ($0.walk ?? .max) <= walkLimit }.count : short.count
+        guard count > 0 else { return nil }
+        return "\(count) short wait\(count == 1 ? "" : "s")" + (isNear ? " near you" : "")
     }
 }

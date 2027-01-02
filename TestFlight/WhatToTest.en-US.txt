@@ -1,4 +1,9 @@
-PARKING, ON DRAWN LOTS. Nothing you've saved or logged changes.
+YOUR THREE IDEAS. Nothing you've saved or logged changes.
+• The map is just the map. Tap a ride's pin for its card; the pin turns gold and stays the same size. Swipe up from the bottom for All rides.
+• "Did you eat here?" on the Bucket List: after a reservation or a meal you logged, rate the restaurant and tick it off. Your phone reminds you too (Settings has a switch).
+• The park icons go away when you zoom in.
+
+PARKING, ON DRAWN LOTS
 
 Log > Parking now saves your spot too:
 • Your lot is at the top, drawn in the same style as the park maps. At your car it finds the section and row from where you're standing. Check it against the sign; tap another row, or use the menus, if it's off.
@@ -24,17 +29,17 @@ Anything you've already logged keeps its amount.
 • Universal tickets in 2027: with no connection, the app now suggests $135 to $190, depending on the date. It used to suggest too little.
 
 Please try:
+• Swipe up from different spots at the bottom of the map. Does the list open every time, and never by accident?
+• Zoom in slowly on a park. Do the icons leave at the right moment?
+• Add a reservation, or log a meal. Did the reminder come, about the right place?
 • Save your spot at the car in any lot. Was the section right? Was the row right, or counted from the wrong end? Until you've saved a spot or two in a section, which end the numbers start from is a guess.
 • Are any sections drawn in the wrong place, or missing? Hollywood Studios' BB-8 isn't drawn yet; pick it from the menu.
-• On the map, do the lots' colors help, or take your eye off the rides?
-• Is the lot easy to read in the sun, and after dark?
 • Walk back with My Car. Did it lead you to the right place?
 • Log parking a second time the same day. Nothing should be counted twice.
 • SeaWorld and the water parks have menus and no drawing. Is that enough?
 
 STILL WORTH A LOOK, from the last build:
 • Turn and zoom the park map. Names should turn with it and stay easy to read. Is it smooth?
-• "Best right now" should be within a 10-minute walk. Would you pick that ride?
 • Savings: a ring for each pass, and a receipt from what you paid down to what's left. Is the answer right for each of you?
 • Log a visit and lunch. Were the ticket value and the discount right on your receipt?
 • Switch resorts on each tab. Does anything from another resort show up?

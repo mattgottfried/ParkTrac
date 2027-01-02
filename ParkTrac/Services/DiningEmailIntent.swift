@@ -61,6 +61,7 @@ struct AddDiningReservationFromEmailIntent: AppIntent {
 
         // Refresh the dining countdown if this reservation is later today.
         LiveActivityManager.syncDiningActivity(context: context)
+        await MealReminders.shared.update(context: context)
 
         let dateStr = date.formatted(date: .abbreviated, time: .shortened)
         var dialog = "Added a reservation at \(restaurant.name) on \(dateStr) for party of \(partySize)."

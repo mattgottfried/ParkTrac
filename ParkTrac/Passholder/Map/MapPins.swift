@@ -31,13 +31,16 @@ struct MapPin: Equatable, Identifiable {
     let text: String
     let hue: WaitHue
     let badge: Badge
-    /// The ride on the card: gold
+    /// The ride you tapped: gold
     let isSelected: Bool
     /// At a park other than the one you're looking at
     let isDimmed: Bool
     let spoken: String
     /// Decides which pins keep their number when there isn't room for all of them
     let rank: Int
+
+    /// A ride you picked always has something on its chip
+    var label: String { text.isEmpty && isSelected ? "–" : text }
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 }
@@ -110,8 +113,9 @@ enum MapPins {
     }
 }
 
-/// The selected ride's large gold pin, a chip with its number, or a dot
-enum MapPinSize: Equatable { case selected, chip, dot }
+/// A chip with its number, or a dot. The ride you tapped is a chip like the others, in gold: the
+/// user doesn't want its pin to grow.
+enum MapPinSize: Equatable { case chip, dot }
 
 /// Which pins are chips and which are dots, so numbers never sit on top of each other, and where a
 /// chip moves so it doesn't cover a landmark (pure).
@@ -132,7 +136,6 @@ enum MapPinLayout {
         var offset = CGPoint.zero
     }
 
-    static let selectedSize = CGSize(width: 56, height: 66)
     static let chipHeight: CGFloat = 28
 
     private static let tries: [CGPoint] = [(0, 0), (0, 16), (18, 0), (-18, 0), (0, -16), (0, 27), (28, 0), (-28, 0), (22, 18), (-22, 18), (0, -27),
@@ -143,14 +146,8 @@ enum MapPinLayout {
         var taken: [CGRect] = []
         var places: [String: Place] = [:]
         for item in items.sorted(by: { ($0.rank, $1.id) > ($1.rank, $0.id) }) {
-            if item.isSelected {
-                // Its tip is on the ride
-                places[item.id] = Place(size: .selected)
-                taken.append(CGRect(x: item.point.x - selectedSize.width / 2, y: item.point.y - selectedSize.height, width: selectedSize.width, height: selectedSize.height))
-                continue
-            }
             places[item.id] = Place(size: .dot)
-            guard item.wantsChip else { continue }
+            guard item.wantsChip || item.isSelected else { continue }
             func box(_ by: CGPoint) -> CGRect {
                 CGRect(x: item.point.x + by.x - item.chipWidth / 2, y: item.point.y + by.y - chipHeight / 2, width: item.chipWidth, height: chipHeight)
             }
@@ -169,7 +166,7 @@ enum MapPinLayout {
             } else if covered(.zero) >= 0.1 {
                 best = tries.filter(isFree).map { ($0, covered($0) + hypot($0.x, $0.y) / 300) }.min { $0.1 < $1.1 }?.0
             }
-            guard let best else { continue }
+            guard let best = best ?? (item.isSelected ? .zero : nil) else { continue }
             places[item.id] = Place(size: .chip, offset: best)
             taken.append(box(best))
         }

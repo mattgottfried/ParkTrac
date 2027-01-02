@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Above the ride card: the list on the left; what the pins show, your location and the rest on
+/// Above the bar or the ride card: the list on the left; what the pins show, your location and the rest on
 /// the right.
 struct MapControls: View {
     let screen: MapScreenState
@@ -9,10 +9,7 @@ struct MapControls: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button {
-                screen.panel = nil
-                withAnimation(.snappy(duration: 0.3)) { screen.showsList = true }
-            } label: {
+            Button { screen.showList() } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "checklist").font(.system(size: 17, weight: .semibold))
                     Text("All rides").type(15, .semibold)

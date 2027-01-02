@@ -351,6 +351,7 @@ private struct PurchaseForm: View {
                 let title = draft.isRefund ? "\(amount) refund logged"
                     : result.discount > 0 ? "\(amount) logged · saved \(Money.text(result.discount))" : "\(amount) logged"
                 LogCenter.shared.didSave(title, detail: detail, again: action) { try ActivityLogger.remove([model], in: context) }
+                if model.category == SpendCategory.food, !model.isRefund { MealReminders.shared.askPermission() }
             }
             onDone()
         } catch {

@@ -10,7 +10,7 @@ final class MapScreenState {
     let board = RideBoard()
     /// The ride page that's open
     var openRideId: String?
-    /// The card you swiped to, or whose pin you tapped. nil follows the best one.
+    /// The ride whose pin you tapped. nil is just the map.
     var cardId: String?
     var panel: Panel?
     /// All rides covers the map
@@ -37,7 +37,12 @@ final class MapScreenState {
     /// The ride whose card is showing and whose pin is gold
     var currentId: String? {
         if let cardId, board.deck.contains(where: { $0.id == cardId }) { return cardId }
-        return board.deck.first?.id
+        return nil
+    }
+
+    func showList() {
+        panel = nil
+        withAnimation(.snappy(duration: 0.3)) { showsList = true }
     }
 
     func go(toPark id: String?) {

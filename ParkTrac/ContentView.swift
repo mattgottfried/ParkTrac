@@ -132,6 +132,10 @@ struct ContentView: View {
             router.showSettings = true
         case .bucketList:
             router.show(nil, in: .bucketList)
+        case .rateMeal(let key):
+            if let resort = MealReminder.resort(ofKey: key) { router.enter(resort, appState: appState) }
+            router.rateMeal = key
+            router.show(nil, in: .bucketList)
         case .parking:
             router.showParking = true
         case .planner:
