@@ -8,6 +8,8 @@ struct SavingsView: View {
 
     @State private var filters = SavingsSelection()
     @State private var answers: [PassAnswer] = []
+    /// The ring whose receipt is showing; nil = the first
+    @State private var selectedId: String?
     /// For a day, a trip or custom dates, and for entries with no pass
     @State private var total = SavingsSummary()
     @State private var showsDates = false
@@ -65,31 +67,20 @@ struct SavingsView: View {
         } else if here.passes.isEmpty && here.visits.isEmpty && here.purchases.isEmpty {
             SavingsEmptyState(resort: appState.selectedResort)
         } else {
-            if answers.isEmpty {
-                card(eyebrow: "\(appState.selectedResort.shortName) · \(periodName)", summary: total, query: query)
-                    .accessibilityIdentifier("savingsHero")
+            if let answer = answers.first(where: { $0.id == selectedId }) ?? answers.first {
+                PassRings(answers: answers, selectedId: answer.id) { selectedId = $0.id }
+                MissingPriceCard(passes: answer.summary.passesMissingPrice)
+                SavingsReceipt(title: title(answer), query: answer.query, summary: answer.summary)
             } else {
-                ForEach(answers) { answer in
-                    card(eyebrow: eyebrow(answer), summary: answer.summary, query: answer.query)
-                        .accessibilityIdentifier(answer.id == answers.first?.id ? "savingsHero" : "savingsHero-\(answer.holder)")
-                    MissingPriceCard(passes: answer.summary.passesMissingPrice)
-                }
+                SavingsReceipt(title: "\(appState.selectedResort.shortName) · \(periodName)", query: query, summary: total)
             }
             if here.passes.isEmpty { addPassCard }
             links(query)
         }
     }
 
-    private func card(eyebrow: String, summary: SavingsSummary, query: SavingsQuery) -> some View {
-        NavigationLink(value: AppRoute.savingsBreakdown(query, title: eyebrow)) {
-            SavingsHero(eyebrow: eyebrow, summary: summary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows where it came from")
-    }
-
-    private func eyebrow(_ answer: PassAnswer) -> String {
-        var parts = [store.name(for: answer.holder), "\(appState.selectedResort.shortName) \(answer.tierName)".trimmingCharacters(in: .whitespaces)]
+    private func title(_ answer: PassAnswer) -> String {
+        var parts = [store.name(for: answer.holder), answer.tierName].filter { !$0.isEmpty }
         switch answer.query.scope {
         case .lifetime: parts.append("Lifetime")
         case .pastYears: if let end = answer.summary.passes.first?.end { parts.append("Ended \(end.formatted(.dateTime.month(.abbreviated).year()))") }
@@ -112,7 +103,7 @@ struct SavingsView: View {
 
     private func links(_ query: SavingsQuery) -> some View {
         VStack(spacing: 0) {
-            link("Where It Came From", "Tickets, parking and discounts", "list.bullet.rectangle.fill",
+            link("More Numbers", "Cost per visit, pace and renewal", "list.bullet.rectangle.fill",
                  .savingsBreakdown(query, title: "\(appState.selectedResort.shortName) · \(periodName)"))
                 .accessibilityIdentifier("openBreakdown")
             Divider().padding(.leading, 52)
@@ -170,7 +161,6 @@ private struct SavingsEmptyState: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            SavingsHero(eyebrow: "\(resort.shortName) pass savings", summary: SavingsSummary(), plainCaption: "Add a pass or log a visit to get started")
             EmptyStateCard(title: "Add your \(resort.tabName) pass", detail: "Its price is what everything is measured against.",
                            symbol: "wallet.pass.fill", action: (label: "Add Pass", run: { DeepLinkRouter.shared.savingsPath.append(.passes) }))
             EmptyStateCard(title: "Log a visit", detail: "The ticket and parking you didn't pay for are filled in for you.",

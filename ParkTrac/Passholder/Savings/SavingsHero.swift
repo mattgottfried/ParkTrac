@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The answer to "have I gotten enough back for what I paid?": paid off or how much is left, over
-/// what was paid and what came back. Used on Savings and on each pass, so they always agree.
+/// what was paid and what came back. Used on each pass's own page; the
+/// Savings tab draws the same summary as a ring and a receipt (`PassRings.swift`).
 struct SavingsHero: View {
     let eyebrow: String
     let summary: SavingsSummary

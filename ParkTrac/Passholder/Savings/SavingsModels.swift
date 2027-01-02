@@ -3,6 +3,8 @@ import Foundation
 /// A slice of a total, so tapping a figure can list exactly what it's made of.
 enum ValuePart: Hashable {
     case total, confirmed, admission, parking, estimatedDiscounts
+    /// Confirmed and estimated together
+    case discounts
     case category(SavingsCategory)
     case resort(String)
 
@@ -13,6 +15,7 @@ enum ValuePart: Hashable {
         case .admission:          return "Estimated Admission"
         case .parking:            return "Estimated Parking"
         case .estimatedDiscounts: return "Estimated Discounts"
+        case .discounts:          return "Discounts"
         case .category(let c):    return c.rawValue
         case .resort(let r):      return ParkGroup(rawValue: r)?.shortName ?? r
         }
@@ -26,6 +29,7 @@ enum ValuePart: Hashable {
         case .parking:            return line.certainty == .estimated && line.category == .parking
         case .admission:          return line.certainty == .estimated && line.category != .parking && line.source == .visit
         case .estimatedDiscounts: return line.certainty == .estimated && line.category != .parking && line.source == .purchase
+        case .discounts:          return ValuePart.confirmed.includes(line) || ValuePart.estimatedDiscounts.includes(line)
         case .category(let c):    return line.category == c
         case .resort(let r):      return line.resort == r
         }

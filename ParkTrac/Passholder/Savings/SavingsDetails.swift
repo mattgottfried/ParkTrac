@@ -58,7 +58,7 @@ struct SavingsBreakdownView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.canvas.ignoresSafeArea())
-        .navigationTitle("Where It Came From")
+        .navigationTitle("More Numbers")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: DetailsInputs(book: store.book, query: shown), initial: true) { _, new in
             summary = new.book.summary(new.query)

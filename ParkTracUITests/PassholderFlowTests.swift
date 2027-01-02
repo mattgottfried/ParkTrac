@@ -138,8 +138,7 @@ final class PassholderFlowTests: XCTestCase {
         driver.launch()
         driver.openTab("Savings")
         XCTAssertTrue(driver.find("savingsPeriod").waitForExistence(timeout: 10))
-        driver.tap(id: "savingsHero")
-        driver.tap(id: "allValueLines")
+        driver.tap(id: "savingsTotal")
         driver.expectText(containing: "EPCOT")
     }
 
@@ -207,7 +206,7 @@ final class PassholderFlowTests: XCTestCase {
         XCTAssertTrue(driver.find("parkMenu").waitForExistence(timeout: 20))
         let start = Date()
         driver.openTab("Savings")
-        XCTAssertTrue(driver.find("savingsHero").waitForExistence(timeout: 15))
+        XCTAssertTrue(driver.find("savingsTotal").waitForExistence(timeout: 15))
         print("TIME Savings with a large history: \(Date().timeIntervalSince(start)) s, including the test's own waiting")
         // By tapping: a link would start the app over, and the time would be mostly making up records
         driver.openTab("My Trips")
