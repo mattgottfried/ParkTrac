@@ -140,14 +140,14 @@ final class RideAnnotationView: MKAnnotationView, UIContextMenuInteractionDelega
         let isNext = pin.badge == .next
         let path = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: d, height: d))
         let point = UIBezierPath()
-        // Drawn the same way round as the circle, or the overlap would be a hole
         point.move(to: CGPoint(x: d / 2 + 9, y: d - 4))
         point.addLine(to: CGPoint(x: d / 2, y: d + tip))
         point.addLine(to: CGPoint(x: d / 2 - 9, y: d - 4))
         point.close()
-        path.append(point)
-        shape.path = path.cgPath
-        shape.shadowPath = path.cgPath
+        // One outline, with no seam where they meet
+        let outline = path.cgPath.union(point.cgPath)
+        shape.path = outline
+        shape.shadowPath = outline
         shape.fillColor = UIColor(isNext ? Theme.gold : Theme.navy).cgColor
         // A navy pin needs an edge on the dark map
         let isDark = traitCollection.userInterfaceStyle == .dark
