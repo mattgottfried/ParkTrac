@@ -40,7 +40,9 @@ final class PocketFormTests: XCTestCase {
         }
         XCTAssertEqual(try percent("The LEGO Store", .disney, .disney(.sorcerer)), 10)
         XCTAssertEqual(try percent("World of Disney", .disney, .disney(.sorcerer)), 20)
-        XCTAssertEqual(try percent("Bigfire", .universal, .universal(.seasonal)), 10)
+        XCTAssertEqual(try percent("Bigfire", .universal, .universal(.seasonal)), 0)
+        XCTAssertEqual(try percent("The Kitchen", .universal, .universal(.seasonal)), 10)
+        XCTAssertEqual(try percent("Bièraubeurre", .universal, .universal(.premier)), 15, "stands are listed here too")
         XCTAssertEqual(try percent("Bigfire", .universal, .universal(.power)), 0)
         XCTAssertEqual(try percent("Mythos Restaurant", .universal, .universal(.premier)), 15)
         for resort in ParkGroup.allCases {
