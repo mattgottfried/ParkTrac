@@ -22,7 +22,7 @@ Opened from Stats, Settings, the day bar, or `thrilltrack://tools` and `thrilltr
 
 ## What was built and tested
 
-On Jan 1, 2027, on a Mac with Xcode 27.3, in iOS 27.3 simulators. "Joined" is this branch plus session 2's at 059ee2f, put together by `combine.sh` in a throwaway folder.
+On Jan 1, 2027, on a Mac with Xcode 27.3, in iOS 27.3 simulators. "Joined" is this branch plus session 2's at c3ea53a, put together by `combine.sh` in a throwaway folder.
 
 | Check | Device | Result |
 |---|---|---|
@@ -44,11 +44,11 @@ Not checked: an iPad, a real iPhone, and iCloud sync.
 - `RecordSavingTests.testAStoreThatRefusesWrites`: SwiftData keeps a refused record and writes it with the next save that works, so a retry could add it twice. Fixed in `RecordSaving.save` (418cca3), with a test for the retry.
 - The old waits that weren't cleared: this can't be reproduced on iOS 27.3, and a probe run on GitHub didn't confirm the suspected cause. The fix (3aaad86) is in, and clearing is now tested directly, but it hasn't been seen failing and then passing on iOS 26.5.
 
-**Still open, in the reliability tests:** `StorageTests.testYourDataIsNeverTouchedWhenItCantBeOpened` passes or fails by timing. The test lets go of its first store too early; holding it open (`withExtendedLifetime`) passed 25 times out of 25. No data is at risk, and it was left as it is.
+`StorageTests.testYourDataIsNeverTouchedWhenItCantBeOpened` used to pass or fail by timing, because it let go of its first store too early. It now holds it open, on both branches; repeated 15 times, it passed every time.
 
 ## Joining the three branches
 
-Order: reliability (in the base and in session 2's branch already), session 2's `feature/passholder-ux`, then this. The kit fits session 2's branch as of 059ee2f, and needs it: the hooks use its `PlaceDiscounts`.
+Order: reliability (in the base and in session 2's branch already), session 2's `feature/passholder-ux`, then this. The kit fits session 2's branch as of c3ea53a, and needs it: the hooks use its `PlaceDiscounts`.
 
 On a copy of this branch:
 

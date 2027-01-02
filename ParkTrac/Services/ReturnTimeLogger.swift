@@ -232,7 +232,14 @@ enum ReturnTimeLogger {
             [RideLog(rideId: $0, rideName: item.title, parkId: "", parkName: item.parkName,
                      resort: item.resort, riddenAt: .now)]
         } ?? []
-        try context.insertAndSave(logs) { item.isDone = true }   // one save: both or neither
+        let wasDone = item.isDone
+        do {
+            try context.insertAndSave(logs) { item.isDone = true }   // one save: both or neither
+        } catch {
+            // Older iOS versions take the new ride out in a rollback but leave the return ticked
+            item.isDone = wasDone
+            throw error
+        }
         guard let rideId else { return }
         RideMilestoneService.checkMilestones(rideId: rideId, rideName: item.title, resort: item.resort, context: context)
     }
