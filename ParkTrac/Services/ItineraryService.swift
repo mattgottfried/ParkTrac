@@ -107,7 +107,9 @@ struct DayItinerary: Codable, Equatable {
 
     /// Picked rides still to do, in plan order (Apple Intelligence's when it gave one)
     var remainingRides: [Pick] {
-        let open = rides.filter { !doneIds.contains($0.id) && !skippedIds.contains($0.id) }
+        // Ticked off under today's feed id, picked under a former one: still the same ride
+        let finished = RideCatalog.withAllIds(Set(doneIds + skippedIds))
+        let open = rides.filter { !finished.contains($0.id) }
         guard !aiOrder.isEmpty else { return open }
         let rank = Dictionary(aiOrder.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
         return open.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
@@ -281,6 +283,8 @@ enum InterestSuggestions {
 extension RideInfo: Equatable {
     static func == (a: RideInfo, b: RideInfo) -> Bool {
         a.heightInches == b.heightInches
+            && a.isHeightConfirmed == b.isHeightConfirmed && a.aloneInches == b.aloneInches
+            && a.maxInches == b.maxInches && a.indoors == b.indoors
             && a.thrill == b.thrill && a.type == b.type && a.lightningLane == b.lightningLane
     }
 }
@@ -425,9 +429,9 @@ final class ItineraryService {
     }
 
     func add(_ pick: DayItinerary.Pick) {
-        guard var it = itinerary, !it.rides.contains(where: { $0.id == pick.id }) else { return }
+        guard var it = itinerary, !it.rides.contains(where: { RideCatalog.isSame($0.id, pick.id) }) else { return }
         it.rides.append(pick)
-        it.skippedIds.removeAll { $0 == pick.id }
+        it.skippedIds.removeAll { RideCatalog.isSame($0, pick.id) }
         itinerary = it
         persist()
     }
@@ -456,7 +460,7 @@ final class ItineraryService {
         // Anything logged with "Rode It" today counts as done
         let today = Calendar.current.startOfDay(for: .now)
         let logs = (try? context.fetch(FetchDescriptor<RideLog>(predicate: #Predicate { $0.riddenAt >= today }))) ?? []
-        let ridden = Set(logs.map(\.rideId))
+        let ridden = RideCatalog.withAllIds(Set(logs.map(\.rideId)))
         let newlyDone = it.rides.map(\.id).filter { ridden.contains($0) && !it.doneIds.contains($0) }
         if !newlyDone.isEmpty {
             it.doneIds += newlyDone
@@ -468,7 +472,7 @@ final class ItineraryService {
         let fallbackPark = parks.first?.name ?? ""
         let rideById = Dictionary(viewModel.allRides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let picks = it.remainingRides.map(\.id)
-        let remaining = picks.compactMap { rideById[$0] }.filter(\.isOperating)
+        let remaining = picks.compactMap { RideCatalog.value(of: $0, in: rideById) }.filter(\.isOperating)
         Task {
             let planRides = await PlanInputs.planRides(remaining, parks: parks, fallbackParkName: fallbackPark,
                                                        resort: resort)
@@ -515,7 +519,7 @@ final class ItineraryService {
         liveUpdatedAt = now
 
         // Interest suggestions to fill open time
-        let planned = Set(it.rides.map(\.id)).union(it.doneIds)
+        let planned = RideCatalog.withAllIds(Set(it.rides.map(\.id)).union(it.doneIds))
         let candidates = viewModel.allRides.compactMap { ride -> InterestSuggestions.Candidate? in
             guard ride.isOperating, let wait = ride.waitMinutes else { return nil }
             let walk = DayPlanBuilder.walkMinutes(from: location, to: ride.coordinate)

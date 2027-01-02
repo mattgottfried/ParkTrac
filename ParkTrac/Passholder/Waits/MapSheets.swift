@@ -99,13 +99,13 @@ private enum TripProgress {
         let title = park?.name ?? "\(viewModel.selectedGroup.rawValue) (All Parks)"
         let trip = VisitTripGrouper.latestTripLogs(newestFirst: logs)
             .filter { park == nil || $0.parkName == park?.name }
-        let progress = ParkBingo.progress(roster: roster, riddenThisTrip: Set(trip.map(\.rideName)))
+        let progress = ParkBingo.progress(roster: roster, riddenThisTrip: Set(trip.map(\.officialName)))
         return (title, progress.ridden, progress.remaining)
     }
 
     /// Short waits on rides you haven't logged yet today
     static func wrapUpPicks(viewModel: WaitTimesViewModel, logs: [RideLog]) -> [DisplayRide] {
-        let riddenToday = Set(logs.prefix { Calendar.current.isDateInToday($0.riddenAt) || $0.riddenAt > .now }.map(\.rideId))
+        let riddenToday = RideCatalog.withAllIds(Set(logs.prefix { Calendar.current.isDateInToday($0.riddenAt) || $0.riddenAt > .now }.map(\.rideId)))
         let picks = ParkWrapUp.picks(rides: viewModel.allRides.map { (id: $0.id, waitMinutes: $0.waitMinutes, isOperating: $0.isOperating) },
                                      riddenTodayIds: riddenToday)
         let byId = Dictionary(viewModel.allRides.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

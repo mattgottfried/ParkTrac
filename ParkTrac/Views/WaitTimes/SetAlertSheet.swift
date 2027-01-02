@@ -44,8 +44,8 @@ struct SetAlertSheet: View {
         let alert = RideAlert(rideId: ride.id, rideName: ride.name, thresholdMinutes: threshold,
                               parkId: ride.parkId, parkName: parkName, resort: appState.selectedResort)
         do {
-            let rideId = ride.id
-            let replaced = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { $0.rideId == rideId }))
+            let rideIds = RideCatalog.feedIds(of: ride.id)
+            let replaced = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { rideIds.contains($0.rideId) }))
             // The new one first: if it can't be saved, the alert that's already set still stands
             try context.insertAndSave(alert)
             if !replaced.isEmpty {

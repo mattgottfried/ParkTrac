@@ -116,7 +116,7 @@ final class SeaWorldTests: XCTestCase {
         XCTAssertEqual(RideMetadata.info(for: "Infinity Falls®", resort: .seaworld)?.heightInches, 42)
         XCTAssertEqual(RideMetadata.info(for: "Expedition Odyssey Fire & Ice", resort: .seaworld)?.heightInches, 39)
         XCTAssertEqual(RideMetadata.info(for: "Ihu's Breakaway Falls", resort: .seaworld)?.heightInches, 48)
-        XCTAssertNil(RideMetadata.info(for: "Whanau Way", resort: .seaworld), "height not confirmed — shown as unknown")
+        XCTAssertEqual(RideMetadata.info(for: "Whanau Way", resort: .seaworld)?.isHeightConfirmed, false, "SeaWorld's pages disagree")
         XCTAssertNil(RideMetadata.info(for: "Mako", resort: .universal))
         XCTAssertFalse(RideMetadata.hasSingleRider(name: "Mako", resort: .seaworld))
         XCTAssertTrue(RideMetadata.isIndoor(name: "Expedition Odyssey Fire & Ice", resort: .seaworld))
@@ -168,7 +168,7 @@ final class SeaWorldTests: XCTestCase {
         XCTAssertEqual(Set(hotels.map(\.tier)), ["Official Hotel", "Hotel Partner"])
         XCTAssertEqual(Set(allSeedHotels.map(\.name)).count, allSeedHotels.count, "names are the seed key")
         XCTAssertEqual(allCharacterAppearances.filter { $0.resort == ParkGroup.seaworld.rawValue }.count, 5)
-        XCTAssertTrue(RideSensory.flags(for: "Kraken®").contains(.loud))
+        XCTAssertTrue(RideSensory.flags(for: "Kraken®").contains(.suddenMoment))
     }
 
     func testRestaurantsAreSeeded() {

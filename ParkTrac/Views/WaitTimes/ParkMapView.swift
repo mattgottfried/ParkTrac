@@ -347,10 +347,10 @@ struct ParkMapView: View {
     private func openPendingRide() {
         let router = DeepLinkRouter.shared
         guard let id = router.pendingRideId else { return }
-        if viewModel.listedRides.contains(where: { $0.id == id }) {
+        if let ride = RideCatalog.live(id, in: viewModel.listedRides) {
             router.pendingRideId = nil
             screen.sheet = nil
-            screen.openRideId = id
+            screen.openRideId = ride.id
         } else if viewModel.lastRefreshed != nil && !viewModel.isLoading {
             // Loaded and still not found (e.g. other resort) — drop it rather than pop up later
             router.pendingRideId = nil

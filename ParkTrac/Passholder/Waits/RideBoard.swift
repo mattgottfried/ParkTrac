@@ -114,8 +114,8 @@ struct RideBoardFeed: View {
         let outlooks = RideOutlooks.shared.hours, usuals = GoodTimeService.shared.usuals
         let reliability = ParkyStore.shared.reliability
         let me = LocationService.shared.userCoordinate
-        let alertsSet = Dictionary(alerts.map { ($0.rideId, $0.thresholdMinutes) }, uniquingKeysWith: { first, _ in first })
-        let watched = Set(ReopenWatchService.shared.watches.filter(\.isToday).map(\.rideId))
+        let alertsSet = Dictionary(alerts.flatMap { alert in RideCatalog.feedIds(of: alert.rideId).map { ($0, alert.thresholdMinutes) } }, uniquingKeysWith: { first, _ in first })
+        let watched = RideCatalog.withAllIds(Set(ReopenWatchService.shared.watches.filter(\.isToday).map(\.rideId)))
         let all = viewModel.listedRides.map { ride -> RideBrief in
             let park = parks[ride.parkId]
             let lastHour = park?.lastHour ?? 21

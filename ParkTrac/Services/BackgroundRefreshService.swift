@@ -203,6 +203,7 @@ enum BackgroundRefreshService {
             record: { WaitTimeRecorder.shared.record(rides: $0, context: context) },
             check: { resort, parks, rides in
                 let names = Dictionary(parks.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+                RideAliases.shared.noteLive(rides, resort: resort)
                 // Wait alerts the alert server isn't watching
                 NotificationService.shared.checkAlerts(rides: rides, context: context, resort: resort, parkNames: names)
                 // Lightning Lane watches get background coverage too (≈hourly, iOS decides)

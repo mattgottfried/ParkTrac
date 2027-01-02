@@ -18,21 +18,22 @@ struct RideCounterView: View {
     }
 
     private var topRide: (name: String, count: Int)? {
-        MostRiddenRide.pick(counts: Dictionary(resortLogs.map { ($0.rideName, 1) }, uniquingKeysWith: +))
+        MostRiddenRide.pick(counts: Dictionary(resortLogs.map { ($0.officialName, 1) }, uniquingKeysWith: +))
     }
 
-    /// Group logs by rideName, sorted by count or recency
+    /// Group logs by ride (every name it has had), sorted by count or recency
     private var rideGroups: [(name: String, parkName: String, count: Int, lastRidden: Date)] {
         var dict: [String: (parkName: String, count: Int, lastRidden: Date)] = [:]
         for log in resortLogs {
-            if let existing = dict[log.rideName] {
-                dict[log.rideName] = (
+            let name = log.officialName
+            if let existing = dict[name] {
+                dict[name] = (
                     parkName: existing.parkName,
                     count: existing.count + 1,
                     lastRidden: max(existing.lastRidden, log.riddenAt)
                 )
             } else {
-                dict[log.rideName] = (parkName: log.parkName, count: 1, lastRidden: log.riddenAt)
+                dict[name] = (parkName: log.parkName, count: 1, lastRidden: log.riddenAt)
             }
         }
         let groups = dict.map { (name: $0.key, parkName: $0.value.parkName, count: $0.value.count, lastRidden: $0.value.lastRidden) }
@@ -117,7 +118,7 @@ struct RideCounterView: View {
     }
 
     private func deleteAllLogs(named rideName: String) {
-        let doomed = resortLogs.filter { $0.rideName == rideName }
+        let doomed = resortLogs.filter { $0.officialName == rideName }
         UndoDeleteCenter.shared.delete(doomed, message: "Deleted \(doomed.count) \(rideName) ride\(doomed.count == 1 ? "" : "s")", in: context)
     }
 

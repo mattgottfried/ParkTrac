@@ -361,7 +361,7 @@ enum TimerMath {
 
     /// Today's unfinished Lightning Lane / DAS / AAP return for a ride
     static func isOpenReturn(_ item: PlanItem, rideId: String, calendar: Calendar = .current, now: Date = .now) -> Bool {
-        (item.kind == "ll" || item.kind == "aap") && !item.isDone && item.rideId == rideId
+        (item.kind == "ll" || item.kind == "aap") && !item.isDone && item.rideId.map { RideCatalog.isSame($0, rideId) } == true
             && calendar.isDate(item.date, inSameDayAs: now)
     }
 }

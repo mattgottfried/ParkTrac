@@ -61,10 +61,10 @@ struct LiveUpdates: View {
                                   uniquingKeysWith: { first, _ in first }))
         WaitTimeRecorder.shared.record(rides: viewModel.allRides, context: context)
         let liveRides = viewModel.allRides
-        let mustDos = appState.wishList
+        let mustDos = appState.savedWishes
         Task { await GoodTimeService.shared.update(rides: liveRides, mustDo: mustDos) }
         // Must-Do down / back-up alerts (server pushes when Instant Alerts is on)
-        MustDoDownService.shared.update(rides: viewModel.allRides, mustDo: appState.wishList,
+        MustDoDownService.shared.update(rides: viewModel.allRides, mustDo: appState.savedWishes,
                                         resort: viewModel.selectedGroup, context: context,
                                         parkName: { id in viewModel.currentParks.first { $0.id == id }?.name ?? "" })
         // Community wait history (server) — once per park per day

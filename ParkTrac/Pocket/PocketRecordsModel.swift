@@ -113,11 +113,11 @@ enum PocketRecords {
     }
 
     static func topRide(_ ledger: PocketLedger) -> PocketRecord {
-        guard let best = MostRiddenRide.pick(counts: Dictionary(ledger.rides.map { ($0.name, 1) }, uniquingKeysWith: +)) else {
+        guard let best = MostRiddenRide.pick(counts: Dictionary(ledger.rides.map { ($0.officialName, 1) }, uniquingKeysWith: +)) else {
             return PocketRecord(kind: .topRide, detail: "Tap Rode It on a ride to start counting.")
         }
         return PocketRecord(kind: .topRide, text: best.name, detail: "Ridden \(best.count) \(best.count == 1 ? "time" : "times")",
-                            entries: PocketEntries(rides: ledger.rides.filter { $0.name == best.name }.map(\.ref)))
+                            entries: PocketEntries(rides: ledger.rides.filter { $0.officialName == best.name }.map(\.ref)))
     }
 
     /// Your ratings decide. Without any, the place with the most food purchases stands in, and says so.

@@ -403,6 +403,7 @@ final class WaitTimesViewModel {
             if trends != waitTrends { waitTrends = trends }
         }
         if successCount > 0 {
+            RideAliases.shared.noteLive(allRides, resort: resort)
             LightningLaneWatchService.shared.check(rides: allRides)
             ReopenWatchService.shared.check(rides: allRides)
             InstantAlertsService.shared.refreshIfStale()

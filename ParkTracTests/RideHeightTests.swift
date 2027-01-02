@@ -25,18 +25,24 @@ final class RideHeightTests: XCTestCase {
     }
 
     func testEligibility() throws {
-        // 40" (101.6 cm) child vs a 40" Orlando ride: rides
+        // TRON is 48", not the 40" the app once had
         let tron = try XCTUnwrap(RideMetadata.info(for: "TRON Lightcycle / Run", resort: .disney))
-        XCTAssertTrue(tron.allows(heightCm: 40 * 2.54))
+        XCTAssertFalse(tron.allows(heightCm: 40 * 2.54))
+        XCTAssertTrue(tron.allows(heightCm: 48 * 2.54))
         XCTAssertTrue(RideInfo(heightInches: nil, thrill: .family, type: .family, lightningLane: false).allows(heightCm: 60))
     }
 
     // MARK: Single rider / alternate ride suggestion
 
-    func testSingleRiderIsUniversalOnly() {
+    func testSingleRiderFollowsTheParksLists() {
         XCTAssertTrue(RideMetadata.hasSingleRider(name: "The Incredible Hulk Coaster", resort: .universal))
-        XCTAssertTrue(RideMetadata.hasSingleRider(name: "Jurassic World VelociCoaster®", resort: .universal), "punctuation-insensitive")
-        XCTAssertFalse(RideMetadata.hasSingleRider(name: "Space Mountain", resort: .disney), "Disney doesn't run single rider")
+        XCTAssertTrue(RideMetadata.hasSingleRider(name: "Revenge of the Mummy™", resort: .universal), "punctuation-insensitive")
+        XCTAssertFalse(RideMetadata.hasSingleRider(name: "Jurassic World VelociCoaster", resort: .universal), "Universal says it has none")
+        for name in ["Test Track", "Remy's Ratatouille Adventure", "Star Wars: Rise of the Resistance",
+                     "Millennium Falcon: Smugglers Run", "Rock 'n' Roller Coaster Starring The Muppets"] {
+            XCTAssertTrue(RideMetadata.hasSingleRider(name: name, resort: .disney), name)
+        }
+        XCTAssertFalse(RideMetadata.hasSingleRider(name: "Space Mountain", resort: .disney))
         XCTAssertFalse(RideMetadata.hasSingleRider(name: "Big Thunder Mountain Railroad", resort: .disney), "no single rider line")
     }
 
@@ -112,7 +118,7 @@ final class RideHeightTests: XCTestCase {
 
     func testSensoryFlagsForAKnownRide() {
         let flags = RideSensory.flags(for: "Space Mountain")
-        XCTAssertEqual(flags.labels, ["Dark", "Sudden moments"])
+        XCTAssertEqual(flags.labels, ["Loud", "Dark", "Sudden moments"])
     }
 
     func testSensoryFlagsMatchAnApiNameVariant() {
@@ -120,7 +126,7 @@ final class RideHeightTests: XCTestCase {
             .contains(.loud))
     }
 
-    func testNoSensoryFlagsForAnUnresearchedRide() {
+    func testNoSensoryFlagsForAGentleRide() {
         XCTAssertTrue(RideSensory.flags(for: "Dumbo the Flying Elephant").isEmpty)
     }
 

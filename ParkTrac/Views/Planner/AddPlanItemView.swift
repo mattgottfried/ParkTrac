@@ -157,7 +157,7 @@ struct AddPlanItemView: View {
 
     /// Rides already in today's My Day at this resort
     private var plannedIds: Set<String> {
-        Set(planItems.filter { $0.resort == resort && Calendar.current.isDateInToday($0.date) }.compactMap(\.rideId))
+        RideCatalog.withAllIds(Set(planItems.filter { $0.resort == resort && Calendar.current.isDateInToday($0.date) }.compactMap(\.rideId)))
     }
 
     private var passName: String { group.returnPassNames.section }

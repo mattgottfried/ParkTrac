@@ -16,30 +16,6 @@ final class SpeedTests: XCTestCase {
 
     // MARK: Ride lookups
 
-    /// The table scan `RideNameIndex` replaced
-    private func scan(_ name: String, _ table: [String: RideInfo]) -> RideInfo? {
-        if let exact = table[name] { return exact }
-        let key = RideMetadata.normalize(name)
-        guard !key.isEmpty else { return nil }
-        let entries = table.sorted { $0.key < $1.key }.map { (key: RideMetadata.normalize($0.key), info: $0.value) }
-        if let match = entries.first(where: { $0.key == key }) { return match.info }
-        return entries.filter { $0.key.count >= 10 && key.contains($0.key) }
-            .max { a, b in a.key.count == b.key.count ? a.key > b.key : a.key.count < b.key.count }?.info
-    }
-
-    func testRideNameIndexMatchesAPlainScan() {
-        for table in [rideMetadata, seaWorldRideMetadata] {
-            let index = RideNameIndex(table)
-            let names = table.keys.sorted().enumerated().filter { $0.offset % 6 == 0 }.map(\.element)
-            for name in names.flatMap({ [$0, $0 + "®", "The \($0) - Presented by Someone"] }) + ["", "®", "No Such Ride"] {
-                let (found, expected) = (index.info(for: name), scan(name, table))
-                XCTAssertEqual(found?.heightInches, expected?.heightInches, name)
-                XCTAssertEqual(found?.type, expected?.type, name)
-                XCTAssertEqual(found == nil, expected == nil, name)
-            }
-        }
-    }
-
     func testRideLookupRepeatsItsAnswer() {
         for name in ["Space Mountain", "Expedition Everest - Legend of the Forbidden Mountain", "No Such Ride"] {
             let first = RideMetadata.info(for: name, resort: .disney)

@@ -145,7 +145,7 @@ struct SmartPlannerView: View {
             startTime = effectiveStartTime()
             let savedInterests = (UserDefaults.standard.stringArray(forKey: Self.interestsKey) ?? []).compactMap(Interest.init(rawValue:))
             interests = Set(ItineraryService.shared.active(for: appState.selectedResort)?.interests ?? savedInterests)
-            for ride in availableRides where appState.wishList.contains(ride.id) {
+            for ride in appState.mustDos(in: availableRides) {
                 selectedRideIds.insert(ride.id)
             }
             // Siri: "Plan my day" — pick the rides/shows it names, then plan straight away

@@ -81,6 +81,9 @@ struct WhatToRideNextIntent: AppIntent {
                 .map { (ride: DisplayRide(live: $0, parkId: park.id, location: nil), parkName: park.name) }
         }
 
+        RideAliases.shared.noteLive(rides.map(\.ride), resort: resort)
+        let mustDoIds = Set(RideCatalog.todaysRides(for: mustDo, in: rides.map(\.ride)).map(\.id))
+
         // "Usually" comes from the waits this phone has recorded
         var history: [String: [(date: Date, wait: Int)]] = [:]
         if let container = try? PersistenceController.makeTelemetryContainer() {
@@ -88,16 +91,16 @@ struct WhatToRideNextIntent: AppIntent {
             let records = (try? ModelContext(container).fetch(FetchDescriptor<WaitTimeRecord>(
                 predicate: #Predicate { $0.recordedAt >= since }))) ?? []
             for r in records {
-                if let w = r.waitMinutes { history[r.rideId, default: []].append((date: r.recordedAt, wait: w)) }
+                if let w = r.waitMinutes { history[RideCatalog.key(r.rideId), default: []].append((date: r.recordedAt, wait: w)) }
             }
         }
 
         let candidates = rides.compactMap { item -> NextRideAdvisor.Candidate? in
             guard item.ride.isOperating, let wait = item.ride.waitMinutes, wait > 0 else { return nil }
-            let usual = GoodTimeToRide.usual(samples: history[item.ride.id] ?? [])
+            let usual = GoodTimeToRide.usual(samples: history[RideCatalog.key(item.ride.id)] ?? [])
             let deal = GoodTimeToRide.deal(rideId: item.ride.id, wait: wait, isOperating: true, usual: usual)
             return .init(name: item.ride.name, parkName: item.parkName, wait: wait,
-                         usual: deal?.usual.minutes, isMustDo: mustDo.contains(item.ride.id))
+                         usual: deal?.usual.minutes, isMustDo: mustDoIds.contains(item.ride.id))
         }
         return .result(dialog: "\(NextRideAdvisor.dialog(NextRideAdvisor.pick(candidates)))")
     }

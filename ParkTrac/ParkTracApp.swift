@@ -35,6 +35,7 @@ struct ParkTracApp: App {
                     NSUbiquitousKeyValueStore.default.synchronize()
                     await BucketListService.shared.seedIfNeeded(context: container.mainContext)
                     BackgroundRefreshService.schedule()
+                    await RideAliases.shared.learnFromRecords(in: container)
                 }
         }
         .modelContainer(container)

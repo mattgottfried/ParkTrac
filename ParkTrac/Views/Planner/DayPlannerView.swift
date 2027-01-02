@@ -93,7 +93,7 @@ struct DayPlannerView: View {
 
     private func liveWait(for item: PlanItem) -> Int? {
         guard let rideId = item.rideId, !rideId.isEmpty else { return nil }
-        return waitTimesVM.allRides.first(where: { $0.id == rideId })?.waitMinutes
+        return RideCatalog.live(rideId, in: waitTimesVM.allRides)?.waitMinutes
     }
 
     var body: some View {
@@ -361,7 +361,7 @@ struct DayPlannerView: View {
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if let ll = waitTimesVM.allRides.first(where: { $0.id == watch.rideId })?.multiPass {
+                            if let ll = RideCatalog.live(watch.rideId, in: waitTimesVM.allRides)?.multiPass {
                                 Text(ll.shortText)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(ll.isAvailable ? Color.orange : Color.secondary)

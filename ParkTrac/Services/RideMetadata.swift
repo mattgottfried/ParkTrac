@@ -53,24 +53,31 @@ enum RideType: String {
     }
 }
 
-extension RideInfo {
-    /// Dark rides, simulators and shows are indoors
-    var isIndoorByType: Bool { type == .darkRide || type == .simulator || type == .showOrLive }
-}
-
 struct RideInfo {
-    let heightInches: Int?     // nil = no requirement
+    let heightInches: Int?     // nil = no requirement, or not confirmed (`isHeightConfirmed`)
     let thrill: ThrillLevel
     let type: RideType
     let lightningLane: Bool    // true = Lightning Lane / Express Pass / Quick Queue
+    /// False = the park's own page doesn't settle the height. Never "no requirement".
+    var isHeightConfirmed = true
+    /// Least height to ride without a companion, when the park gives one
+    var aloneInches: Int? = nil
+    var maxInches: Int? = nil
+    /// nil = the park doesn't say
+    var indoors: Bool? = nil
 
     /// Minimum height in centimetres (the Height Checker can show either unit)
     var minimumCm: Double? { heightInches.map { Double($0) * 2.54 } }
 
     var hasHeightRequirement: Bool { minimumCm != nil }
 
-    /// Can a guest of this height ride?
+    func isTooTall(heightCm guest: Double) -> Bool {
+        maxInches.map { guest - 0.01 > Double($0) * 2.54 } ?? false
+    }
+
+    /// Can a guest of this height ride? Never yes for a height that isn't confirmed.
     func allows(heightCm guest: Double) -> Bool {
+        guard isHeightConfirmed, !isTooTall(heightCm: guest) else { return false }
         guard let min = minimumCm else { return true }
         return guest + 0.01 >= min
     }
@@ -107,89 +114,37 @@ enum HeightFormat {
 // MARK: - Lookup
 
 enum RideMetadata {
-    /// The metadata table for a resort. Disney World and Universal
-    /// Orlando share one table (their names are unique).
+    /// A resort's rides by official name, without the ones that closed for good or aren't open yet.
+    /// The facts are in RideCatalogData.swift.
     static func catalog(for resort: ParkGroup) -> [String: RideInfo] {
-        switch resort {
-        case .disney, .universal: return rideMetadata
-        case .seaworld:           return seaWorldRideMetadata
-        }
+        Dictionary(RideCatalog.rides.filter { $0.resort == resort && $0.status != .closedForGood && $0.status != .notOpenYet }
+            .map { ($0.name, $0.info) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Rides you stay dry on even though their type isn't a dark ride / simulator / show
-    /// (indoor coasters, indoor boats and trams). Compared normalized, across all resorts.
-    static let indoorOverrides: Set<String> = Set([
-        "Space Mountain",
-        "Guardians of the Galaxy: Cosmic Rewind",
-        "Rock 'n' Roller Coaster Starring Aerosmith",
-        "Rock 'n' Roller Coaster",
-        "Soarin' Around the World",
-        "Revenge of the Mummy",
-        "Monsters Unchained: The Frankenstein Experiment",
-        "Living with the Land",
-    ].map { RideMetadata.normalize($0) })
+    /// The coasters Coaster Collector asks for at each resort, by official name.
+    static let resortCoasters: [ParkGroup: Set<String>] = badgeCoasters.mapValues { Set($0.map(\.name)) }
 
-    /// Rides with a standing single rider queue — Universal only; Disney doesn't run them.
-    /// Compared normalized. Sourced Sept 2026; single rider is turned
-    /// on and off by operations, so this says a ride *has* one, not that it's open right now
-    /// (the live API has no per-ride single rider signal to check).
-    static let singleRiderRides: Set<String> = Set([
-        // Universal Orlando — Islands of Adventure
-        "The Amazing Adventures of Spider-Man", "Doctor Doom's Fearfall",
-        "Dudley Do-Right's Ripsaw Falls", "Hagrid's Magical Creatures Motorbike Adventure",
-        "Harry Potter and the Forbidden Journey", "The Incredible Hulk Coaster",
-        "Jurassic Park River Adventure", "Jurassic World VelociCoaster",
-        // Universal Orlando — Universal Studios Florida
-        "Harry Potter and the Escape from Gringotts", "Men in Black Alien Attack",
-        // Epic Universe
-        "Stardust Racers", "Mario Kart: Bowser's Challenge", "Mine-Cart Madness",
-        "Hiccup's Wing Gliders", "Curse of the Werewolf", "Monsters Unchained: The Frankenstein Experiment",
-        "Harry Potter and the Battle at the Ministry", "Yoshi's Adventure",
-    ].map { RideMetadata.normalize($0) })
+    private static let badgeCoasters = Dictionary(grouping: RideCatalog.rides.filter { RideCatalogData.badgeCoasters.contains($0.id) },
+                                                  by: \.resort)
 
-    /// Each resort's named coasters, curated by hand — Orlando's `rideMetadata` table is shared
-    /// between Disney and Universal (their ride names don't collide) with no per-resort tag, so
-    /// it can't be filtered by resort the way `catalog(for:)` can. Best-effort and not exhaustive,
-    /// same spirit as `singleRiderRides`/`indoorOverrides` above — a closed, renamed or newly
-    /// opened coaster may need updating here (compiled Oct 2026).
-    static let resortCoasters: [ParkGroup: Set<String>] = [
-        .disney: Set([
-            "Space Mountain", "Big Thunder Mountain Railroad", "Seven Dwarfs Mine Train",
-            "Expedition Everest", "TRON Lightcycle / Run", "Guardians of the Galaxy: Cosmic Rewind",
-            "Rock 'n' Roller Coaster Starring Aerosmith", "Slinky Dog Dash",
-        ].map { RideMetadata.normalize($0) }),
-        .universal: Set([
-            "The Incredible Hulk Coaster", "Jurassic World VelociCoaster",
-            "Hagrid's Magical Creatures Motorbike Adventure", "Revenge of the Mummy",
-            "Stardust Racers", "Mine-Cart Madness", "Curse of the Werewolf",
-        ].map { RideMetadata.normalize($0) }),
-        .seaworld: Set(["Mako", "Manta", "Kraken", "Pipeline: The Surf Coaster", "Ice Breaker", "Penguin Trek"]
-            .map { RideMetadata.normalize($0) }),
-    ]
-
-    /// True once every one of a resort's named coasters has been ridden at least once.
+    /// True once every one of a resort's named coasters has been ridden at least once, under any
+    /// name it has had.
     static func hasAllCoasters(for resort: ParkGroup, riddenNames: [String]) -> Bool {
-        guard let roster = resortCoasters[resort], !roster.isEmpty else { return false }
-        let ridden = Set(riddenNames.map { RideMetadata.normalize($0) })
-        return roster.isSubset(of: ridden)
+        guard let roster = badgeCoasters[resort], !roster.isEmpty else { return false }
+        return Set(roster.map(\.id)).isSubset(of: riddenNames.compactMap { RideCatalog.ride(named: $0, at: resort)?.id })
     }
 
+    /// The park lists a single rider line for it, at Disney as well as Universal (SeaWorld doesn't
+    /// publish any). Operations open and close these lines, so it's a line the ride *has*, not one
+    /// that's open right now.
     static func hasSingleRider(name: String, resort: ParkGroup) -> Bool {
-        // Disney parks don't run single rider; SeaWorld doesn't publish any
-        guard resort == .universal else { return false }
-        return singleRiderMemo.value(for: name) {
-            let key = normalize(name)
-            return singleRiderRides.contains(key) || singleRiderRides.contains(where: { $0.count >= 10 && key.contains($0) })
-        }
+        RideCatalog.ride(named: name, at: resort)?.singleRider ?? false
     }
 
-    /// Mostly indoors, so it keeps running (and you stay dry) in the rain.
+    /// Mostly indoors, so it keeps running (and you stay dry) in the rain. False when the park
+    /// doesn't say.
     static func isIndoor(name: String, resort: ParkGroup) -> Bool {
-        let override = indoorMemo.value(for: name) {
-            let key = normalize(name)
-            return indoorOverrides.contains(key) || indoorOverrides.contains(where: { $0.count >= 10 && key.contains($0) })
-        }
-        return override || (info(for: name, resort: resort)?.isIndoorByType ?? false)
+        RideCatalog.ride(named: name, at: resort)?.indoors ?? false
     }
 
     /// Lowercased letters and digits only, so "Indiana Jones® Adventure: Temple…" and
@@ -200,52 +155,10 @@ enum RideMetadata {
                as: UTF8.self)
     }
 
-    /// Finds a ride's metadata by its themeparks.wiki name: exact, then punctuation-insensitive,
-    /// then (for longer names) an API name that contains a known name, e.g. "Expedition Everest - Legend of the Forbidden Mountain".
-    ///
-    /// Called several times per ride card while scrolling, so the answer (including "not found")
-    /// is remembered per name — the tables never change while the app runs.
+    /// A ride's facts by any name it has had, spelling aside. nil = a ride the catalog doesn't know.
+    /// Called several times per ride while scrolling: a dictionary lookup, remembered per name.
     static func info(for name: String, resort: ParkGroup) -> RideInfo? {
-        switch resort {
-        case .disney, .universal: return orlandoMemo.value(for: name) { orlandoIndex.info(for: name) }
-        case .seaworld:           return seaworldMemo.value(for: name) { seaworldIndex.info(for: name) }
-        }
-    }
-
-    // MARK: Lookup cache
-
-    private static let orlandoIndex = RideNameIndex(rideMetadata)
-    private static let seaworldIndex = RideNameIndex(seaWorldRideMetadata)
-    private static let orlandoMemo = LookupMemo<RideInfo?>()
-    private static let seaworldMemo = LookupMemo<RideInfo?>()
-    private static let singleRiderMemo = LookupMemo<Bool>()
-    private static let indoorMemo = LookupMemo<Bool>()
-}
-
-/// A metadata table with its names normalized once, instead of on every lookup.
-struct RideNameIndex {
-    private let table: [String: RideInfo]
-    private let byKey: [String: RideInfo]
-    /// Names long enough to be matched inside a longer API name, longest first
-    private let contained: [(key: String, info: RideInfo)]
-
-    init(_ table: [String: RideInfo]) {
-        self.table = table
-        // Sorted so two names that normalize the same always resolve the same way
-        let normalized = table.sorted { $0.key < $1.key }.map { (key: RideMetadata.normalize($0.key), info: $0.value) }
-        byKey = Dictionary(normalized.map { ($0.key, $0.info) }, uniquingKeysWith: { first, _ in first })
-        contained = normalized.filter { $0.key.count >= 10 }.sorted { a, b in
-            a.key.count == b.key.count ? a.key < b.key : a.key.count > b.key.count
-        }
-    }
-
-    func info(for name: String) -> RideInfo? {
-        if let exact = table[name] { return exact }
-        let key = RideMetadata.normalize(name)
-        guard !key.isEmpty else { return nil }
-        if let match = byKey[key] { return match }
-        // Longest contained name wins; short names are too ambiguous to match inside others
-        return contained.first { key.contains($0.key) }?.info
+        RideCatalog.ride(named: name, at: resort)?.info
     }
 }
 
@@ -390,11 +303,9 @@ enum ThrillBingo {
 // MARK: - Sensory heads-up (pure)
 // Picking a ride without surprises — loud noises, darkness, or a sudden drop/launch/turn — is
 // useful for anyone pacing a day without a return-time pass, not just a formal accessibility
-// need. Best-effort and NOT exhaustive: sourced from Disney's own published Sensory Experience
-// Guide descriptions and widely-documented ride descriptions (Oct 2026), covering only the most
-// commonly-flagged attractions. No claim is made about any ride not listed here — absence just
-// means it wasn't researched, not that it's quiet. Always defer to the parks' own live sensory
-// guides (Disney/Universal apps) for anything safety-relevant.
+// need. From the parks' own sensory and rider guides (RideCatalogData.swift, Jan 2027). No claim is
+// made about a ride with no flags: the water parks, for one, aren't in the guides. Always defer to
+// the parks' own live guides (Disney/Universal apps) for anything safety-relevant.
 
 struct SensoryFlags: OptionSet {
     let rawValue: Int
@@ -413,171 +324,6 @@ struct SensoryFlags: OptionSet {
 }
 
 enum RideSensory {
-    private static let table: [String: SensoryFlags] = {
-        let entries: [String: SensoryFlags] = [
-            "Space Mountain": [.dark, .suddenMoment],
-            "Rock 'n' Roller Coaster Starring Aerosmith": [.loud, .dark, .suddenMoment],
-            "Guardians of the Galaxy: Cosmic Rewind": [.loud, .dark],
-            "TRON Lightcycle / Run": [.loud, .dark],
-            "The Twilight Zone Tower of Terror": [.dark, .suddenMoment],
-            "DINOSAUR": [.loud, .dark, .suddenMoment],
-            "Haunted Mansion": [.dark],
-            "Avatar Flight of Passage": [.dark],
-            "Expedition Everest - Legend of the Forbidden Mountain": [.dark, .suddenMoment],
-            "Revenge of the Mummy": [.loud, .dark],
-            "Harry Potter and the Escape from Gringotts": [.dark, .suddenMoment],
-            // SeaWorld's own sensory guide (2023) and ride pages
-            "Journey to Atlantis": [.dark, .suddenMoment],
-            "Expedition Odyssey Fire & Ice": [.dark, .suddenMoment],
-            "Kraken": [.loud],
-        ]
-        return Dictionary(uniqueKeysWithValues: entries.map { (RideMetadata.normalize($0.key), $0.value) })
-    }()
-
-    static func flags(for name: String) -> SensoryFlags {
-        let key = RideMetadata.normalize(name)
-        if let exact = table[key] { return exact }
-        return table.first(where: { $0.key.count >= 10 && key.contains($0.key) })?.value ?? []
-    }
+    /// Nothing for a ride the guides don't describe or the catalog doesn't know
+    static func flags(for name: String) -> SensoryFlags { RideCatalog.ride(named: name)?.senses ?? [] }
 }
-
-// MARK: - Ride Metadata Dictionary
-// Keyed by exact ride name as returned by the themeparks.wiki API.
-
-let rideMetadata: [String: RideInfo] = [
-
-    // MARK: Magic Kingdom
-
-    "Seven Dwarfs Mine Train": RideInfo(heightInches: 38, thrill: .moderate,  type: .coaster,   lightningLane: true),
-    "TRON Lightcycle / Run":   RideInfo(heightInches: 40, thrill: .thrilling,  type: .coaster,   lightningLane: true),
-    "Space Mountain":          RideInfo(heightInches: 44, thrill: .moderate,   type: .coaster,   lightningLane: true),
-    "Big Thunder Mountain Railroad": RideInfo(heightInches: 40, thrill: .moderate, type: .coaster, lightningLane: true),
-    "Tiana's Bayou Adventure": RideInfo(heightInches: 40, thrill: .moderate,   type: .water,     lightningLane: true),
-    "Splash Mountain":         RideInfo(heightInches: 40, thrill: .moderate,   type: .water,     lightningLane: false),
-    "Haunted Mansion":         RideInfo(heightInches: nil, thrill: .family,    type: .darkRide,  lightningLane: true),
-    "Pirates of the Caribbean": RideInfo(heightInches: nil, thrill: .family,   type: .darkRide,  lightningLane: false),
-    "Peter Pan's Flight":      RideInfo(heightInches: nil, thrill: .family,    type: .darkRide,  lightningLane: true),
-    "The Many Adventures of Winnie the Pooh": RideInfo(heightInches: nil, thrill: .family, type: .darkRide, lightningLane: true),
-    "Buzz Lightyear's Space Ranger Spin": RideInfo(heightInches: nil, thrill: .family, type: .darkRide, lightningLane: true),
-    "It's a Small World":      RideInfo(heightInches: nil, thrill: .family,    type: .darkRide,  lightningLane: false),
-    "Tomorrowland Speedway":   RideInfo(heightInches: 54, thrill: .family,     type: .family,    lightningLane: false),
-    "Dumbo the Flying Elephant": RideInfo(heightInches: nil, thrill: .family,  type: .family,    lightningLane: false),
-    "Mad Tea Party":           RideInfo(heightInches: nil, thrill: .family,    type: .spinner,   lightningLane: false),
-    "The Barnstormer":         RideInfo(heightInches: 35, thrill: .family,     type: .coaster,   lightningLane: false),
-    "Astro Orbiter":           RideInfo(heightInches: nil, thrill: .family,    type: .aerial,    lightningLane: false),
-    "Tomorrowland Transit Authority PeopleMover": RideInfo(heightInches: nil, thrill: .family, type: .transport, lightningLane: false),
-    "Walt Disney World Railroad": RideInfo(heightInches: nil, thrill: .family, type: .transport, lightningLane: false),
-    "Liberty Square Riverboat": RideInfo(heightInches: nil, thrill: .family,   type: .transport, lightningLane: false),
-    "Under the Sea - Journey of the Little Mermaid": RideInfo(heightInches: nil, thrill: .family, type: .darkRide, lightningLane: false),
-    "Prince Charming Regal Carrousel": RideInfo(heightInches: nil, thrill: .family, type: .family, lightningLane: false),
-
-    // MARK: EPCOT
-
-    "Guardians of the Galaxy: Cosmic Rewind": RideInfo(heightInches: 40, thrill: .thrilling, type: .coaster, lightningLane: true),
-    "Test Track":              RideInfo(heightInches: 40, thrill: .moderate,   type: .simulator, lightningLane: true),
-    "Soarin' Around the World": RideInfo(heightInches: 40, thrill: .family,    type: .aerial,    lightningLane: true),
-    "Remy's Ratatouille Adventure": RideInfo(heightInches: nil, thrill: .family, type: .darkRide, lightningLane: true),
-    "Frozen Ever After":       RideInfo(heightInches: nil, thrill: .family,    type: .darkRide,  lightningLane: true),
-    "Spaceship Earth":         RideInfo(heightInches: nil, thrill: .family,    type: .darkRide,  lightningLane: false),
-    "Mission: SPACE":          RideInfo(heightInches: 40, thrill: .moderate,   type: .simulator, lightningLane: true),
-    "Journey Into Imagination with Figment": RideInfo(heightInches: nil, thrill: .family, type: .darkRide, lightningLane: false),
-    "Living with the Land":    RideInfo(heightInches: nil, thrill: .family,    type: .transport, lightningLane: true),
-    "The Seas with Nemo & Friends": RideInfo(heightInches: nil, thrill: .family, type: .darkRide, lightningLane: false),
-
-    // MARK: Hollywood Studios
-
-    "Slinky Dog Dash":         RideInfo(heightInches: 38, thrill: .moderate,   type: .coaster,   lightningLane: true),
-    "The Twilight Zone Tower of Terror": RideInfo(heightInches: 40, thrill: .thrilling, type: .darkRide, lightningLane: true),
-    "Rock 'n' Roller Coaster Starring Aerosmith": RideInfo(heightInches: 48, thrill: .extreme, type: .coaster, lightningLane: true),
-    "Star Wars: Rise of the Resistance": RideInfo(heightInches: nil, thrill: .thrilling, type: .darkRide, lightningLane: true),
-    "Millennium Falcon: Smugglers Run": RideInfo(heightInches: 38, thrill: .moderate, type: .simulator, lightningLane: true),
-    "Mickey & Minnie's Runaway Railway": RideInfo(heightInches: nil, thrill: .family, type: .darkRide, lightningLane: true),
-    "Toy Story Mania!":        RideInfo(heightInches: nil, thrill: .family,    type: .simulator, lightningLane: true),
-    "Alien Swirling Saucers":  RideInfo(heightInches: 32, thrill: .family,     type: .spinner,   lightningLane: false),
-    "MUPPET*VISION 3D":        RideInfo(heightInches: nil, thrill: .family,    type: .showOrLive, lightningLane: false),
-
-    // MARK: Animal Kingdom
-
-    "Expedition Everest - Legend of the Forbidden Mountain": RideInfo(heightInches: 44, thrill: .thrilling, type: .coaster, lightningLane: true),
-    "Kilimanjaro Safaris":     RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: true),
-    "Avatar Flight of Passage": RideInfo(heightInches: 44, thrill: .thrilling, type: .simulator, lightningLane: true),
-    "Na'vi River Journey":     RideInfo(heightInches: nil, thrill: .family,    type: .darkRide,  lightningLane: true),
-    "DINOSAUR":                RideInfo(heightInches: 40, thrill: .thrilling,  type: .darkRide,  lightningLane: true),
-    "Kali River Rapids":       RideInfo(heightInches: 38, thrill: .moderate,   type: .water,     lightningLane: true),
-    "TriceraTop Spin":         RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
-
-    // MARK: Universal Studios Florida
-
-    "Hollywood Rip Ride Rockit": RideInfo(heightInches: 51, thrill: .extreme,  type: .coaster,   lightningLane: false),
-    "Transformers: The Ride-3D": RideInfo(heightInches: nil, thrill: .thrilling, type: .simulator, lightningLane: false),
-    "Despicable Me Minion Mayhem": RideInfo(heightInches: nil, thrill: .family, type: .simulator, lightningLane: false),
-    "Revenge of the Mummy":    RideInfo(heightInches: 48, thrill: .thrilling,   type: .coaster,   lightningLane: false),
-    "Harry Potter and the Escape from Gringotts": RideInfo(heightInches: 42, thrill: .moderate, type: .darkRide, lightningLane: false),
-    "Race Through New York Starring Jimmy Fallon": RideInfo(heightInches: nil, thrill: .family, type: .simulator, lightningLane: false),
-    "Fast & Furious - Supercharged": RideInfo(heightInches: nil, thrill: .moderate, type: .simulator, lightningLane: false),
-    "E.T. Adventure":          RideInfo(heightInches: nil, thrill: .family,    type: .darkRide,  lightningLane: false),
-    "MEN IN BLACK Alien Attack": RideInfo(heightInches: nil, thrill: .family,   type: .darkRide,  lightningLane: false),
-
-    // MARK: Islands of Adventure
-
-    "Hagrid's Magical Creatures Motorbike Adventure": RideInfo(heightInches: 36, thrill: .moderate, type: .coaster, lightningLane: false),
-    "VelociCoaster":           RideInfo(heightInches: 51, thrill: .extreme,    type: .coaster,   lightningLane: false),
-    "Harry Potter and the Forbidden Journey": RideInfo(heightInches: 48, thrill: .thrilling, type: .simulator, lightningLane: false),
-    "Flight of the Hippogriff": RideInfo(heightInches: 36, thrill: .moderate,  type: .coaster,   lightningLane: false),
-    "The Amazing Adventures of Spider-Man": RideInfo(heightInches: 40, thrill: .moderate, type: .simulator, lightningLane: false),
-    "The Incredible Hulk Coaster": RideInfo(heightInches: 54, thrill: .extreme, type: .coaster,  lightningLane: false),
-    "Doctor Doom's Fearfall":  RideInfo(heightInches: 52, thrill: .extreme,    type: .family,    lightningLane: false),
-    "Jurassic World Adventure": RideInfo(heightInches: 42, thrill: .moderate,  type: .water,     lightningLane: false),
-    "Jurassic Park River Adventure": RideInfo(heightInches: 42, thrill: .moderate, type: .water, lightningLane: false),
-    "Popeye & Bluto's Bilge-Rat Barges": RideInfo(heightInches: 42, thrill: .moderate, type: .water, lightningLane: false),
-    "Dudley Do-Right's Ripsaw Falls": RideInfo(heightInches: 44, thrill: .moderate, type: .water, lightningLane: false),
-    "Pteranodon Flyers":       RideInfo(heightInches: 36, thrill: .family,     type: .aerial,    lightningLane: false),
-
-    // MARK: Epic Universe
-
-    "Harry Potter and the Battle at the Ministry": RideInfo(heightInches: 40, thrill: .thrilling, type: .darkRide, lightningLane: false),
-    "Monsters Unchained: The Frankenstein Experiment": RideInfo(heightInches: 48, thrill: .extreme, type: .coaster, lightningLane: false),
-    "STARFALL Racers":         RideInfo(heightInches: 48, thrill: .extreme,    type: .coaster,   lightningLane: false),
-    "Space Race":              RideInfo(heightInches: 40, thrill: .thrilling,  type: .coaster,   lightningLane: false),
-    "Constellation Carousel":  RideInfo(heightInches: nil, thrill: .family,   type: .family,    lightningLane: false),
-    "Curse of the Werewolf":   RideInfo(heightInches: 48, thrill: .extreme,    type: .coaster,   lightningLane: false),
-]
-
-// MARK: - SeaWorld Orlando & Aquatica
-
-/// Minimum heights from seaworld.com / aquatica.com ride pages and accessibility guides (Dec 2026);
-/// Penguin Trek, KareKare Curl, Taumata Racer, Ray Rush and Walhalla Wave partly from guide sites.
-/// The number is the shortest guest who can ride at all, with a companion (14+) if the ride
-/// allows one. nil = no minimum with a companion. Slides whose height couldn't be confirmed
-/// (Whanau Way, Walkabout Waters, Turi's Kid Cove) are left out rather than shown as "No req".
-/// `lightningLane` = takes SeaWorld's Quick Queue.
-let seaWorldRideMetadata: [String: RideInfo] = [
-    // SeaWorld Orlando
-    "Mako":                    RideInfo(heightInches: 54, thrill: .extreme,    type: .coaster,   lightningLane: true),
-    "Manta":                   RideInfo(heightInches: 54, thrill: .extreme,    type: .coaster,   lightningLane: true),
-    "Kraken":                  RideInfo(heightInches: 54, thrill: .extreme,    type: .coaster,   lightningLane: true),
-    "Pipeline: The Surf Coaster": RideInfo(heightInches: 54, thrill: .extreme, type: .coaster,   lightningLane: true),
-    "Ice Breaker":             RideInfo(heightInches: 48, thrill: .thrilling,  type: .coaster,   lightningLane: true),
-    "Penguin Trek":            RideInfo(heightInches: 42, thrill: .moderate,   type: .coaster,   lightningLane: true),
-    "Infinity Falls":          RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: true),
-    "Journey to Atlantis":     RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: true),
-    "Expedition Odyssey Fire & Ice": RideInfo(heightInches: 39, thrill: .family, type: .simulator, lightningLane: true),
-    "Super Grover's Box Car Derby": RideInfo(heightInches: 38, thrill: .family, type: .coaster,  lightningLane: false),
-    "Abby's Flower Tower":     RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
-    "Cookie Drop":             RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
-    "Slimey's Slider":         RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
-    "Elmo's Choo Choo Train":  RideInfo(heightInches: nil, thrill: .family,    type: .family,    lightningLane: false),
-
-    // Aquatica Orlando
-    "Ihu's Breakaway Falls":   RideInfo(heightInches: 48, thrill: .extreme,    type: .water,     lightningLane: false),
-    "KareKare Curl":           RideInfo(heightInches: 48, thrill: .thrilling,  type: .water,     lightningLane: false),
-    "Riptide Race":            RideInfo(heightInches: 42, thrill: .thrilling,  type: .water,     lightningLane: false),
-    "Omaka Rocka":             RideInfo(heightInches: 42, thrill: .thrilling,  type: .water,     lightningLane: false),
-    "Ray Rush":                RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
-    "Reef Plunge":             RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
-    "Taumata Racer":           RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
-    "Walhalla Wave":           RideInfo(heightInches: 42, thrill: .moderate,   type: .water,     lightningLane: false),
-    "Tassie's Underwater Twist": RideInfo(heightInches: nil, thrill: .moderate, type: .water,    lightningLane: false),
-    "Roa's Rapids":            RideInfo(heightInches: nil, thrill: .family,    type: .water,     lightningLane: false),
-    "Loggerhead Lane":         RideInfo(heightInches: nil, thrill: .family,    type: .water,     lightningLane: false),
-]

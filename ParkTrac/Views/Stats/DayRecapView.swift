@@ -125,7 +125,7 @@ enum DayRecapBuilder {
 
 extension RideLog {
     var recapRow: DayRecapBuilder.LogRow {
-        DayRecapBuilder.LogRow(name: rideName, posted: waitMinutes, actual: actualWaitMinutes, at: riddenAt, resort: resort)
+        DayRecapBuilder.LogRow(name: officialName, posted: waitMinutes, actual: actualWaitMinutes, at: riddenAt, resort: resort)
     }
 }
 

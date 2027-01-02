@@ -59,8 +59,9 @@ struct WaitTimePredictionService {
         let currentHour = calendar.component(.hour, from: now)
         let currentWeekday = calendar.component(.weekday, from: now)
 
-        // Fetch wait time records for this ride
-        let predicate = #Predicate<WaitTimeRecord> { $0.rideId == rideId }
+        // Fetch wait time records for this ride, under every id it has had
+        let ids = RideCatalog.feedIds(of: rideId)
+        let predicate = #Predicate<WaitTimeRecord> { ids.contains($0.rideId) }
         let records = (try? context.fetch(FetchDescriptor<WaitTimeRecord>(predicate: predicate))) ?? []
 
         // Build hourly averages from personal history
@@ -117,7 +118,7 @@ struct WaitTimePredictionService {
 
         // Closure duration averages
         let closurePredicate = #Predicate<DowntimeRecord> { record in
-            record.rideId == rideId && record.downEnd != nil
+            ids.contains(record.rideId) && record.downEnd != nil
         }
         let closures = (try? context.fetch(FetchDescriptor<DowntimeRecord>(predicate: closurePredicate))) ?? []
         let durations = closures.compactMap(\.durationMinutes)
@@ -135,7 +136,7 @@ struct WaitTimePredictionService {
 
         if currentStatus == "DOWN" {
             let openPredicate = #Predicate<DowntimeRecord> { record in
-                record.rideId == rideId && record.downEnd == nil
+                ids.contains(record.rideId) && record.downEnd == nil
             }
             if let open = try? context.fetch(FetchDescriptor<DowntimeRecord>(predicate: openPredicate)),
                let openRecord = open.first {
@@ -289,7 +290,8 @@ enum WaitReality {
 
     static func adjustment(for rideId: String, timed: [Timed]) -> Adjustment? {
         let usable = timed.filter { $0.posted > 0 && $0.actual >= 0 }
-        let mine = usable.filter { $0.rideId == rideId }
+        let ids = Set(RideCatalog.feedIds(of: rideId))
+        let mine = usable.filter { ids.contains($0.rideId) }
         if mine.count >= minThisRide, let r = medianRatio(mine) {
             return Adjustment(ratio: r, basis: .thisRide(mine.count))
         }

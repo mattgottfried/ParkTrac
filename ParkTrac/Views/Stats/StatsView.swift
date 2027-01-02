@@ -455,7 +455,7 @@ private struct StatsFigures {
         rideCount = logs.count
         ridesThisYear = dates.filter { $0 >= startOfYear }.count
         visitDays = Set(dates.map { calendar.startOfDay(for: $0) }).count
-        topRides = Dictionary(logs.map { ($0.rideName, 1) }, uniquingKeysWith: +)
+        topRides = Dictionary(logs.map { ($0.officialName, 1) }, uniquingKeysWith: +)
             .sorted { ($0.value, $1.key) > ($1.value, $0.key) }   // ties: A to Z
             .prefix(5)
             .map { (name: $0.key, count: $0.value) }

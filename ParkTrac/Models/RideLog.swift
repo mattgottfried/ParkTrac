@@ -60,7 +60,7 @@ struct VisitDay: Identifiable {
 
     var parks: [String] { Array(Set(entries.map(\.parkName))).sorted() }
     var totalRides: Int  { entries.count }
-    var rideNames: [String] { entries.map(\.rideName) }
+    var rideNames: [String] { entries.map(\.officialName) }
 }
 
 // MARK: - Trip grouping and comparison (pure)
@@ -185,7 +185,11 @@ enum RideMilestone {
 /// against the park's actual roster so a bingo only ever counts rides that exist there.
 enum ParkBingo {
     static func progress(roster: [String], riddenThisTrip: Set<String>) -> (ridden: [String], remaining: [String]) {
-        let rosterSet = Set(roster)
+        // A ride ridden as Jingle Cruise counts for Jungle Cruise, and the other way round
+        func official(_ names: some Sequence<String>) -> Set<String> {
+            Set(names.map { RideCatalog.officialName(feedId: "", name: $0) })
+        }
+        let rosterSet = official(roster), riddenThisTrip = official(riddenThisTrip)
         let ridden = rosterSet.intersection(riddenThisTrip).sorted()
         let remaining = rosterSet.subtracting(riddenThisTrip).sorted()
         return (ridden, remaining)
@@ -243,7 +247,7 @@ enum OnThisDayMemories {
             guard let target = calendar.date(byAdding: .year, value: -yearsAgo, to: today),
                   let dayLogs = logsByYear[calendar.component(.year, from: target)] else { continue }
             let parks = Array(Set(dayLogs.map(\.parkName))).sorted()
-            let counts = Dictionary(dayLogs.map { ($0.rideName, 1) }, uniquingKeysWith: +)
+            let counts = Dictionary(dayLogs.map { ($0.officialName, 1) }, uniquingKeysWith: +)
             let repeatRide = counts.filter { $0.value > 1 }
                 .max { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }
                 .map { (name: $0.key, count: $0.value) }

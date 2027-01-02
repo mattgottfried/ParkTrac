@@ -22,25 +22,13 @@ struct HeightCheckerView: View {
         })
     }
 
-    private var rides: [(name: String, info: RideInfo)] {
-        // Disney and Universal share one table, so keep the rides this resort is listing
-        let roster = waitTimesVM.rideRoster()
-        let listed = Dictionary(roster.compactMap { name in RideMetadata.info(for: name, resort: resort).map { (name, $0) } },
-                                uniquingKeysWith: { first, _ in first })
-        return (listed.isEmpty ? RideMetadata.catalog(for: resort) : listed)
-            .sorted { $0.key < $1.key }
-            .map { ($0.key, $0.value) }
-    }
-
-    private var eligibleRides: [(name: String, info: RideInfo)] {
-        rides.filter { $0.info.allows(heightCm: heightCm) }
-    }
-
-    private var ineligibleRides: [(name: String, info: RideInfo)] {
-        rides.filter { !$0.info.allows(heightCm: heightCm) }
+    private var check: HeightCheck {
+        HeightCheck(resort: resort, listed: waitTimesVM.rideRoster(), heightCm: heightCm)
     }
 
     var body: some View {
+        let check = check
+        let eligibleRides = check.canRide, ineligibleRides = check.cannotRide, unconfirmed = check.notConfirmed
         Form {
             Section {
                 Toggle("Use centimetres", isOn: useCmBinding)
@@ -48,12 +36,12 @@ struct HeightCheckerView: View {
                         value: $heightCm, in: 60...205, step: useCm ? 1 : 2.54)
             } header: { Text("Child's height") } footer: {
                 if resort == .seaworld {
-                    Text("SeaWorld and Aquatica. On several rides shorter kids need an adult (14 or older) riding with them, including some listed as \"No req\". Slides without a confirmed height aren't listed. Check the sign at the entrance.")
+                    Text("SeaWorld and Aquatica. On several rides shorter kids need an adult (14 or older) riding with them, including some listed as \"No req\". Check the sign at the entrance.")
                 }
             }
 
             Section {
-                Label("\(eligibleRides.count) of \(rides.count) attractions eligible",
+                Label("\(eligibleRides.count) of \(eligibleRides.count + ineligibleRides.count + unconfirmed.count) attractions eligible",
                       systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             }
@@ -71,19 +59,37 @@ struct HeightCheckerView: View {
             }
 
             if !ineligibleRides.isEmpty {
-                Section("Too short (\(ineligibleRides.count))") {
+                Section("Can't ride (\(ineligibleRides.count))") {
                     ForEach(ineligibleRides, id: \.name) { (name, info) in
                         HStack {
                             Label(name, systemImage: info.type.systemImage)
                                 .font(.subheadline).lineLimit(1).foregroundStyle(.secondary)
                             Spacer()
-                            Text("Need \(HeightFormat.short(info, metric: useCm) ?? "")")
+                            Text(limit(info))
                                 .font(.caption).foregroundStyle(.red)
                         }
                     }
                 }
             }
+
+            if !unconfirmed.isEmpty {
+                Section {
+                    ForEach(unconfirmed, id: \.name) { (name, info) in
+                        Label(name, systemImage: info.type.systemImage)
+                            .font(.subheadline).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                } header: { Text("Height not confirmed (\(unconfirmed.count))") } footer: {
+                    Text("The park's own page doesn't settle these. Check the sign at the entrance.")
+                }
+            }
         }
         .navigationTitle("Height Checker")
+    }
+
+    private func limit(_ info: RideInfo) -> String {
+        if let most = info.maxInches, info.isTooTall(heightCm: heightCm) {
+            return "Up to \(HeightFormat.guest(cm: Double(most) * 2.54, metric: useCm))"
+        }
+        return "Need \(HeightFormat.short(info, metric: useCm) ?? "")"
     }
 }

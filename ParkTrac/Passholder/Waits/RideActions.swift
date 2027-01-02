@@ -49,8 +49,8 @@ enum RideActions {
 
     /// One alert per ride. The new one is saved first, so if that fails the old one still stands.
     static func setAlert(_ ride: DisplayRide, parkName: String?, at minutes: Int, resort: ParkGroup, context: ModelContext) throws {
-        let id = ride.id
-        let old = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { $0.rideId == id }))
+        let id = ride.id, ids = RideCatalog.feedIds(of: ride.id)
+        let old = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { ids.contains($0.rideId) }))
         try context.insertAndSave(RideAlert(rideId: id, rideName: ride.name, thresholdMinutes: minutes,
                                             parkId: ride.parkId, parkName: parkName, resort: resort))
         if !old.isEmpty {
@@ -64,7 +64,8 @@ enum RideActions {
     }
 
     static func clearAlert(_ rideId: String, context: ModelContext) throws {
-        let set = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { $0.rideId == rideId && $0.isActive }))
+        let ids = RideCatalog.feedIds(of: rideId)
+        let set = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { ids.contains($0.rideId) && $0.isActive }))
         for alert in set { alert.isActive = false }
         do {
             try RecordSaving.save(context)

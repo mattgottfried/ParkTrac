@@ -15,8 +15,11 @@ struct CommunityHistorySummary: Codable, Equatable {
 
     func waitsByHour(rideId: String) -> [Int: Int] {
         var out: [Int: Int] = [:]
-        for (hour, wait) in rides[rideId] ?? [:] {
-            if let h = Int(hour), (0...23).contains(h) { out[h] = wait }
+        // Hours only a former id of this ride was recorded for fill the gaps
+        for id in RideCatalog.feedIds(of: rideId) {
+            for (hour, wait) in rides[id] ?? [:] {
+                if let h = Int(hour), (0...23).contains(h), out[h] == nil { out[h] = wait }
+            }
         }
         return out
     }

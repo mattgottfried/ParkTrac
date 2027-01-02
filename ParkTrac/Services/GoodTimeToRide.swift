@@ -174,7 +174,7 @@ final class GoodTimeService {
         show(deals: result.deals, usuals: result.usuals)
 
         guard notify, Self.alertsEnabled else { return }
-        for ride in operating where mustDo.contains(ride.id) {
+        for ride in RideCatalog.todaysRides(for: mustDo, in: rides) {
             guard let deal = result.deals[ride.id], !Self.alreadyNotifiedToday(rideId: ride.id) else { continue }
             Self.markNotified(rideId: ride.id)
             NotificationService.shared.fireGoodTimeToRide(rideId: ride.id, rideName: ride.name, deal: deal)
@@ -189,7 +189,7 @@ final class GoodTimeService {
 
     // MARK: Once a day per ride
 
-    private static func notifiedKey(_ rideId: String) -> String { "goodTimeNotified_\(rideId)" }
+    private static func notifiedKey(_ rideId: String) -> String { "goodTimeNotified_\(RideCatalog.key(rideId))" }
 
     private static func alreadyNotifiedToday(rideId: String) -> Bool {
         guard let last = UserDefaults.standard.object(forKey: notifiedKey(rideId)) as? Date else { return false }
