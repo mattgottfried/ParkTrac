@@ -149,7 +149,7 @@ struct AddPlanItemView: View {
 
     /// Rides already in today's My Day at this resort
     private var plannedIds: Set<String> {
-        Set(planItems.filter { $0.resort == resort && Calendar.current.isDateInToday($0.date) }.compactMap(\.rideId))
+        RideCatalog.withAllIds(Set(planItems.filter { $0.resort == resort && Calendar.current.isDateInToday($0.date) }.compactMap(\.rideId)))
     }
 
     private var passName: String { group.returnPassNames.section }
@@ -361,7 +361,7 @@ struct AddPlanItemView: View {
                         if appState.wishList.contains(ride.id) {
                             Image(systemName: "star.fill").type(13).foregroundStyle(Theme.accent).accessibilityLabel("Must-Do")
                         }
-                        if ride.isOperating, RideMetadata.hasSingleRider(name: ride.name, resort: group) {
+                        if ride.isOperating, RideMetadata.hasSingleRider(name: ride.officialName, resort: group) {
                             Image(systemName: "person.fill").type(13).foregroundStyle(Theme.accentText).accessibilityLabel("Single rider line")
                         }
                     }

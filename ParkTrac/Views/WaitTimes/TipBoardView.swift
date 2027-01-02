@@ -148,7 +148,7 @@ struct TipBoardView: View {
     private func rebuild() async {
         let resort = appState.selectedResort
         let planIds = Set(ItineraryService.shared.active(for: resort)?.rides.map(\.id) ?? [])
-        let ids = appState.wishList.union(planIds)
+        let ids = Set(RideCatalog.todaysRides(for: planIds, in: viewModel.allRides).map(\.id)).union(appState.mustDos(in: viewModel.allRides).map(\.id))
         let rides = viewModel.allRides.filter { ids.contains($0.id) }
         guard !rides.isEmpty else { picks = []; llValue = nil; hasLoaded = true; return }
 

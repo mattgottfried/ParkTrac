@@ -274,9 +274,8 @@ struct DayPlannerView: View {
     }
 
     private func liveWaits(_ items: [PlanItem]) -> [String: Int] {
-        let wanted = Set(items.compactMap(\.rideId))
         var waits: [String: Int] = [:]
-        for ride in waitTimesVM.allRides where wanted.contains(ride.id) { waits[ride.id] = ride.waitMinutes }
+        for id in Set(items.compactMap(\.rideId)) where !id.isEmpty { waits[id] = RideCatalog.live(id, in: waitTimesVM.allRides)?.waitMinutes }
         return waits
     }
 

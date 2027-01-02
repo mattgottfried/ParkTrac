@@ -24,7 +24,7 @@ struct RideListFilters: DynamicProperty {
             if let wait = ride.waitMinutes, wait > maxWait { return false }
         }
         // Only Universal's rides are known to have one
-        return !singleRiderOnly || resort != .universal || RideMetadata.hasSingleRider(name: ride.name, resort: resort)
+        return !singleRiderOnly || resort != .universal || RideMetadata.hasSingleRider(name: ride.officialName, resort: resort)
     }
 }
 

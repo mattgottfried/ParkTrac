@@ -175,7 +175,7 @@ struct SmartPlannerView: View {
     }
 
     private func pickMustDos() {
-        for ride in availableRides where appState.wishList.contains(ride.id) { selectedRideIds.insert(ride.id) }
+        for ride in appState.mustDos(in: availableRides) { selectedRideIds.insert(ride.id) }
     }
 
     /// Whether any wait on screen came from Parky, which has to be credited
@@ -510,7 +510,7 @@ struct SmartPlannerView: View {
                                                                         rideId: ride.id, parkId: ride.parkId),
                                                                 predicted: ParkyStore.shared.predicted(rideId: ride.id, day: planDay),
                                                                 pinCurrentHour: !isFuture),
-                            isIndoor: RideMetadata.isIndoor(name: ride.name, resort: appState.selectedResort),
+                            isIndoor: RideMetadata.isIndoor(name: ride.officialName, resort: appState.selectedResort),
                             outagesPerDay: ParkyStore.shared.reliability[ride.id]?.outagesPerDay ?? 0)
         }
         // Rain and heat: outdoor rides move out of the wet/hot hours (same fix either way — get inside)

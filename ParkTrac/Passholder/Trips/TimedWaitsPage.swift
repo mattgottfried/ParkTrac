@@ -18,7 +18,7 @@ struct TimedWaitsPage: View {
     }
 
     private func byRide(_ timers: [WaitTimerLog]) -> [RideAccuracy] {
-        Dictionary(grouping: timers, by: \.rideName).map { name, logs in
+        Dictionary(grouping: timers) { RideCatalog.officialName(feedId: $0.rideId, name: $0.rideName, resortRaw: $0.resort) }.map { name, logs in
             let count = Double(logs.count)
             return RideAccuracy(name: name, count: logs.count,
                                 posted: Double(logs.reduce(0) { $0 + $1.postedMinutes }) / count,

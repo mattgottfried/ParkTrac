@@ -56,8 +56,8 @@ struct SetAlertSheet: View {
     /// Changing an alert starts from the one that's set
     private func pickCurrent() {
         guard tapped == nil else { return }
-        let rideId = ride.id
-        let alerts = (try? context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { $0.rideId == rideId && $0.isActive }))) ?? []
+        let rideIds = RideCatalog.feedIds(of: ride.id)
+        let alerts = (try? context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { rideIds.contains($0.rideId) && $0.isActive }))) ?? []
         tapped = alerts.first?.thresholdMinutes
     }
 
@@ -67,8 +67,8 @@ struct SetAlertSheet: View {
         let alert = RideAlert(rideId: ride.id, rideName: ride.name, thresholdMinutes: threshold,
                               parkId: ride.parkId, parkName: parkName, resort: appState.selectedResort)
         do {
-            let rideId = ride.id
-            let replaced = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { $0.rideId == rideId }))
+            let rideIds = RideCatalog.feedIds(of: ride.id)
+            let replaced = try context.fetch(FetchDescriptor<RideAlert>(predicate: #Predicate { rideIds.contains($0.rideId) }))
             // The new one first: if it can't be saved, the alert that's already set still stands
             try context.insertAndSave(alert)
             if !replaced.isEmpty {

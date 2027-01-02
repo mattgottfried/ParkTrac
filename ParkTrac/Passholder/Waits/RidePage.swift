@@ -47,11 +47,13 @@ private struct RidePageContent: View {
         self.palette = palette
         self.screen = screen
         self.resort = resort
-        let id = brief.id, optionalId: String? = brief.id, raw = resort.rawValue
+        // Every id and name this ride has had: older records keep the ones they were saved with
+        let ids = RideCatalog.feedIds(of: brief.id), optionalIds = ids.map(Optional.some), raw = resort.rawValue
+        let names = RideCatalog.ride(feedId: brief.id)?.names ?? [brief.name]
         // The database picks out the few records this page needs, so it opens quickly
-        _logs = Query(filter: #Predicate<RideLog> { $0.rideId == id })
+        _logs = Query(filter: #Predicate<RideLog> { ids.contains($0.rideId) || ($0.resort == raw && names.contains($0.rideName)) })
         _timedLogs = Query(filter: #Predicate<RideLog> { $0.resort == raw && $0.waitMinutes != nil && $0.actualWaitMinutes != nil })
-        _items = Query(filter: #Predicate<PlanItem> { $0.rideId == optionalId && !$0.isDone })
+        _items = Query(filter: #Predicate<PlanItem> { optionalIds.contains($0.rideId) && !$0.isDone })
     }
 
     var body: some View {
@@ -272,16 +274,20 @@ private struct RidePageContent: View {
         case .falling: facts.append("Getting shorter just now")
         case nil:      break
         }
-        if let info = RideMetadata.info(for: ride.name, resort: resort) {
-            facts.append(HeightFormat.inches(info).map { "\($0) in to ride" } ?? "Any height")
+        if let info = RideMetadata.info(for: ride.officialName, resort: resort) {
+            facts.append(HeightFormat.inches(info).map { "\($0) in to ride" } ?? (info.isHeightConfirmed ? "Any height" : "Height not confirmed"))
+            if let alone = info.aloneInches, alone > info.heightInches ?? 0 { facts.append("With a companion until \(alone) in") }
+            if let most = info.maxInches { facts.append("Up to \(most) in") }
+            if let note = info.heightNote { facts.append(note) }
             facts.append(info.thrill.rawValue)
-            facts.append(RideMetadata.isIndoor(name: ride.name, resort: resort) ? "Indoors" : "Outdoors")
+            if let indoors = info.indoors { facts.append(indoors ? "Indoors" : "Outdoors") }
         }
         if let single = ride.singleRiderWait, ride.isOperating {
             facts.append("Single rider \(single) min")
-        } else if RideMetadata.hasSingleRider(name: ride.name, resort: resort) {
+        } else if RideMetadata.hasSingleRider(name: ride.officialName, resort: resort) {
             facts.append("Single rider line")
         }
+        let logs = logs.filter { $0.isOf(rideId: ride.id, named: ride.name) }
         if !logs.isEmpty {
             let first = FirstRidden.date(logs.map(\.riddenAt)).map { ", first \($0.formatted(.dateTime.month(.wide).year()))" } ?? ""
             facts.append("Ridden \(logs.count == 1 ? "once" : "\(logs.count) times")\(first)")
@@ -290,7 +296,7 @@ private struct RidePageContent: View {
             facts.append("You usually wait \(abs(real)) min \(real < 0 ? "less" : "more")")
         }
         if let record = ParkyStore.shared.reliability[ride.id] { facts.append("Running \(Int(record.uptimePct.rounded()))% of the time") }
-        facts += RideSensory.flags(for: ride.name).labels
+        facts += RideSensory.flags(for: ride.officialName).labels
         return facts
     }
 
@@ -316,7 +322,7 @@ private struct RidePageContent: View {
                 case .similarRide(let name, let wait):
                     blockTitle("Or try \(name)")
                     blockText("A similar ride with a \(wait) min wait right now.")
-                    if let found = viewModel.allRides.first(where: { $0.parkId == ride.parkId && $0.name == name }) {
+                    if let found = viewModel.allRides.first(where: { $0.parkId == ride.parkId && $0.officialName == name }) {
                         Button { screen.openRideId = found.id } label: { Text("See It").type(15, .bold).padding(.horizontal, 20) }
                             .buttonStyle(WaitsButtonStyle(isQuiet: true)).padding(.top, 4)
                     }
@@ -329,9 +335,9 @@ private struct RidePageContent: View {
 
     private var alternate: AlternateRideSuggestion.Kind? {
         AlternateRideSuggestion.suggest(
-            rideName: ride.name, waitMinutes: ride.waitMinutes, isOperating: ride.isOperating,
+            rideName: ride.officialName, waitMinutes: ride.waitMinutes, isOperating: ride.isOperating,
             candidates: viewModel.allRides.filter { $0.parkId == ride.parkId && $0.id != ride.id }
-                .map { (name: $0.name, waitMinutes: $0.waitMinutes, isOperating: $0.isOperating) },
+                .map { (name: $0.officialName, waitMinutes: $0.waitMinutes, isOperating: $0.isOperating) },
             resort: resort)
     }
 

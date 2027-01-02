@@ -15,9 +15,15 @@ What works differently:
 • Plan times are when you get in line.
 • Lightning Lane and ride watches only show at their own resort.
 
-Ride heights are still being corrected from the parks' pages. Until the next build, go by the sign at the ride.
+RIDE HEIGHTS AND NAMES FROM THE PARKS
+• Heights, single rider lines and ride types now match the parks' own pages. TRON is 48 in, Big Thunder 38, Rise of the Resistance 40.
+• It says when a child needs someone with them: Tomorrowland Speedway is 32 in, or 54 to drive alone.
+• When a park's page doesn't settle a height, it says "Height not confirmed". The sign at the ride always wins.
+• A renamed or rethemed ride keeps one count, like Jungle Cruise and Jingle Cruise. A ride that replaced another starts its own, like Tiana's after Splash Mountain.
 
 Please try:
+• Ride Counter and your Must-Do stars first. Are they all still there, with the right numbers?
+• Settings > Height Checker at a child's height. Does anything look wrong?
 • Open your usual screens, in light and in dark. Is anything cut off, hard to read or missing?
 • Bucket List: tick off a restaurant, rate it, add a photo. Search for one, and add your own.
 • Open a ride, then Wait alert, My Day, Return time and Rode It. Does each one save?

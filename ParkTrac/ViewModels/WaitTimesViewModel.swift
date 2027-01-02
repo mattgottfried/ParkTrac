@@ -279,11 +279,14 @@ final class WaitTimesViewModel {
 
     /// Every ride at a park (minus non-ride attractions like castles/trails), for Park Bingo.
     /// Pass nil for the whole resort's roster across every park in the current group.
+    /// Official names, each once (the railroad is in the feed once per station).
     func rideRoster(for park: ParkEntity? = nil) -> [String] {
-        allRides
+        var seen = Set<String>()
+        return allRides
             .filter { park == nil || $0.parkId == park?.id }
             .filter { !blockedAttractions.contains($0.name) }
-            .map(\.name)
+            .map(\.officialName)
+            .filter { seen.insert($0).inserted }
     }
 
     /// Map annotations: operating rides only (no closed/blocked markers on map)
@@ -403,6 +406,7 @@ final class WaitTimesViewModel {
             if trends != waitTrends { waitTrends = trends }
         }
         if successCount > 0 {
+            RideAliases.shared.noteLive(allRides, resort: resort)
             LightningLaneWatchService.shared.check(rides: allRides)
             ReopenWatchService.shared.check(rides: allRides)
             InstantAlertsService.shared.refreshIfStale()

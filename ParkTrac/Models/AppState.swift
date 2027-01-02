@@ -124,9 +124,24 @@ final class AppState {
         return t.isEmpty ? Self.defaultRaterTwoName : t
     }
 
-    var wishList: Set<String> {
-        didSet { icloud.set(Array(wishList), forKey: "wishList") }
+    /// Must-Do rides as they were starred: a feed id each, which may be one the ride had before
+    var savedWishes: Set<String> {
+        didSet { icloud.set(Array(savedWishes), forKey: "wishList") }
     }
+
+    /// Every feed id the Must-Do rides have had, so an old star lights up on today's ride. Kept
+    /// until a star changes or an id is learned: the ride list asks for every row.
+    var wishList: Set<String> {
+        let saved = savedWishes, revision = RideAliases.shared.revision
+        if let known = knownWishes, known.saved == saved, known.revision == revision { return known.all }
+        let all = RideCatalog.withAllIds(saved)
+        knownWishes = (saved, revision, all)
+        return all
+    }
+    @ObservationIgnored private var knownWishes: (saved: Set<String>, revision: Int, all: Set<String>)?
+
+    /// Today's Must-Do rides, each once even if the feed lists it twice
+    func mustDos(in rides: [DisplayRide]) -> [DisplayRide] { RideCatalog.todaysRides(for: savedWishes, in: rides) }
 
     // MARK: - Annual Pass
 
@@ -300,7 +315,7 @@ final class AppState {
         self.raterTwoName = kv.string(forKey: "raterTwoName") ?? AppState.defaultRaterTwoName
 
         let wishArr = (kv.array(forKey: "wishList") as? [String]) ?? ud.stringArray(forKey: "wishList") ?? []
-        self.wishList = Set(wishArr)
+        self.savedWishes = Set(wishArr)
 
         let disneyRaw = kv.string(forKey: "disneyPassTier") ?? ud.string(forKey: "disneyPassTier") ?? ""
         self.disneyPassTier = DisneyPassTier(rawValue: disneyRaw) ?? .none
@@ -378,8 +393,9 @@ final class AppState {
     }
 
     func toggleWish(_ rideId: String) {
-        if wishList.contains(rideId) { wishList.remove(rideId) }
-        else { wishList.insert(rideId) }
+        // Un-starring also clears the ids the ride was starred under before
+        if wishList.contains(rideId) { savedWishes.subtract(RideCatalog.feedIds(of: rideId)) }
+        else { savedWishes.insert(rideId) }
     }
 
     // MARK: - Reload from iCloud (fires when another device writes new values)
@@ -394,7 +410,7 @@ final class AppState {
         if let dict = kv.dictionary(forKey: "tripBudgets") as? [String: Double] { tripBudgets = dict }
         if let name = kv.string(forKey: "raterOneName") { raterOneName = name }
         if let name = kv.string(forKey: "raterTwoName") { raterTwoName = name }
-        if let arr = kv.array(forKey: "wishList") as? [String] { wishList = Set(arr) }
+        if let arr = kv.array(forKey: "wishList") as? [String] { savedWishes = Set(arr) }
         if let raw = kv.string(forKey: "disneyPassTier"), let t = DisneyPassTier(rawValue: raw) { disneyPassTier = t }
         if let raw = kv.string(forKey: "universalPassTier"), let t = UniversalPassTier(rawValue: raw) { universalPassTier = t }
         if kv.object(forKey: "universalPassEpic") != nil { universalPassEpic = kv.bool(forKey: "universalPassEpic") }

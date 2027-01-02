@@ -45,12 +45,12 @@ enum DataExport {
         let rows = logs.sorted { $0.riddenAt < $1.riddenAt }.map { log in
             [CSV.timestamp.string(from: log.riddenAt), log.resort, log.parkName, log.rideName,
              log.waitMinutes.map(String.init) ?? "", log.actualWaitMinutes.map(String.init) ?? "",
-             log.notes]
+             log.notes, log.officialName]
         }
         return CSVFile(
             fileName: "ThrillTrack Rides.csv",
             text: CSV.make(header: ["Date", "Resort", "Park", "Ride", "Posted Wait (min)",
-                                    "Actual Wait (min)", "Notes"], rows: rows))
+                                    "Actual Wait (min)", "Notes", "Official Ride Name"], rows: rows))
     }
 
     static func purchases(_ purchases: [PurchaseLog]) -> CSVFile {

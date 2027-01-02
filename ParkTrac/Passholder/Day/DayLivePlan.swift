@@ -106,7 +106,7 @@ enum DayStop {
         guard stop.kind == "ride" else { return what(stop) }
         var parts: [String] = []
         if stop.walkMinutes > 0 { parts.append("\(stop.walkMinutes) min walk") }
-        if RideMetadata.isIndoor(name: stop.title, resort: resort) { parts.append(parts.isEmpty ? "Indoors" : "indoors") }
+        if RideMetadata.isIndoor(name: RideCatalog.officialName(feedId: stop.rideId ?? "", name: stop.title), resort: resort) { parts.append(parts.isEmpty ? "Indoors" : "indoors") }
         return parts.joined(separator: ", ")
     }
 
@@ -202,7 +202,7 @@ struct DayRestOfToday: View {
             if gap.minutes >= PlanGapFinder.minGapMinutes { gaps[index] = gap }
         }
         guard !gaps.isEmpty else { return [:] }
-        let planned = Set(stops.compactMap(\.rideId))
+        let planned = RideCatalog.withAllIds(Set(stops.compactMap(\.rideId)))
         var candidates: [(name: String, waitMinutes: Int)] = []
         for ride in viewModel.allRides where ride.isOperating && !planned.contains(ride.id) {
             if let wait = ride.waitMinutes { candidates.append((name: ride.name, waitMinutes: wait)) }

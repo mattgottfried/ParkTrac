@@ -15,11 +15,11 @@ struct RideCounterView: View {
         var lastRidden: Date
     }
 
-    /// One entry per ride, by count or by when it was last ridden
+    /// One entry per ride, whatever it was called when you rode it, by count or by when it was last ridden
     private func groups(_ logs: [RideLog]) -> [Group] {
         var byName: [String: Group] = [:]
         for log in logs {
-            let name = log.rideName, riddenAt = log.riddenAt
+            let name = log.officialName, riddenAt = log.riddenAt
             if var group = byName[name] {
                 group.count += 1
                 group.lastRidden = max(group.lastRidden, riddenAt)
@@ -82,7 +82,7 @@ struct RideCounterView: View {
     }
 
     private func deleteAll(named rideName: String, from logs: [RideLog]) {
-        let doomed = logs.filter { $0.rideName == rideName }
+        let doomed = logs.filter { $0.officialName == rideName }
         UndoDeleteCenter.shared.delete(doomed, message: "Deleted \(doomed.count) \(rideName) ride\(doomed.count == 1 ? "" : "s")", in: context)
     }
 }

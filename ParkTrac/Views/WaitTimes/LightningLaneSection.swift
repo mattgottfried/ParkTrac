@@ -100,7 +100,7 @@ struct LightningLaneSection: View {
 
     /// Today's logged Lightning Lane for this ride that hasn't been used yet
     private var loggedReturn: PlanItem? {
-        openLLReturns.first { $0.rideId == ride.id && Calendar.current.isDateInToday($0.date) }
+        openLLReturns.first { $0.rideId.map { RideCatalog.isSame($0, ride.id) } == true && Calendar.current.isDateInToday($0.date) }
     }
 
     private func booked(start: Date, end: Date?) -> some View {

@@ -38,11 +38,11 @@ final class ReopenWatchService {
     }
 
     func watch(for rideId: String) -> ReopenWatch? {
-        watches.first { $0.rideId == rideId && $0.isToday }
+        watches.first { RideCatalog.isSame($0.rideId, rideId) && $0.isToday }
     }
 
     func add(ride: DisplayRide, parkName: String, resort: ParkGroup) {
-        watches.removeAll { $0.rideId == ride.id }
+        watches.removeAll { RideCatalog.isSame($0.rideId, ride.id) }
         watches.append(ReopenWatch(rideId: ride.id, rideName: ride.name, parkId: ride.parkId,
                                    parkName: parkName, resortRaw: resort.rawValue,
                                    day: Calendar.current.startOfDay(for: .now)))
@@ -54,7 +54,7 @@ final class ReopenWatchService {
     }
 
     func remove(rideId: String) {
-        watches.removeAll { $0.rideId == rideId }
+        watches.removeAll { RideCatalog.isSame($0.rideId, rideId) }
         persist()
         Task { @MainActor in InstantAlertsService.shared.watchesChanged() }
     }
@@ -71,9 +71,9 @@ final class ReopenWatchService {
         let before = watches
         watches = watches.filter(\.isToday)
         let byId = Dictionary(rides.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for watch in watches where ReopenWatch.shouldFire(ride: byId[watch.rideId]) {
+        for watch in watches where ReopenWatch.shouldFire(ride: RideCatalog.value(of: watch.rideId, in: byId)) {
             guard !InstantAlertsService.shared.covers(watch.id.uuidString) else { continue }
-            NotificationService.shared.fireRideReopened(watch: watch, wait: byId[watch.rideId]?.waitMinutes)
+            NotificationService.shared.fireRideReopened(watch: watch, wait: RideCatalog.value(of: watch.rideId, in: byId)?.waitMinutes)
             watches.removeAll { $0.id == watch.id }
         }
         if before != watches { persist() }
@@ -162,11 +162,12 @@ final class MustDoDownService {
             return
         }
         // Keep Must-Dos from other resorts; replace this resort's with the current list
-        let here = live.filter { mustDo.contains($0.id) }.map {
+        let mustDoRides = RideCatalog.todaysRides(for: mustDo, in: live), everyId = RideCatalog.withAllIds(mustDo)
+        let here = mustDoRides.map {
             MustDoRide(rideId: $0.id, rideName: $0.name, parkId: $0.parkId, parkName: parkName($0.parkId),
                        resortRaw: resort.rawValue)
         }
-        let next = rides.filter { $0.resortRaw != resort.rawValue && mustDo.contains($0.rideId) } + here
+        let next = rides.filter { $0.resortRaw != resort.rawValue && everyId.contains($0.rideId) } + here
         if next != rides {
             rides = next
             persist()
@@ -174,7 +175,7 @@ final class MustDoDownService {
         }
 
         let wasDown = downIds
-        for ride in live where mustDo.contains(ride.id) {
+        for ride in mustDoRides {
             let was = downIds.contains(ride.id)
             let t = MustDoDown.transition(isDown: was, status: ride.status)
             if t.isDown { downIds.insert(ride.id) } else { downIds.remove(ride.id) }
@@ -196,7 +197,8 @@ final class MustDoDownService {
     /// (`downEnd` is optional, so this sorts in memory rather than via `SortDescriptor`, which
     /// needs a non-optional `Comparable` key.)
     private static func lastDowntimeMinutes(rideId: String, context: ModelContext) -> Int? {
-        let predicate = #Predicate<DowntimeRecord> { $0.rideId == rideId && $0.downEnd != nil }
+        let ids = RideCatalog.feedIds(of: rideId)
+        let predicate = #Predicate<DowntimeRecord> { ids.contains($0.rideId) && $0.downEnd != nil }
         // The recorder saves in its own context, so look with a fresh one
         let records = (try? ModelContext(context.container).fetch(FetchDescriptor<DowntimeRecord>(predicate: predicate))) ?? []
         return records.max { ($0.downEnd ?? .distantPast) < ($1.downEnd ?? .distantPast) }?.durationMinutes
@@ -255,6 +257,9 @@ enum InstantAlertsPayload {
     /// Wait alerts don't expire on their own; the server keeps them for a day past each sync.
     static let waitAlertLifetime: TimeInterval = 24 * 3600
 
+    /// The server finds a ride by the id the live feed uses now, not the one a watch was saved with
+    private static func todaysId(_ rideId: String) -> String { RideAliases.shared.todaysId(for: rideId) }
+
     static func watches(ll: [LightningLaneWatch], alerts: [WaitAlertSnapshot], reopen: [ReopenWatch],
                         mustDo: [MustDoRide] = [],
                         epic: [EpicWatchSnapshot] = [],
@@ -264,7 +269,7 @@ enum InstantAlertsPayload {
         var out: [ServerWatch] = []
         for w in ll where w.windowEnd > now {
             out.append(ServerWatch(
-                id: w.id.uuidString, kind: .ll, rideId: w.rideId, rideName: w.rideName, parkId: w.parkId,
+                id: w.id.uuidString, kind: .ll, rideId: todaysId(w.rideId), rideName: w.rideName, parkId: w.parkId,
                 parkName: w.parkName ?? "", resort: w.resort.rawValue,
                 expiresAt: w.windowEnd.timeIntervalSince1970,
                 passLabel: w.passName ?? "Lightning Lane", bookingAppName: BookingApp.for(w.resort).appName,
@@ -275,7 +280,7 @@ enum InstantAlertsPayload {
             guard let parkId = a.parkId, !parkId.isEmpty else { continue }
             let resort = a.resort ?? .disney
             out.append(ServerWatch(
-                id: a.id, kind: .wait, rideId: a.rideId, rideName: a.rideName, parkId: parkId,
+                id: a.id, kind: .wait, rideId: todaysId(a.rideId), rideName: a.rideName, parkId: parkId,
                 parkName: a.parkName ?? "", resort: resort.rawValue,
                 expiresAt: now.addingTimeInterval(waitAlertLifetime).timeIntervalSince1970,
                 threshold: a.threshold, accessPass: accessPass(resort)?.label))
@@ -283,12 +288,12 @@ enum InstantAlertsPayload {
         for r in reopen where r.isToday {
             let endOfDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: r.day)) ?? now
             out.append(ServerWatch(
-                id: r.id.uuidString, kind: .reopen, rideId: r.rideId, rideName: r.rideName, parkId: r.parkId,
+                id: r.id.uuidString, kind: .reopen, rideId: todaysId(r.rideId), rideName: r.rideName, parkId: r.parkId,
                 parkName: r.parkName, resort: r.resortRaw, expiresAt: endOfDay.timeIntervalSince1970))
         }
         for m in mustDo where !m.parkId.isEmpty {
             out.append(ServerWatch(
-                id: m.watchId, kind: .down, rideId: m.rideId, rideName: m.rideName, parkId: m.parkId,
+                id: m.watchId, kind: .down, rideId: todaysId(m.rideId), rideName: m.rideName, parkId: m.parkId,
                 parkName: m.parkName, resort: m.resortRaw,
                 expiresAt: now.addingTimeInterval(waitAlertLifetime).timeIntervalSince1970))
         }

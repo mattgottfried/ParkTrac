@@ -89,6 +89,22 @@ import XCTest
             driver.app.swipeDown()
         }
     }
+    /// At 40 inches: rides that are too tall, rides that need a companion, and heights not confirmed
+    private func heights(_ resort: String, metric: Bool) {
+        let driver = AppDriver(.typical, dark: metric, extra: ["-heightCheckerCm", "101.6", "-heightCheckerMetric", metric ? "cm" : "in"])
+        driver.launch(link: "thrilltrack://settings")
+        guard press(driver, "Height Checker") else { return XCTFail("no Height Checker") }
+        let tab = driver.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", resort)).allElementsBoundByIndex.last { $0.isHittable }
+        guard let tab else { return XCTFail("no \(resort) button") }
+        tab.tap()
+        XCTAssertTrue(tab.waitForExistence(timeout: 2) && tab.isSelected, "\(resort) isn't chosen")
+        for page in 1...4 {
+            shot(self, "h-\(resort)-\(page)")
+            driver.app.swipeUp()
+        }
+    }
+    func testHeightsAtUniversal() { heights("Universal", metric: false) }
+    func testHeightsAtSeaWorld() { heights("SeaWorld", metric: true) }
     func testDark() {
         let driver = AppDriver(.typical, dark: true)
         driver.launch()

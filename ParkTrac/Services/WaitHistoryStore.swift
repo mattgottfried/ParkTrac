@@ -33,7 +33,10 @@ struct WaitHistory {
     func samples(for rideIds: Set<String>, since: Date, operatingOnly: Bool = false) -> [String: [(date: Date, wait: Int)]] {
         var out: [String: [(date: Date, wait: Int)]] = [:]
         for id in rideIds {
-            guard let samples = byRide[id] else { continue }
+            // Waits recorded under a ride's former ids are its history too
+            let all = RideCatalog.feedIds(of: id).compactMap { byRide[$0] }
+            guard let first = all.first else { continue }
+            let samples = all.count == 1 ? first : all.joined().sorted { $0.date < $1.date }
             let kept = samples.filter { $0.date >= since && ($0.isOperating || !operatingOnly) }
             if !kept.isEmpty { out[id] = kept.map { (date: $0.date, wait: $0.wait) } }
         }
@@ -123,6 +126,8 @@ actor WaitHistoryStore {
             let context = ModelContext(PersistenceController.container)
             let rows = (try? context.fetch(FetchDescriptor<WaitTimeRecord>(
                 predicate: #Predicate { $0.recordedAt > after }))) ?? []
+            let parks = ParkListCache.resortsByPark()
+            RideAliases.shared.learnFromWaits(rows.lazy.map { (feedId: $0.rideId, name: $0.rideName, parkId: $0.parkId) }, resortsByPark: parks)
             for row in rows {
                 history.add(rideId: row.rideId, date: row.recordedAt, wait: row.waitMinutes, status: row.status)
             }

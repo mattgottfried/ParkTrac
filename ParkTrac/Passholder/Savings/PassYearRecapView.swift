@@ -108,7 +108,7 @@ struct PassYearRecapView: View {
     private func build(_ book: SavingsBook) {
         guard let result = book.passYears(SavingsQuery()).first(where: { $0.pass.id == passId }) else { recap = nil; return }
         recap = PassYearRecap(result: result, holderName: store.name(for: result.pass.holder), book: book,
-                              rides: logs.filter { $0.resort == result.pass.resort }.map { ($0.rideName, $0.riddenAt) })
+                              rides: logs.filter { $0.resort == result.pass.resort }.map { ($0.officialName, $0.riddenAt) })
         render()
     }
 

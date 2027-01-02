@@ -35,9 +35,9 @@ struct RideLogView: View {
 
     private var recents: [Choice] {
         var seen = Set<String>()
-        return recentLogs.lazy.filter { $0.resort == resort.rawValue && seen.insert($0.rideId).inserted }.prefix(5).map { log in
-            Choice(id: log.rideId, name: log.rideName, parkId: log.parkId, parkName: log.parkName,
-                   ride: viewModel.allRides.first { $0.id == log.rideId })
+        return recentLogs.lazy.filter { $0.resort == resort.rawValue && seen.insert($0.rideKey).inserted }.prefix(5).map { log in
+            let ride = RideCatalog.live(log.rideId, in: viewModel.allRides)
+            return Choice(id: ride?.id ?? log.rideId, name: ride?.name ?? log.rideName, parkId: log.parkId, parkName: log.parkName, ride: ride)
         }
     }
 

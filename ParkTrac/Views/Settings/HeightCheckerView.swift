@@ -15,27 +15,14 @@ struct HeightCheckerView: View {
     }
 
     private var useCmBinding: Binding<Bool> {
-        Binding(get: { useCm }, set: { newValue in
-            metricChoice = newValue ? "cm" : "in"
-            // Snap to a whole unit so the stepper shows round numbers
-            heightCm = newValue ? heightCm.rounded() : (heightCm / 2.54).rounded() * 2.54
-        })
-    }
-
-    private var rides: [(name: String, info: RideInfo)] {
-        // Disney and Universal share one table, so keep the rides this resort is listing
-        let roster = waitTimesVM.rideRoster()
-        let listed = Dictionary(roster.compactMap { name in RideMetadata.info(for: name, resort: resort).map { (name, $0) } },
-                                uniquingKeysWith: { first, _ in first })
-        return (listed.isEmpty ? RideMetadata.catalog(for: resort) : listed)
-            .sorted { $0.key < $1.key }
-            .map { ($0.key, $0.value) }
+        // The height itself stays as it was entered
+        Binding(get: { useCm }, set: { metricChoice = $0 ? "cm" : "in" })
     }
 
     /// The height in whole inches or centimeters, whichever is showing
     private var height: Binding<Int> {
         let metric = useCm
-        return Binding(get: { Int((metric ? heightCm : heightCm / 2.54).rounded()) },
+        return Binding(get: { HeightFormat.shown(cm: heightCm, metric: metric) },
                        set: { heightCm = metric ? Double($0) : Double($0) * 2.54 })
     }
 
@@ -48,24 +35,22 @@ struct HeightCheckerView: View {
     }
 
     var body: some View {
-        let rides = rides
-        let canRide = rides.filter { $0.info.allows(heightCm: heightCm) }
-        let tooShort = rides.filter { !$0.info.allows(heightCm: heightCm) }
+        let check = HeightCheck(resort: resort, listed: waitTimesVM.rideRoster(), heightCm: heightCm)
         SettingsScroll(title: "Height Checker", spacing: 14) {
             SettingsResortSwitch()
             heightCard
-            if resort == .seaworld {
-                SmallPrint("SeaWorld and Aquatica. On several rides shorter kids need an adult (14 or older) riding with them, including some listed as any height. Slides without a confirmed height aren't listed. Check the sign at the entrance.")
-            }
+            SmallPrint((resort == .seaworld ? "SeaWorld and Aquatica. Shorter kids may need someone 14 or older with them. " : "Shorter kids may need someone with them. ")
+                + "Any height doesn't always mean babies held in your arms. Check the sign at the entrance.")
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(canRide.count)").type(40, .bold, .rounded).monospacedDigit().foregroundStyle(Theme.gain)
+                Text("\(check.canRide.count)").type(40, .bold, .rounded).monospacedDigit().foregroundStyle(Theme.gain)
                     .contentTransition(.numericText())
-                Text("of \(rides.count) rides are OK at this height").type(17)
+                Text("of \(check.canRide.count + check.cannotRide.count + check.notConfirmed.count) rides are OK at this height").type(17)
             }
             .padding(.horizontal, 4)
             .accessibilityElement(children: .combine)
-            if !tooShort.isEmpty { card("Too short", tooShort, isTooShort: true) }
-            if !canRide.isEmpty { card("Can ride", canRide, isTooShort: false) }
+            if !check.cannotRide.isEmpty { card("Can't ride", check.cannotRide, .no) }
+            if !check.canRide.isEmpty { card("Can ride", check.canRide, .yes) }
+            if !check.notConfirmed.isEmpty { card("Height not confirmed", check.notConfirmed, .unknown) }
         }
     }
 
@@ -87,32 +72,61 @@ struct HeightCheckerView: View {
         .cardStyle()
     }
 
-    private func card(_ title: String, _ rides: [(name: String, info: RideInfo)], isTooShort: Bool) -> some View {
+    private enum Answer { case yes, no, unknown }
+
+    /// "40 in", or what stands in the way
+    private func limit(_ info: RideInfo, _ answer: Answer, metric: Bool) -> String {
+        if answer == .unknown { return "Ask at the ride" }
+        if let most = info.maxInches, info.isTooTall(heightCm: heightCm) { return metric ? "Up to \(HeightFormat.centimetres(atMost: most)) cm" : "Up to \(most) in" }
+        let minimum = Self.minimum(info, metric: metric)
+        return answer == .no ? "Needs \(minimum ?? "")" : minimum ?? "Any height"
+    }
+
+    private static func atLeast(_ inches: Int, metric: Bool) -> String {
+        metric ? "\(HeightFormat.centimetres(atLeast: inches)) cm" : "\(inches) in"
+    }
+
+    /// Tall enough to ride, but not alone; and a ride with two versions
+    private func detail(_ info: RideInfo, _ answer: Answer, metric: Bool) -> String? {
+        guard answer == .yes else { return nil }
+        let alone = info.aloneInches.flatMap { least in
+            heightCm + 0.01 < Double(least) * 2.54 ? "Only with a companion until \(Self.atLeast(least, metric: metric))" : nil
+        }
+        let parts = [alone, info.heightNote].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ". ")
+    }
+
+    private func card(_ title: String, _ rides: [HeightCheck.Ride], _ answer: Answer) -> some View {
         let metric = useCm
         return LazyVStack(alignment: .leading, spacing: 8) {
             CardTitle("\(title), \(rides.count) \(rides.count == 1 ? "ride" : "rides")")
             ForEach(rides, id: \.name) { ride in
                 if ride.name != rides.first?.name { RowDivider() }
-                let minimum = Self.minimum(ride.info, metric: metric)
+                let limit = limit(ride.info, answer, metric: metric), detail = detail(ride.info, answer, metric: metric)
                 HStack(spacing: 8) {
-                    Text(ride.name).type(16, .semibold).lineLimit(2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ride.name).type(16, .semibold).lineLimit(2)
+                        if let detail { Text(detail).type(13.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    }
                     Spacer(minLength: 8)
-                    Text(isTooShort ? "Needs \(minimum ?? "")" : minimum ?? "Any height")
+                    Text(limit)
                         .type(15, .semibold)
-                        .foregroundStyle(isTooShort ? Theme.loss : Color.secondary)
+                        .foregroundStyle(answer == .no ? Theme.loss : Color.secondary)
                         .fixedSize()
                 }
                 .frame(minHeight: 30)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(ride.name)
-                .accessibilityValue(spoken(ride.info, isTooShort: isTooShort))
+                .accessibilityValue(spoken(ride.info, answer) + (detail.map { ". \($0)" } ?? ""))
             }
         }
         .cardStyle()
     }
 
-    private func spoken(_ info: RideInfo, isTooShort: Bool) -> String {
+    private func spoken(_ info: RideInfo, _ answer: Answer) -> String {
+        if answer == .unknown { return "Height not confirmed, ask at the ride" }
+        if info.isTooTall(heightCm: heightCm) { return "Too tall" }
         guard let minimum = HeightFormat.spoken(info, metric: useCm) else { return "Any height" }
-        return isTooShort ? "Too short, needs \(minimum)" : "Can ride, needs \(minimum)"
+        return answer == .no ? "Too short, needs \(minimum)" : "Can ride, needs \(minimum)"
     }
 }

@@ -63,7 +63,7 @@ final class LightningLaneWatchService {
     var hasActiveWatches: Bool { watches.contains(where: \.isToday) }
 
     func watch(for rideId: String) -> LightningLaneWatch? {
-        watches.first { $0.rideId == rideId && $0.isToday }
+        watches.first { RideCatalog.isSame($0.rideId, rideId) && $0.isToday }
     }
 
     /// Adds or replaces the watch for this ride. Changing the window re-arms the alert.
@@ -73,14 +73,14 @@ final class LightningLaneWatchService {
            existing.windowStart != watch.windowStart || existing.windowEnd != watch.windowEnd {
             watch.lastNotifiedStart = nil
         }
-        watches.removeAll { $0.id == watch.id || $0.rideId == watch.rideId }
+        watches.removeAll { $0.id == watch.id || RideCatalog.isSame($0.rideId, watch.rideId) }
         watches.append(watch)
         persist()
         Task { @MainActor in InstantAlertsService.shared.watchesChanged() }
     }
 
     func remove(rideId: String) {
-        watches.removeAll { $0.rideId == rideId }
+        watches.removeAll { RideCatalog.isSame($0.rideId, rideId) }
         persist()
         Task { @MainActor in InstantAlertsService.shared.watchesChanged() }
     }
@@ -117,7 +117,7 @@ final class LightningLaneWatchService {
             let watch = watches[index]
             // The alert server pushes this one (within a minute) — don't double up
             guard !InstantAlertsService.shared.covers(watch.id.uuidString) else { continue }
-            guard let ride = byId[watch.rideId],
+            guard let ride = RideCatalog.value(of: watch.rideId, in: byId),
                   let start = Self.alertStart(for: watch, info: ride.multiPass) else { continue }
 
             NotificationService.shared.fireLightningLaneOpening(

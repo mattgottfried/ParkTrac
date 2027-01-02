@@ -135,7 +135,7 @@ struct RopeDropPlanView: View {
         openTime = open
         let close = today?.closingDate
 
-        let mustDoRides = viewModel.allRides.filter { appState.wishList.contains($0.id) && $0.parkId == park.id }
+        let mustDoRides = appState.mustDos(in: viewModel.allRides).filter { $0.parkId == park.id }
         guard !mustDoRides.isEmpty else { stops = []; return }
 
         let planRides = await PlanInputs.planRides(mustDoRides, parks: viewModel.currentParks,

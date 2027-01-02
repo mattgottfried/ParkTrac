@@ -10,7 +10,7 @@ struct DayWatchesSheet: View {
     var body: some View {
         let returns = LightningLaneWatchService.shared.watches.filter { $0.isToday && $0.resort == resort }
         let reopens = ReopenWatchService.shared.watches.filter { $0.isToday && $0.resortRaw == resort.rawValue }
-        let count = Set(returns.map(\.rideId) + reopens.map(\.rideId)).count
+        let count = Set((returns.map(\.rideId) + reopens.map(\.rideId)).map(RideCatalog.key)).count
         SheetPage(title: count == 0 ? "Watching" : "Watching \(DayWords.count(count, "Ride"))", subtitle: "You get an alert, then you do the booking") {
             if count == 0 {
                 Text("Nothing is being watched now. Set an alert from a ride's page.").type(16).foregroundStyle(.secondary)
@@ -44,7 +44,7 @@ struct DayWatchesSheet: View {
     }
 
     private func current(_ watch: LightningLaneWatch) -> LightningLaneInfo? {
-        viewModel.allRides.first { $0.id == watch.rideId }?.multiPass
+        RideCatalog.live(watch.rideId, in: viewModel.allRides)?.multiPass
     }
 
     private func row(_ title: String, _ detail: String, now: LightningLaneInfo?, stop: @escaping () -> Void) -> some View {

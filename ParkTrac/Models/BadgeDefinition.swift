@@ -350,7 +350,7 @@ let allBadges: [BadgeDefinition] = [
         color: .purple,
         isEarned: { _, _, rides in
             var counts: [String: Int] = [:]
-            for log in rides { counts[log.rideId, default: 0] += 1 }
+            for log in rides { counts[log.rideKey, default: 0] += 1 }
             return counts.values.contains { $0 >= 10 }
         }
     ),
@@ -431,7 +431,7 @@ let allBadges: [BadgeDefinition] = [
         systemImage: "mountain.2.fill",
         color: .red,
         isEarned: { _, _, rides in
-            LifetimeChallengeRules.hasCoasterCollection(rides: rides.map { (resort: $0.resort, rideName: $0.rideName) })
+            LifetimeChallengeRules.hasCoasterCollection(rides: rides.map { (resort: $0.resort, rideName: $0.officialName) })
         }
     ),
     BadgeDefinition(

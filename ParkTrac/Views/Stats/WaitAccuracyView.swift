@@ -22,7 +22,7 @@ struct WaitAccuracyView: View {
 
     private var accuracyByRide: [RideAccuracy] {
         var grouped: [String: [WaitTimerLog]] = [:]
-        for log in resortLogs { grouped[log.rideName, default: []].append(log) }
+        for log in resortLogs { grouped[log.officialName, default: []].append(log) }
         return grouped.map { rideName, logs in
             RideAccuracy(
                 id: rideName,

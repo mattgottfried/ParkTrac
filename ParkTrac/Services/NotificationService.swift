@@ -14,10 +14,11 @@ final class NotificationService {
                      resort: ParkGroup, parkNames: [String: String] = [:]) {
         let alerts = (try? context.fetch(FetchDescriptor<RideAlert>())) ?? []
         var fired = false
+        let byId = Dictionary(rides.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for alert in alerts where alert.isActive {
             // The alert server pushes this one — don't double up
             guard !InstantAlertsService.shared.covers(alert.serverId) else { continue }
-            guard let ride = rides.first(where: { $0.id == alert.rideId }) else { continue }
+            guard let ride = RideCatalog.value(of: alert.rideId, in: byId) else { continue }
             guard ride.isOperating, let wait = ride.waitMinutes, wait <= alert.thresholdMinutes else { continue }
             fireNotification(for: alert, currentWait: wait, resort: resort,
                              parkName: parkNames[ride.parkId] ?? "")
@@ -310,8 +311,10 @@ final class NotificationService {
 enum RideMilestoneService {
     static func checkMilestones(rideId: String, rideName: String, resort: String, context: ModelContext) {
         guard let allLogs = try? context.fetch(FetchDescriptor<RideLog>()) else { return }
-        let rideCount = allLogs.filter { $0.rideId == rideId && $0.resort == resort }.count
-        checkOne(key: "milestoneCount_\(resort)_\(rideId)", newCount: rideCount) { milestone in
+        // Every id and name the ride has had counts as one ride
+        let rideCount = allLogs.filter { $0.resort == resort && $0.isOf(rideId: rideId, named: rideName) }.count
+        let ride = RideCatalog.ride(feedId: rideId, name: rideName, resortRaw: resort)?.id ?? rideId
+        checkOne(key: "milestoneCount_\(resort)_\(ride)", newCount: rideCount) { milestone in
             NotificationService.shared.fireRideMilestone(rideId: rideId, rideName: rideName, milestone: milestone, overall: false)
         }
         let overallCount = allLogs.filter { $0.resort == resort }.count
@@ -321,7 +324,9 @@ enum RideMilestoneService {
     }
 
     private static func checkOne(key: String, newCount: Int, fire: (Int) -> Void) {
-        let oldCount = UserDefaults.standard.integer(forKey: key)
+        // No count kept yet (older rides came from iCloud, or were kept under a former id): this is
+        // asked after each new log, so there was one fewer before it
+        let oldCount = UserDefaults.standard.object(forKey: key) as? Int ?? newCount - 1
         UserDefaults.standard.set(newCount, forKey: key)
         if let milestone = RideMilestone.crossed(oldCount: oldCount, newCount: newCount) {
             fire(milestone)
