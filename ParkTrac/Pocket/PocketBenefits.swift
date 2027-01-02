@@ -195,7 +195,7 @@ enum PocketBenefits {
                       minimumTier: UniversalPassTier.preferred.rawValue, check: universalPage, link: officialPage(.universal)),
         PocketBenefit(id: "universal-parking", resort: .universal, kind: .parking, title: "Parking at the garages",
                       detail: "Platinum: valet or Prime free, when there's space. Gold: self-parking free, 50% off valet, and you pay the difference for Prime. Silver: 50% off self-parking.",
-                      exclusions: "Not at the hotels. Valet isn't covered on Mardi Gras concert nights, July 4 or Halloween Horror Nights. Bronze has no parking discount.",
+                      exclusions: "Not at the hotels. Valet isn't covered on Mardi Gras concert nights, July 4, Halloween Horror Nights or New Year's Eve. Bronze has no parking discount.",
                       minimumTier: UniversalPassTier.power.rawValue, check: universalPage, link: officialPage(.universal)),
         PocketBenefit(id: "universal-hotels", resort: .universal, kind: .hotels, title: "Up to 30% off participating hotels",
                       detail: "Depends on the hotel, dates and rooms left.",

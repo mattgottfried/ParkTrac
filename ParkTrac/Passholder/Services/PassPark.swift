@@ -170,19 +170,21 @@ enum ParkingChoice: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static func options(for resort: ParkGroup) -> [ParkingChoice] {
-        switch resort {
-        case .disney:    return [.none, .standard, .preferred, .valet]
-        case .universal: return [.none, .standard, .preferred, .valet]
-        case .seaworld:  return [.none, .standard, .preferred, .vip]
+    /// Disney's parks have no valet: its parking page lists it only at hotels (January 2027).
+    /// - Parameter logged: an older entry's own type stays a choice, so opening it changes nothing
+    static func options(for resort: ParkGroup, logged: ParkingChoice? = nil) -> [ParkingChoice] {
+        let offered: [ParkingChoice] = switch resort {
+        case .disney:    [.none, .standard, .preferred]
+        case .universal: [.none, .standard, .preferred, .valet]
+        case .seaworld:  [.none, .standard, .preferred, .vip]
         }
+        return offered + [logged].compactMap { $0 }.filter { !offered.contains($0) }
     }
 
     /// Usual price before tax, as a starting point to edit. 0 = no figure on file.
     func typicalPrice(at resort: ParkGroup) -> Decimal {
         switch (resort, self) {
         case (.disney, .standard):    return 30
-        case (.disney, .valet):       return 75
         case (.universal, .standard): return 35
         case (.universal, .valet):    return 85
         case (.seaworld, .standard):  return 37
@@ -192,13 +194,28 @@ enum ParkingChoice: String, CaseIterable, Identifiable {
         }
     }
 
-    /// What the pass is worth toward this kind of parking. Gold at Universal has standard parking
-    /// included and pays the difference for Prime ("Preferred" here).
+    /// What the pass is worth toward this kind of parking, at its usual price.
     func coveredPrice(at resort: ParkGroup, tierRaw: String) -> Decimal {
-        if resort == .universal, self == .preferred, UniversalPassTier(rawValue: tierRaw) == .preferred {
-            return ParkingChoice.standard.typicalPrice(at: resort)
+        let price = typicalPrice(at: resort)
+        if price > 0 { return covered(price, at: resort, tierRaw: tierRaw) }
+        // No figure on file: an upgrade is worth at least what's included. All of Prime is free with
+        // Platinum, so that price has to be typed.
+        let isFree = resort == .universal && UniversalPassTier(rawValue: tierRaw) == .premier
+        return self == .none || self == .valet || isFree ? 0 : Self.included(resort: resort, tierRaw: tierRaw).typicalPrice(at: resort)
+    }
+
+    /// The part of a price the pass pays. Better parking than what's included: you pay the
+    /// difference. At Universal's garages Platinum has valet and Prime free, Gold has half off
+    /// valet and Silver half off self-parking (its pass questions page, January 2027).
+    func covered(_ price: Decimal, at resort: ParkGroup, tierRaw: String) -> Decimal {
+        guard self != .none else { return 0 }
+        switch (resort, self, UniversalPassTier(rawValue: tierRaw) ?? .none) {
+        case (.disney, .valet, _): return 0
+        case (.universal, .valet, .premier), (.universal, .preferred, .premier): return price
+        case (.universal, .valet, .preferred), (.universal, .standard, .power): return Money.round(price / 2)
+        case (.universal, .valet, _): return 0
+        default: return min(price, Self.included(resort: resort, tierRaw: tierRaw).typicalPrice(at: resort))
         }
-        return typicalPrice(at: resort)
     }
 
     /// What a pass tier covers every day — only a starting suggestion, always editable. Every

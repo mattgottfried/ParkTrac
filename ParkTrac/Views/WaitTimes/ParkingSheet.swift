@@ -2,8 +2,8 @@ import SwiftUI
 import MapKit
 import PhotosUI
 
-/// Save where you parked, then find your way back. Opened from the map's car button,
-/// My Day, the car pin, or `thrilltrack://parking`.
+/// Save where you parked, then find your way back. Opened from the map's menu, My Day, the car
+/// pin, or `thrilltrack://parking`.
 struct ParkingSheet: View {
     let resort: ParkGroup
 
@@ -12,441 +12,325 @@ struct ParkingSheet: View {
     @AppStorage(ParkingReminder.enabledKey) private var remindBeforeClose = true
     @State private var parking = ParkingService.shared
     @State private var locationService = LocationService()
+    @State private var editor: SpotEditor
 
     @State private var note = ""
-    // Lot menus (like the Disney app); "" = not picked
-    @State private var lotName = ""
-    @State private var sectionName = ""
-    @State private var level = 0
-    @State private var row = ""
-    @State private var isLocating = false
+    @State private var isSaving = false
     @State private var locateError: String?
     @State private var showCamera = false
+    @State private var showLibrary = false
     @State private var photoItem: PhotosPickerItem?
     @State private var pendingPhoto: UIImage?
     @State private var showClearConfirm = false
     @State private var showFullPhoto = false
-    /// A GPS fix taken as the sheet opens — for the guess, and reused by Save if it's fresh
-    @State private var earlyFix: CLLocation?
-    /// "Guessed from the lot map" / "…from saved spots" under the wheel
-    @State private var guessNote: String?
-    @AppStorage(ParkingSharing.consentKey) private var sharingConsent = 0
-    @State private var askToShare = false
-    private enum Field { case note, row }
-    @FocusState private var focused: Field?
+    @State private var isChanging = false
+    @FocusState private var isWritingNote: Bool
+
+    init(resort: ParkGroup) {
+        self.resort = resort
+        _editor = State(initialValue: SpotEditor(resort: resort))
+    }
 
     private var spot: ParkingSpot? { parking.spot(for: resort) }
-    private var lots: [ParkingLot] { ParkingLots.lots(for: resort) }
-    private var selectedLot: ParkingLot? { lots.first { $0.name == lotName } }
-    private var lastLotKey: String { "lastParkingLot_\(RideMetadata.normalize(resort.rawValue))" }
-
-    /// The row wheel's values for what's picked (empty = type it, or no rows)
-    private var rowChoices: [String] {
-        guard let lot = selectedLot else { return [] }
-        return lot.rows(for: lot.groups.isEmpty ? nil : (sectionName.isEmpty ? nil : sectionName))
-    }
-
-    /// What the menus currently say
-    private var details: ParkingDetails {
-        guard let lot = selectedLot else { return .empty }
-        return ParkingDetails(lot: lot.name,
-                              section: lot.allSections.contains(sectionName) ? sectionName : nil,
-                              level: lot.levels != nil && level > 0 ? level : nil,
-                              row: row).normalized
-    }
-
-    private var hasAnythingToSave: Bool {
-        !details.isEmpty || !note.trimmingCharacters(in: .whitespaces).isEmpty || pendingPhoto != nil
-    }
+    /// Logged already, from the parking form or with a visit
+    private var countsParking: Bool { VisitDraft.hasParking(on: .now, resort: resort, book: SavingsStore.shared.book) }
     private var photo: UIImage? { pendingPhoto ?? parking.photo(for: resort) }
 
     var body: some View {
         NavigationStack {
-            Form {
-                if let spot {
-                    savedSections(spot)
-                } else {
-                    saveSections
-                }
+            Group {
+                if let spot { found(spot) } else { saving }
             }
             .navigationTitle(spot == nil ? "Save Parking Spot" : "My Car")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { commitNote(); dismiss() }
+                    Button(spot == nil ? "Cancel" : "Done") { commitNote(); dismiss() }.accessibilityIdentifier("closeParking")
                 }
             }
-            .onAppear {
-                note = spot?.note ?? ""
-                if let d = spot?.details, !d.isEmpty {
-                    lotName = d.lot ?? ""
-                    sectionName = d.section ?? ""
-                    level = d.level ?? 0
-                    row = d.row ?? ""
-                } else if let last = UserDefaults.standard.string(forKey: lastLotKey),
-                          lots.contains(where: { $0.name == last }) {
-                    lotName = last   // usually the same lot as last time
-                }
-                locationService.requestAndStart()
-                if spot == nil { Task { await guessFromHere() } }
+            .navigationDestination(isPresented: $isChanging) { changing }
+        }
+        .tint(Theme.accentText)
+        .onAppear {
+            note = spot?.note ?? ""
+            locationService.requestAndStart()
+        }
+        .task { if spot == nil { await editor.locate(mayAsk: true) } }
+        .onDisappear { locationService.stop() }
+        .onChange(of: isWritingNote) { _, isWriting in if !isWriting { commitNote() } }
+        // The other phone can change it while this is open
+        .onChange(of: spot) { _, new in
+            if let new, new.details != editor.details, !isChanging { editor.load(new.details) }
+            if let new, !isWritingNote { note = new.note }
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { applyPhoto(image) }
+                photoItem = nil
             }
-            .onChange(of: lotName) { _, name in
-                if let lot = selectedLot {
-                    if !lot.allSections.contains(sectionName) { sectionName = "" }
-                    if lot.levels == nil { level = 0 }
-                    UserDefaults.standard.set(name, forKey: lastLotKey)
-                }
-                commitDetails()
-            }
-            .onChange(of: sectionName) { _, _ in
-                // A row from another section's range doesn't belong on this wheel
-                if !rowChoices.isEmpty, !rowChoices.contains(row) { row = "" }
-                commitDetails()
-            }
-            .onChange(of: row) { _, _ in if !rowChoices.isEmpty { commitDetails() } }
-            .onChange(of: level) { _, _ in commitDetails() }
-            .onChange(of: focused) { old, _ in
-                if old == .note { commitNote() }
-                if old == .row { commitDetails() }
-            }
-            .onDisappear { locationService.stop() }
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                        applyPhoto(image)
-                    }
-                    photoItem = nil
-                }
-            }
-            .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { image in applyPhoto(image) }
-                    .ignoresSafeArea()
-            }
-            .sheet(isPresented: $showFullPhoto) {
-                if let photo {
-                    Image(uiImage: photo).resizable().scaledToFit()
-                        .presentationDragIndicator(.visible)
-                }
-            }
-            .confirmationDialog("Clear parking spot?", isPresented: $showClearConfirm, titleVisibility: .visible) {
-                Button("Clear Spot", role: .destructive) {
-                    parking.clear(resort: resort)
-                    ParkingReminder.cancel(resort: resort)
-                    note = ""
-                    sectionName = ""
-                    level = 0
-                    row = ""
-                    pendingPhoto = nil
-                }
-            } message: {
-                Text("Removes it from your other devices too.")
-            }
+        }
+        .photosPicker(isPresented: $showLibrary, selection: $photoItem, matching: .images)
+        .fullScreenCover(isPresented: $showCamera) { CameraPicker { applyPhoto($0) }.ignoresSafeArea() }
+        .sheet(isPresented: $showFullPhoto) {
+            if let photo { Image(uiImage: photo).resizable().scaledToFit().presentationDragIndicator(.visible) }
         }
     }
 
     // MARK: Not saved yet
 
-    @ViewBuilder
-    private var saveSections: some View {
-        Section {
-            Button {
-                Task { await saveHere() }
-            } label: {
-                HStack {
-                    Label(isLocating ? "Finding your exact spot…" : "Save Spot Here", systemImage: "car.fill")
-                        .font(.headline)
-                    Spacer()
-                    if isLocating { ProgressView() }
-                }
-            }
-            .disabled(isLocating)
+    private var saving: some View {
+        Form {
+            SpotFields(editor: editor)
             if let locateError {
-                Text(locateError).font(.caption).foregroundStyle(.orange)
+                Section { InlineNotice(text: locateError, kind: .warning) }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
-            if hasAnythingToSave && !isLocating {
-                Button {
-                    locateError = nil
-                    saveWithoutLocation()
-                } label: {
-                    Label(details.isEmpty ? "Save Without GPS" : "Save Section & Row Only", systemImage: "square.and.arrow.down")
-                }
+            Section {
+                TextField("Note, like the nearest tram stop", text: $note, axis: .vertical).lineLimit(1...4).focused($isWritingNote)
+                photoMenu { LabeledContent {  Text(pendingPhoto == nil ? "Add" : "Added").foregroundStyle(Theme.accentText) } label: { Text("Photo of the row sign").foregroundStyle(Color(uiColor: .label)) } }
+            } footer: {
+                Text("The spot syncs to your other devices through iCloud. The photo stays on this phone.")
             }
-        } footer: {
-            Text("Save it while you're standing by the car — ThrillTrack uses your phone's GPS for walking directions. Or just pick the lot, section and row. It syncs to your other devices signed in to the same iCloud account.")
+            HelpMapSection()
         }
-
-        noteAndPhotoSections
+        .canvasBackground()
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            BottomActionBar(title: isSaving ? "Finding Your Spot…" : "Save Spot", enabled: !isSaving) { Task { await saveHere() } }
+                .accessibilityIdentifier("saveSpot")
+        }
     }
 
     // MARK: Saved
 
+    private static let overlap: CGFloat = 24
+
+    private func found(_ spot: ParkingSpot) -> some View {
+        let place = parking.place(of: spot)
+        return ScrollView {
+            VStack(spacing: 0) {
+                picture(spot, place)
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(Self.heading(spot)).displayFont(29, relativeTo: .title).accessibilityAddTraits(.isHeader).accessibilityIdentifier("carPlace")
+                        Text(detail(spot, place)).font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 4)
+                    if place != nil {
+                        Button {
+                            commitNote()
+                            ParkingService.openWalkingDirections(to: spot)
+                        } label: {
+                            Text("Walk There in Maps").font(.headline).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 42)
+                        }
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 14)).tint(Theme.accent)
+                    }
+                    if let locateError { InlineNotice(text: locateError, kind: .warning) }
+                    aboutCard
+                    if let draft = PocketVisitDraft.parked(spot) { PocketLogButton(countsParking ? "Log Today's Visit" : "Log Today's Visit and Parking", draft: .visit(draft)) }
+                    changeCard(spot)
+                }
+                .padding(.horizontal, Theme.Space.gutter).padding(.top, 20).padding(.bottom, 32)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.canvas, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous))
+                .padding(.top, -Self.overlap)
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.canvas.ignoresSafeArea())
+        .confirmationDialog("Clear parking spot?", isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("Clear Spot", role: .destructive) { clear() }
+        } message: {
+            Text("Removes it from your other devices too.")
+        }
+    }
+
     @ViewBuilder
-    private func savedSections(_ spot: ParkingSpot) -> some View {
-        Section {
-            if let coordinate = spot.coordinate {
-                Map(initialPosition: .region(MKCoordinateRegion(
-                    center: coordinate, latitudinalMeters: 400, longitudinalMeters: 400))) {
-                    Marker(spot.title, systemImage: "car.fill", coordinate: coordinate)
-                        .tint(.blue)
-                    UserAnnotation()
-                }
-                .frame(height: 200)
-                .listRowInsets(EdgeInsets())
-                .accessibilityLabel("Map showing your car")
-
-                if let me = locationService.userCoordinate {
-                    Label(ParkingDistance.describe(meters: ParkingDistance.meters(from: me, to: coordinate)),
-                          systemImage: "figure.walk")
-                }
-                Button {
-                    commitNote()
-                    commitDetails()
-                    ParkingService.openWalkingDirections(to: spot)
-                } label: {
-                    Label("Walk There in Maps", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                        .font(.headline)
-                }
-            } else {
-                Label("No GPS location saved — find it by the section and row below.", systemImage: "location.slash")
-                    .foregroundStyle(.secondary)
+    private func picture(_ spot: ParkingSpot, _ place: CLLocationCoordinate2D?) -> some View {
+        let lot = spot.lot.flatMap(ParkingLots.lot(named:))
+        if let map = spot.lot.flatMap(LotMap.named) {
+            LotPicture(map: map, spot: spot.details, fix: spot.coordinate, me: locationService.userCoordinate, covered: Self.overlap).frame(height: 402)
+        } else if let garage = lot.flatMap({ Garage.all(in: $0).first { $0.level(of: spot.details) != nil } }) {
+            GaragePicture(garage: garage, spot: spot.details).padding(.bottom, Self.overlap).background(GaragePicture.ground)
+        } else if let place {
+            Map(initialPosition: .region(MKCoordinateRegion(center: place, latitudinalMeters: 400, longitudinalMeters: 400))) {
+                Annotation(spot.title, coordinate: place, anchor: .bottom) { CarPin() }
+                UserAnnotation()
             }
-        } header: {
-            Text("Saved \(spot.savedAt.formatted(date: .omitted, time: .shortened))")
+            .frame(height: 320)
+            .accessibilityLabel("Map showing your car")
+        } else {
+            Color.clear.frame(height: Self.overlap)
         }
+    }
 
-        noteAndPhotoSections
+    /// "Moana, row 310", "Shrek 3, 310", "Orange Garage, level 4"
+    static func heading(_ spot: ParkingSpot) -> String {
+        let d = spot.details.normalized
+        let words = d.isEmpty || spot.details.locationText.isEmpty ? [] : [d.section, d.level.map { "level \($0)" }, d.row.map { row in
+            let label = d.lot.flatMap(ParkingLots.lot(named:))?.rowLabel ?? "Row"
+            return label.isEmpty ? row : "\(label.lowercased()) \(row)"
+        }].compactMap { $0 }
+        let text = words.joined(separator: ", ")
+        return text.isEmpty ? spot.trimmedNote.isEmpty ? "Your car" : spot.trimmedNote : text.prefix(1).uppercased() + text.dropFirst()
+    }
 
-        if let draft = PocketVisitDraft.parked(spot) {
-            Section { PocketLogButton("Log Today's Visit and Parking", draft: .visit(draft)) }
+    /// "EPCOT lot, 0.2 mi, about 5 min walk. Saved 9:12 AM."
+    private func detail(_ spot: ParkingSpot, _ place: CLLocationCoordinate2D?) -> String {
+        var parts: [String] = []
+        if let lot = spot.lot { parts.append(LotMap.named(lot) == nil ? lot : "\(lot) lot") }
+        if let place, let me = locationService.userCoordinate {
+            let meters = ParkingDistance.meters(from: me, to: place)
+            parts.append(meters < 20 ? "right where you are" : ParkingDistance.describe(meters: meters).replacingOccurrences(of: " · ", with: ", "))
         }
+        let saved = "Saved \(spot.savedAt.formatted(date: .omitted, time: .shortened))"
+        return parts.isEmpty ? saved : "\(parts.joined(separator: ", "))\n\(saved)"
+    }
 
-        Section {
-            Button {
-                Task { await saveHere() }
-            } label: {
-                HStack {
-                    Label(isLocating ? "Finding your exact spot…" : "Move Spot to Here", systemImage: "location.fill")
-                    Spacer()
-                    if isLocating { ProgressView() }
+    private var aboutCard: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Note")
+                TextField("Add one", text: $note, axis: .vertical).multilineTextAlignment(.trailing).lineLimit(1...4).focused($isWritingNote)
+            }
+            .row()
+            Divider().padding(.leading, 16)
+            HStack {
+                Text("Row sign photo")
+                Spacer()
+                if photo != nil {
+                    Button("View") { showFullPhoto = true }.frame(minHeight: 44).contentShape(Rectangle())
+                    photoMenu { Image(systemName: "ellipsis.circle").frame(minWidth: 36, minHeight: 44).contentShape(Rectangle()) }.accessibilityLabel("Change photo")
+                } else {
+                    photoMenu { Text("Add").frame(minHeight: 44).contentShape(Rectangle()) }
                 }
             }
-            .disabled(isLocating)
-            if let locateError {
-                Text(locateError).font(.caption).foregroundStyle(.orange)
-            }
-            Button("Clear Spot", role: .destructive) { showClearConfirm = true }
-        }
-
-        Section {
+            .row()
+            Divider().padding(.leading, 16)
             Toggle(isOn: $remindBeforeClose) {
-                Label("Remind Me Before Parks Close", systemImage: "bell.badge")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Remind me before closing")
+                    Text("30 minutes before the last park closes").font(.caption).foregroundStyle(.secondary)
+                }
             }
+            .tint(Theme.accent)
             .onChange(of: remindBeforeClose) { _, _ in refreshReminder() }
-        } footer: {
-            Text("A notification 30 minutes before the last park closes, with your car's spot.")
+            .row()
         }
+        .cardStyle(padding: 0)
     }
 
-    // MARK: Note + photo
-
-    @ViewBuilder
-    private var noteAndPhotoSections: some View {
-        if !lots.isEmpty {
-            Section {
-                Picker("Lot", selection: $lotName) {
-                    Text("Choose…").tag("")
-                    ForEach(lots) { Text($0.name).tag($0.name) }
+    private func changeCard(_ spot: ParkingSpot) -> some View {
+        VStack(spacing: 0) {
+            Button { isChanging = true } label: {
+                HStack {
+                    Text("Change Section or Row").foregroundStyle(Color.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 }
-                if let lot = selectedLot {
-                    if !lot.groups.isEmpty {
-                        Picker("Section", selection: $sectionName) {
-                            Text("Choose…").tag("")
-                            ForEach(Array(lot.groups.enumerated()), id: \.offset) { _, group in
-                                if let groupName = group.name {
-                                    Section(groupName) {
-                                        ForEach(group.sections.map(\.name), id: \.self) { Text($0).tag($0) }
-                                    }
-                                } else {
-                                    ForEach(group.sections.map(\.name), id: \.self) { Text($0).tag($0) }
-                                }
-                            }
-                        }
-                    }
-                    if let levels = lot.levels {
-                        Picker("Level", selection: $level) {
-                            Text("—").tag(0)
-                            ForEach(Array(levels), id: \.self) { Text("Level \($0)").tag($0) }
-                        }
-                    }
-                    if !rowChoices.isEmpty {
-                        // Spin to the row, like the Disney app
-                        VStack(spacing: 4) {
-                            Text(lot.rowLabel.isEmpty ? "Number" : "Select \(lot.rowLabel)")
-                                .font(.subheadline.weight(.semibold))
-                            Picker(lot.rowLabel.isEmpty ? "Number" : lot.rowLabel, selection: $row) {
-                                Text("—").tag("")
-                                ForEach(rowChoices, id: \.self) { Text($0).tag($0) }
-                            }
-                            .pickerStyle(.wheel)
-                            .frame(height: 130)
-                            if let guessNote {
-                                Label(guessNote, systemImage: "location.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                    } else if lot.groups.isEmpty || !sectionName.isEmpty || lot.levels != nil {
-                        HStack {
-                            Text(lot.rowLabel.isEmpty ? "Number" : lot.rowLabel)
-                            TextField(lot.rowPrompt, text: $row)
-                                .multilineTextAlignment(.trailing)
-                                .keyboardType(.numbersAndPunctuation)
-                                .focused($focused, equals: .row)
-                                .submitLabel(.done)
-                                .onSubmit(commitDetails)
-                        }
-                    }
-                }
-                Toggle("Help Map This Lot", isOn: Binding(
-                    get: { sharingConsent == ParkingSharing.consentVersion },
-                    // Turning it on asks first; turning it off just does it
-                    set: { on in if on { askToShare = true } else { ParkingSharing.setOn(false) } }))
-                    .font(.subheadline)
-                    .alert(ParkingSharing.question, isPresented: $askToShare) {
-                        Button("Share") { ParkingSharing.setOn(true) }
-                        Button("Not Now", role: .cancel) {}
-                    } message: {
-                        Text(ParkingSharing.explanation)
-                    }
-            } header: {
-                Text("Where You Parked")
-            } footer: {
-                Text("ThrillTrack guesses your section and row from where you're standing — from the lot map where it has one, and from spots saved here before. \"Help Map This Lot\" is off unless you turn it on. It shares the GPS location and row of spots you save, without your name, so everyone's guesses get better.")
+                .row().contentShape(Rectangle())
             }
+            .accessibilityIdentifier("changeSpot")
+            Divider().padding(.leading, 16)
+            Button { Task { await moveHere() } } label: {
+                HStack {
+                    Text(isSaving ? "Finding Your Spot…" : "Move Spot to Here").foregroundStyle(Theme.accentText)
+                    Spacer()
+                }
+                .row().contentShape(Rectangle())
+            }
+            .disabled(isSaving)
+            Divider().padding(.leading, 16)
+            Button(role: .destructive) { showClearConfirm = true } label: {
+                HStack { Text("Clear Spot").foregroundStyle(Theme.loss); Spacer() }.row().contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("clearSpot")
         }
+        .buttonStyle(.plain)
+        .cardStyle(padding: 0)
+    }
 
-        Section(lots.isEmpty ? "Lot / Row" : "Notes") {
-            TextField(lots.isEmpty ? "e.g. P3, Level 2, Row C" : "Anything else (optional)", text: $note)
-                .focused($focused, equals: .note)
-                .submitLabel(.done)
-                .onSubmit(commitNote)
+    private var changing: some View {
+        Form {
+            SpotFields(editor: editor, savedNote: "Tap the right section or row. It's saved as you change it.")
+            HelpMapSection()
         }
+        .canvasBackground()
+        .navigationTitle("Change Spot")
+        .onChange(of: editor.details) { _, _ in commitDetails() }
+    }
 
-        Section {
-            if let photo {
-                Button { showFullPhoto = true } label: {
-                    Image(uiImage: photo)
-                        .resizable().scaledToFill()
-                        .frame(maxWidth: .infinity).frame(height: 180)
-                        .clipped()
-                }
-                .listRowInsets(EdgeInsets())
-                .accessibilityLabel("Parking photo. Tap to enlarge.")
-            }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button { showCamera = true } label: {
-                    Label(photo == nil ? "Take Photo of Row Sign" : "Retake Photo", systemImage: "camera.fill")
-                }
-            }
-            PhotosPicker(selection: $photoItem, matching: .images) {
-                Label("Choose from Library", systemImage: "photo")
-            }
+    private func photoMenu(@ViewBuilder label: () -> some View) -> some View {
+        Menu {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("Take Photo", systemImage: "camera") } }
+            Button { showLibrary = true } label: { Label("Choose from Library", systemImage: "photo") }
             if photo != nil {
-                Button("Remove Photo", role: .destructive) {
+                Button(role: .destructive) {
                     pendingPhoto = nil
-                    parking.setPhoto(nil, resort: resort)
-                }
+                    if spot != nil { parking.setPhoto(nil, resort: resort) }
+                } label: { Label("Remove Photo", systemImage: "trash") }
             }
-        } header: {
-            Text("Photo")
-        } footer: {
-            Text("The photo stays on this phone.")
-        }
-    }
-
-    // MARK: Guess
-
-    /// Where am I? → fill in the lot, section and row (never overwriting what you picked)
-    @MainActor
-    private func guessFromHere() async {
-        await parking.refreshShared(resort: resort)
-        guard let fix = try? await PreciseLocator().locate(timeout: 6) else { return }
-        earlyFix = fix
-        guard spot == nil else { return }
-        let parks = viewModel.parksByGroup[resort] ?? []
-        let result = ParkingGuess.guess(
-            at: fix.coordinate, lots: lots, samples: parking.allSamples(for: resort),
-            parkCoordinate: { lotName in
-                parks.first { $0.name.localizedCaseInsensitiveContains(lotName) || lotName.localizedCaseInsensitiveContains($0.name) }?
-                    .coordinate
-            })
-        guard let lot = result.lot, lotName.isEmpty || lotName == lot else { return }
-        lotName = lot
-        if let section = result.section, sectionName.isEmpty { sectionName = section }
-        // Let the section's onChange settle before choosing the row
-        try? await Task.sleep(for: .milliseconds(50))
-        if let guessed = result.row, row.isEmpty, rowChoices.contains(guessed) {
-            row = guessed
-            guessNote = result.fromMap
-                ? "Guessed from the lot map — spin if it's off"
-                : "Guessed from spots saved here before — spin if it's off"
-        } else if result.section != nil {
-            guessNote = result.fromMap ? "Section found from the lot map" : nil
-        }
+        } label: { label() }
     }
 
     // MARK: Actions
 
+    /// Saves it where you're standing, or what you've picked when GPS can't help
     @MainActor
     private func saveHere() async {
+        isWritingNote = false
         locateError = nil
-        isLocating = true
-        defer { isLocating = false }
-        do {
-            let location: CLLocation
-            if let earlyFix, Date.now.timeIntervalSince(earlyFix.timestamp) < 120, earlyFix.horizontalAccuracy <= 25 {
-                location = earlyFix
-            } else {
-                location = try await PreciseLocator().locate()
-            }
-            if spot == nil {
-                parking.save(coordinate: location.coordinate, note: note, details: details, resort: resort)
-            } else {
-                parking.updateLocation(location.coordinate, resort: resort)
-            }
-            if let pendingPhoto {
-                parking.setPhoto(pendingPhoto, resort: resort)
-                self.pendingPhoto = nil
-            }
-            refreshReminder()
-        } catch PreciseLocator.Failure.denied {
-            locateError = hasAnythingToSave
-                ? "Location is off for ThrillTrack. Saved what you entered — turn location on in Settings for walking directions."
-                : "Location is off for ThrillTrack. Pick your lot, section and row instead, or turn location on in Settings."
-            saveWithoutLocationIfNeeded()
-        } catch {
-            locateError = hasAnythingToSave
-                ? "Couldn't get a GPS fix. Saved what you entered — try again in the open."
-                : "Couldn't get a GPS fix. Pick your lot, section and row, or try again in the open."
-            saveWithoutLocationIfNeeded()
+        isSaving = true
+        defer { isSaving = false }
+        var failure: String?
+        if !(editor.fix.map { Date.now.timeIntervalSince($0.timestamp) < 120 && $0.horizontalAccuracy <= 25 } ?? false) {
+            do { editor.apply(try await PreciseLocator().locate(), isInsideAPark: editor.fix != nil && !editor.usesLocation) }
+            catch PreciseLocator.Failure.denied { failure = "Location is off for ThrillTrack." }
+            catch { failure = "GPS couldn't find you." }
         }
-    }
-
-    /// No GPS: still keep the section/row, note and photo so the spot isn't lost
-    private func saveWithoutLocationIfNeeded() {
-        guard spot == nil, hasAnythingToSave else { return }
-        saveWithoutLocation()
-    }
-
-    private func saveWithoutLocation() {
-        parking.save(coordinate: nil, note: note, details: details, resort: resort)
+        let hasNote = !note.trimmingCharacters(in: .whitespaces).isEmpty
+        guard editor.hasPick || hasNote || pendingPhoto != nil || editor.coordinate(isAtCar: true) != nil else {
+            locateError = "\(failure ?? "GPS wasn't exact enough.") Tap your section on the map, or pick it in the menus, and save again."
+            return
+        }
+        editor.save(note: note, isAtCar: true)
         if let pendingPhoto {
             parking.setPhoto(pendingPhoto, resort: resort)
             self.pendingPhoto = nil
         }
         refreshReminder()
+    }
+
+    /// The car's new place, with the section and row that go with it
+    @MainActor
+    private func moveHere() async {
+        locateError = nil
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let location = try await PreciseLocator().locate()
+            parking.updateLocation(location.coordinate, resort: resort)
+            let moved = SpotEditor(resort: resort)
+            moved.apply(location, isInsideAPark: false)
+            if moved.source != nil, moved.details != editor.details {
+                editor.load(moved.details)
+                commitDetails()
+            }
+            refreshReminder()
+        } catch PreciseLocator.Failure.denied {
+            locateError = "Location is off for ThrillTrack. Change the section and row instead, or turn location on in Settings."
+        } catch {
+            locateError = "GPS couldn't find you. Try again in the open, or change the section and row."
+        }
+    }
+
+    private func clear() {
+        parking.clear(resort: resort)
+        ParkingReminder.cancel(resort: resort)
+        note = ""
+        pendingPhoto = nil
+        locateError = nil
+        editor = SpotEditor(resort: resort)
     }
 
     private func commitNote() {
@@ -456,16 +340,13 @@ struct ParkingSheet: View {
     }
 
     private func commitDetails() {
-        guard let spot, details != spot.details.normalized else { return }
-        parking.updateDetails(details, resort: resort)
+        guard let spot, editor.details != spot.details.normalized else { return }
+        parking.updateDetails(editor.details, resort: resort)
         refreshReminder()   // the reminder quotes the spot
     }
 
     private func refreshReminder() {
-        if remindBeforeClose {
-            Task { await NotificationService.shared.requestAuthorization() }
-        }
-        ParkingReminder.refresh(resort: resort, schedule: viewModel.todaySchedule(forResort: resort))
+        ParkingReminder.update(resort: resort, schedule: viewModel.todaySchedule(forResort: resort))
     }
 
     private func applyPhoto(_ image: UIImage) {
@@ -473,6 +354,34 @@ struct ParkingSheet: View {
             pendingPhoto = image   // saved with the spot
         } else {
             parking.setPhoto(image, resort: resort)
+        }
+    }
+}
+
+private extension View {
+    /// A line in one of My Car's cards
+    func row() -> some View { padding(.horizontal, 16).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 52) }
+}
+
+/// "Help Map This Lot": off unless you turn it on, after it says what it sends
+private struct HelpMapSection: View {
+    @AppStorage(ParkingSharing.consentKey) private var consent = 0
+    @State private var asks = false
+
+    var body: some View {
+        Section {
+            Toggle("Help Map This Lot", isOn: Binding(
+                get: { consent == ParkingSharing.consentVersion },
+                // Turning it on asks first; turning it off just does it
+                set: { on in if on { asks = true } else { ParkingSharing.setOn(false) } }))
+                .alert(ParkingSharing.question, isPresented: $asks) {
+                    Button("Share") { ParkingSharing.setOn(true) }
+                    Button("Not Now", role: .cancel) {}
+                } message: {
+                    Text(ParkingSharing.explanation)
+                }
+        } footer: {
+            Text("Off unless you turn it on. It shares the GPS location and row of spots you save, without your name, so everyone's guesses get better.")
         }
     }
 }

@@ -174,7 +174,7 @@ enum ParkingLots {
         ]),
         ParkingLot(name: "Disney Springs", groups: [
             .init(name: nil, sections: [s("Orange Garage", []), s("Lime Garage", []), s("Grapefruit Garage", [])]),
-        ], levels: 1...7, rowLabel: "Row", rowPrompt: "Optional", isGarage: true),
+        ], levels: 1...5, rowLabel: "Row", rowPrompt: "Optional", isGarage: true),
         ParkingLot(name: "Blizzard Beach", groups: [], rows: r(1...18)),
         ParkingLot(name: "Typhoon Lagoon", groups: [], rows: r(1...18, extra: ["Peak"])),
     ]
@@ -229,6 +229,28 @@ enum ParkingLots {
 
     static func lot(named name: String) -> ParkingLot? {
         (disney + universal + seaworld).first { $0.name == name }
+    }
+
+    /// Anyone parks here for nothing (disneyworld.com, January 2027), so there's nothing a pass saved
+    static func isFree(_ lot: String) -> Bool { ["Disney Springs", "Blizzard Beach", "Typhoon Lagoon"].contains(lot) }
+
+    /// Where themeparks.wiki puts each park, and the middle of CityWalk. A section's lowest row is the one nearest it until
+    /// saved spots say otherwise. Kept here so the guess and the drawing always agree, also offline.
+    static func park(of lot: String) -> CLLocationCoordinate2D? {
+        switch lot {
+        case "Magic Kingdom":     return .init(latitude: 28.41600, longitude: -81.58119)
+        case "EPCOT":             return .init(latitude: 28.37623, longitude: -81.54940)
+        case "Hollywood Studios": return .init(latitude: 28.35841, longitude: -81.55869)
+        case "Animal Kingdom":    return .init(latitude: 28.35538, longitude: -81.59009)
+        case "Epic Universe":     return .init(latitude: 28.44145, longitude: -81.44867)
+        case "Typhoon Lagoon":    return .init(latitude: 28.36505, longitude: -81.52789)
+        case "Blizzard Beach":    return .init(latitude: 28.35252, longitude: -81.57316)
+        case "CityWalk Garages":  return .init(latitude: 28.47360, longitude: -81.46520)
+        case "SeaWorld Orlando":  return .init(latitude: 28.41098, longitude: -81.46098)
+        case "Aquatica":          return .init(latitude: 28.41578, longitude: -81.45640)
+        case "Discovery Cove":    return .init(latitude: 28.40508, longitude: -81.46361)
+        default:                  return nil
+        }
     }
 }
 
@@ -309,6 +331,12 @@ enum ParkingGeometry {
         return (d.x * d.x + d.y * d.y).squareRoot()
     }
 
+    /// Meters from a point to an area: 0 inside it
+    static func distance(_ p: CLLocationCoordinate2D, toArea ring: [CLLocationCoordinate2D]) -> Double {
+        if contains(ring, p) { return 0 }
+        return ring.indices.map { distance(p, to: ParkingLine(a: ring[$0], b: ring[($0 + 1) % ring.count])) }.min() ?? .infinity
+    }
+
     static func midpoint(_ line: ParkingLine) -> CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: (line.a.latitude + line.b.latitude) / 2,
                                longitude: (line.a.longitude + line.b.longitude) / 2)
@@ -347,7 +375,7 @@ enum ParkingGuess {
     ///   number until saved spots show which way the section is numbered
     static func guess(at c: CLLocationCoordinate2D, lots: [ParkingLot], samples: [ParkingSample],
                       presets: [ParkingLayout] = ParkingLayouts.presets,
-                      parkCoordinate: (String) -> CLLocationCoordinate2D? = { _ in nil }) -> Result {
+                      parkCoordinate: (String) -> CLLocationCoordinate2D? = ParkingLots.park(of:)) -> Result {
         let names = Set(lots.map(\.name))
         let known = samples.filter { names.contains($0.lot) }
         var result = Result()
@@ -379,33 +407,49 @@ enum ParkingGuess {
         return result
     }
 
-    /// Nearest row line → its place across the section → a row, numbered in the direction saved
-    /// spots agree with (else lowest nearest the park).
+    /// Nearest row line → its place across the section → a row
     static func mappedRow(at c: CLLocationCoordinate2D, layout: ParkingLayout, rows: [String],
                           samples: [ParkingSample], park: CLLocationCoordinate2D?) -> String? {
+        guard !rows.isEmpty else { return nil }
+        let ascending = isAscending(layout: layout, rows: rows, samples: samples, park: park)
+        return rows[rowIndex(line: nearestLine(to: c, in: layout), lines: layout.rowLines.count, rows: rows.count, ascending: ascending)]
+    }
+
+    /// The other way around: which line on the ground is this row?
+    static func line(ofRow row: String, layout: ParkingLayout, rows: [String],
+                     samples: [ParkingSample], park: CLLocationCoordinate2D?) -> Int? {
+        guard let index = rows.firstIndex(of: row), !layout.rowLines.isEmpty else { return nil }
+        let ascending = isAscending(layout: layout, rows: rows, samples: samples, park: park)
+        let place = ascending ? index : rows.count - 1 - index
+        guard rows.count > 1 else { return 0 }
+        return Int((Double(place) / Double(rows.count - 1) * Double(layout.rowLines.count - 1)).rounded())
+    }
+
+    private static func nearestLine(to p: CLLocationCoordinate2D, in layout: ParkingLayout) -> Int {
         let lines = layout.rowLines
-        func lineIndex(_ p: CLLocationCoordinate2D) -> Int {
-            lines.indices.min { ParkingGeometry.distance(p, to: lines[$0]) < ParkingGeometry.distance(p, to: lines[$1]) } ?? 0
+        return lines.indices.min { ParkingGeometry.distance(p, to: lines[$0]) < ParkingGeometry.distance(p, to: lines[$1]) } ?? 0
+    }
+
+    private static func rowIndex(line: Int, lines: Int, rows: Int, ascending: Bool) -> Int {
+        guard lines > 1 else { return 0 }
+        let index = Int((Double(line) / Double(lines - 1) * Double(rows - 1)).rounded())
+        return ascending ? index : rows - 1 - index
+    }
+
+    /// Whether the rows count up along the section's lines: as saved spots say, else lowest nearest the park.
+    private static func isAscending(layout: ParkingLayout, rows: [String], samples: [ParkingSample], park: CLLocationCoordinate2D?) -> Bool {
+        let lines = layout.rowLines
+        var up = 0, down = 0, hasVotes = false
+        for sample in samples {
+            guard let actual = rows.firstIndex(of: sample.row) else { continue }
+            let line = nearestLine(to: sample.coordinate, in: layout)
+            up += abs(rowIndex(line: line, lines: lines.count, rows: rows.count, ascending: true) - actual)
+            down += abs(rowIndex(line: line, lines: lines.count, rows: rows.count, ascending: false) - actual)
+            hasVotes = true
         }
-        func rowIndex(line k: Int, ascending: Bool) -> Int {
-            let fraction = Double(k) / Double(lines.count - 1)
-            let i = Int((fraction * Double(rows.count - 1)).rounded())
-            return ascending ? i : rows.count - 1 - i
-        }
-        var ascending = true
-        let votes = samples.compactMap { s -> (asc: Int, desc: Int)? in
-            guard let actual = rows.firstIndex(of: s.row) else { return nil }
-            let k = lineIndex(s.coordinate)
-            return (asc: abs(rowIndex(line: k, ascending: true) - actual),
-                    desc: abs(rowIndex(line: k, ascending: false) - actual))
-        }
-        if !votes.isEmpty {
-            ascending = votes.map(\.asc).reduce(0, +) <= votes.map(\.desc).reduce(0, +)
-        } else if let park, let first = lines.first, let last = lines.last {
-            ascending = ParkingGeometry.meters(park, ParkingGeometry.midpoint(first))
-                <= ParkingGeometry.meters(park, ParkingGeometry.midpoint(last))
-        }
-        return rows[rowIndex(line: lineIndex(c), ascending: ascending)]
+        if hasVotes { return up <= down }
+        guard let park, let first = lines.first, let last = lines.last else { return true }
+        return ParkingGeometry.meters(park, ParkingGeometry.midpoint(first)) <= ParkingGeometry.meters(park, ParkingGeometry.midpoint(last))
     }
 
     /// No map: fit rows along the line through past saves (2+ spread out), else the save you're
@@ -583,9 +627,36 @@ final class ParkingService {
         var spot = ParkingSpot(latitude: coordinate?.latitude, longitude: coordinate?.longitude,
                                note: note, resortRaw: resort.rawValue, savedAt: .now)
         spot.details = details.normalized
+        // The last spot's photo isn't of this one
+        if self.spot(for: resort) == nil { setPhoto(nil, resort: resort) }
         spots[resort.rawValue] = spot
         persist()
         recordSample(from: spot, resort: resort)
+    }
+
+    /// Takes back the last save: the spot from before, or none
+    func undoSave(resort: ParkGroup, before: ParkingSpot?) {
+        if let saved = spots[resort.rawValue] {
+            samples.removeAll { $0.savedAt == saved.savedAt }
+            persistSamples()
+        }
+        spots[resort.rawValue] = before
+        persist()
+    }
+
+    /// Where the car is: the GPS fix, or the middle of its row or section on the lot's map
+    func place(of spot: ParkingSpot) -> CLLocationCoordinate2D? {
+        spot.coordinate ?? spot.lot.flatMap(LotMap.named)?.place(of: spot.details, samples: allSamples(for: spot.resort))
+    }
+
+    /// Today's spot with a place on the map, even when it was saved without GPS
+    func placedSpot(for resort: ParkGroup) -> ParkingSpot? {
+        guard var spot = spot(for: resort) else { return nil }
+        if spot.coordinate == nil, let place = place(of: spot) {
+            spot.latitude = place.latitude
+            spot.longitude = place.longitude
+        }
+        return spot
     }
 
     func updateDetails(_ details: ParkingDetails, resort: ParkGroup) {
@@ -720,7 +791,7 @@ final class ParkingService {
 
     /// Apple Maps walking directions to the car
     static func openWalkingDirections(to spot: ParkingSpot) {
-        guard let coordinate = spot.coordinate else { return }
+        guard let coordinate = shared.place(of: spot) else { return }
         let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
         item.name = spot.summary.isEmpty ? "My Car" : "My Car — \(spot.summary)"
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
@@ -839,6 +910,13 @@ enum ParkingReminder {
         guard let closing = closings.max() else { return nil }
         let fire = closing.addingTimeInterval(-lead)
         return fire > now ? (fire, closing) : nil
+    }
+
+    /// After you save or change your spot. Asks to send notifications the first time.
+    @MainActor
+    static func update(resort: ParkGroup, schedule: [ParkScheduleDay]) {
+        if isEnabled { Task { await NotificationService.shared.requestAuthorization() } }
+        refresh(resort: resort, schedule: schedule)
     }
 
     /// Schedules (or replaces) the reminder for today's spot, or removes it if there's nothing to remind.

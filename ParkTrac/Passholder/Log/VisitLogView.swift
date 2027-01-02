@@ -223,7 +223,7 @@ private struct VisitForm: View {
                 let tier = store.currentTier(at: draft.resort, holder: draft.parkingHolders.first ?? PassHolders.me)
                 draft.parkingPrice = choice.coveredPrice(at: draft.resort, tierRaw: tier)
             })) {
-                ForEach(ParkingChoice.options(for: draft.resort)) { Text($0 == .none ? "Not counted" : $0.rawValue).tag($0) }
+                ForEach(ParkingChoice.options(for: draft.resort, logged: draft.parking)) { Text($0 == .none ? "Not counted" : $0.rawValue).tag($0) }
             }
             if draft.parking != .none {
                 AmountField(title: "Worth, per car", amount: $draft.parkingPrice)

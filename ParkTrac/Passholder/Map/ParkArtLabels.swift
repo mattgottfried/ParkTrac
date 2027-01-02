@@ -11,11 +11,17 @@ enum ParkNameLayout {
     struct Place: Equatable { var offset: CGPoint; var isShown: Bool }
 
     /// Every 10 points up to about 60 away, nearest first
-    private static let tries: [(by: CGPoint, price: CGFloat)] = stride(from: -60, through: 60, by: 10).flatMap { x in
-        stride(from: -60, through: 60, by: 10).map { y in (CGPoint(x: x, y: y), hypot(x, y) / 900) }
-    }
-    .filter { $0.price <= 62.0 / 900 }
-    .sorted { $0.price < $1.price }
+    private static let tries: [(by: CGPoint, price: CGFloat)] = {
+        let steps: [CGFloat] = Array(stride(from: -60, through: 60, by: 10))
+        var found: [(by: CGPoint, price: CGFloat)] = []
+        for x in steps {
+            for y in steps {
+                let away: CGFloat = hypot(x, y)
+                if away <= 62 { found.append((by: CGPoint(x: x, y: y), price: away / 900)) }
+            }
+        }
+        return found.sorted { $0.price < $1.price }
+    }()
 
     /// - Parameter previous: where each name was, so they don't jump about while the map turns
     static func places(_ names: [Name], around obstacles: [Obstacle], width: CGFloat, previous: [String: CGPoint]) -> [String: Place] {

@@ -198,8 +198,6 @@ final class ParkArtOverlay: NSObject, MKOverlay {
 final class ParkArtRenderer: MKOverlayRenderer {
     private let art: ParkArt
     var isNight: Bool { didSet { if isNight != oldValue { setNeedsDisplay() } } }
-    /// The drawing melts into Apple's map over this many units
-    private static let edge: CGFloat = 70
 
     init(_ overlay: ParkArtOverlay, isNight: Bool) {
         art = overlay.art
@@ -215,22 +213,32 @@ final class ParkArtRenderer: MKOverlayRenderer {
         context.translateBy(x: all.midX, y: all.midY)
         context.scaleBy(x: scaleX, y: scaleY)
         let seen = CGRect(x: (part.minX - all.midX) / scaleX, y: (part.minY - all.midY) / scaleY, width: part.width / scaleX, height: part.height / scaleY)
-        let inner = art.half - Self.edge
+        art.drawMelting(seen, isNight: isNight, in: context)
+        context.restoreGState()
+    }
+}
+
+extension ParkArt {
+    /// The drawing melts into what's under it over this many units
+    private static let edge: CGFloat = 70
+
+    /// `draw`, with soft edges
+    func drawMelting(_ seen: CGRect, isNight: Bool, in context: CGContext) {
+        let inner = half - Self.edge
         if CGRect(x: -inner, y: -inner, width: inner * 2, height: inner * 2).contains(seen) {
-            art.draw(seen, isNight: isNight, in: context)
-        } else if seen.intersects(CGRect(x: -art.half, y: -art.half, width: art.half * 2, height: art.half * 2)) {
+            draw(seen, isNight: isNight, in: context)
+        } else if seen.intersects(CGRect(x: -half, y: -half, width: half * 2, height: half * 2)) {
             // MapKit draws every overlay onto one picture, so the fade needs a layer of its own:
             // otherwise it also rubs out the drawing underneath
             context.beginTransparencyLayer(auxiliaryInfo: nil)
-            art.draw(seen, isNight: isNight, in: context)
+            draw(seen, isNight: isNight, in: context)
             fadeEdges(in: context)
             context.endTransparencyLayer()
         }
-        context.restoreGState()
     }
 
     private func fadeEdges(in context: CGContext) {
-        let half = art.half, inner = half - Self.edge
+        let inner = half - Self.edge
         guard let fade = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                                     colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)] as CFArray, locations: [0, 1]) else { return }
         context.setBlendMode(.destinationOut)
@@ -239,9 +247,7 @@ final class ParkArtRenderer: MKOverlayRenderer {
             context.drawLinearGradient(fade, start: from, end: to, options: .drawsBeforeStartLocation)
         }
     }
-}
 
-extension ParkArt {
     /// Draws everything that touches `seen`, in drawing units
     func draw(_ seen: CGRect, isNight: Bool, in context: CGContext) {
         let canvas = CGRect(x: -half, y: -half, width: half * 2, height: half * 2)

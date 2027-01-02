@@ -47,7 +47,7 @@ struct RideMap: View {
                 if !hasCard || screen.openRideId != nil { screen.openRideId = id }
             },
             makeMenu: { id in screen.openRideId == nil ? screen.board.brief(id).map(menu) : nil },
-            parkingSpot: ParkingService.shared.spot(for: resort),
+            parkingSpot: ParkingService.shared.placedSpot(for: resort),
             onSelectParking: { DeepLinkRouter.shared.open(.parking) },
             discounts: PocketPlaces.shared.mapPins(resort),
             recenterRequest: screen.recenterCount,
